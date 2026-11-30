@@ -1,25 +1,14 @@
-import { toast } from 'sonner'
-import { Bot, Activity, Plug } from 'lucide-react'
+import { Bot, Activity, ExternalLink, Plug } from 'lucide-react'
 import { AppPage, ListBar, SectionHeader } from '@/components/app/AppPage'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { EmptyState } from '@/components/app/states'
-import { AI_MODELS, AI_MODEL_FIELDS, WORKER_CADENCE } from '@/features/crm/constants'
+import { AI_MODEL_FIELDS, WORKER_CADENCE } from '@/features/crm/constants'
 import { label } from '@/features/crm/format'
-import { listData, useAiConfigsQuery, useFirefliesHealth, useIgnoreRulesQuery, useUpdateAiConfigMutation } from '@/features/crm/queries'
+import { listData, useAiConfigsQuery, useFirefliesHealth, useIgnoreRulesQuery } from '@/features/crm/queries'
 import { healthLabel, healthTone } from '@/features/crm/health'
 import { SUPABASE_URL } from '@/lib/supabase'
-import { logError } from '@/lib/errors'
-import type { CrmAiModelConfig } from '@/lib/types'
 import { IgnoreRulesPanel } from '@/features/crm/components/IgnoreRulesPanel'
 import { useSearchParams } from 'react-router-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -85,23 +74,15 @@ export function SettingsPage() {
   )
 }
 
+const POP_ADMIN_AI_URL = 'https://admin.designflow.app/ai-settings?app=popcrm'
+
 function GeneralSettings() {
   const aiConfigsQuery = useAiConfigsQuery()
   const ignoreRulesQuery = useIgnoreRulesQuery()
   const fireflies = useFirefliesHealth()
-  const updateAiConfigMutation = useUpdateAiConfigMutation()
   const aiConfigs = listData(aiConfigsQuery.data)
   const ignoreRules = listData(ignoreRulesQuery.data)
   const firefliesStatus = healthLabel(fireflies)
-
-  async function saveField(config: CrmAiModelConfig, field: keyof CrmAiModelConfig, value: string) {
-    try {
-      await updateAiConfigMutation.mutateAsync({ id: config.id, values: { [field]: value } })
-      toast.success('Model updated')
-    } catch (error) {
-      toast.error('Could not update model', { description: logError('SettingsPage.saveField', error) })
-    }
-  }
 
   const endpoints = [
     { label: 'Supabase API', url: SUPABASE_URL ?? '—' },
@@ -117,7 +98,15 @@ function GeneralSettings() {
       <section className="rounded-[12px] border bg-card p-5 shadow-[var(--shadow-xs)]">
         <SectionHeader
           title="AI model configuration"
-          description="Models used for routing, transcript splitting and summaries."
+          description="Models and provider API keys for routing, transcript splitting and summaries are managed centrally in POP Admin Portal."
+          actions={
+            <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
+              <a href={POP_ADMIN_AI_URL} target="_blank" rel="noopener noreferrer">
+                Manage AI Settings in POP Admin Portal
+                <ExternalLink className="size-3.5" />
+              </a>
+            </Button>
+          }
         />
         {aiConfigsQuery.isPending ? null : aiConfigsQuery.isError ? (
           // A failed load must not read as "no configuration exists" (#58).
@@ -133,32 +122,18 @@ function GeneralSettings() {
             }
           />
         ) : aiConfigs.length ? (
-          <div className="mt-4 space-y-6">
+          <div className="mt-4 space-y-4">
             {aiConfigs.map((config) => (
               <div key={config.id}>
                 <div className="mb-3 flex items-center gap-[7px] text-[12.5px] font-[600] text-foreground">
                   <Bot className="size-4 text-muted-foreground" />
                   {config.name || 'AI routing config'}
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {AI_MODEL_FIELDS.map((field) => (
-                    <div key={field} className="grid gap-1.5">
-                      <Label className="text-[11.5px] text-muted-foreground">{label(field)}</Label>
-                      <Select
-                        value={config[field] || ''}
-                        onValueChange={(v) => saveField(config, field, v)}
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select model" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {AI_MODELS.map((m) => (
-                            <SelectItem key={m} value={m}>
-                              {label(m)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                    <div key={field} className="flex items-center justify-between gap-2 rounded-[8px] border px-3 py-2 text-[12px]">
+                      <span className="text-muted-foreground">{label(field)}</span>
+                      <Badge variant="outline">{config[field] ? label(config[field]) : 'Unset'}</Badge>
                     </div>
                   ))}
                 </div>
