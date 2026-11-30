@@ -1,22 +1,18 @@
 import { useMemo, useState } from 'react'
-import { toast } from 'sonner'
-import { Users } from 'lucide-react'
+import { ExternalLink, Users } from 'lucide-react'
 import { SectionHeader } from '@/components/app/AppPage'
 import { NameAvatar } from '@/components/app/NameAvatar'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '@/components/app/states'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/auth/auth'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { formatDate } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import type { AdminUser } from './api'
 import { OTHER_APPS, ROLE_HELP, appLabel, personName, roleLabel } from './labels'
-import { useAdminRolesQuery, useAdminUsersQuery, useUpdateAdminUserMutation } from './queries'
+import { useAdminUsersQuery } from './queries'
 
 type Filter = 'all' | 'sales' | 'administrator' | 'no-crm' | 'inactive'
 
@@ -40,15 +36,8 @@ function matches(u: AdminUser, filter: Filter) {
 export function PeoplePanel() {
   const { realUser } = useAuth()
   const usersQuery = useAdminUsersQuery()
-  const rolesQuery = useAdminRolesQuery()
-  const update = useUpdateAdminUserMutation()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
-
-  const roleSlugs = useMemo(() => {
-    const slugs = (rolesQuery.data ?? []).map((r) => r.slug)
-    return slugs.length ? slugs : ['administrator', 'sales', 'sales_assistant', 'licensing', 'designer', 'viewer', 'vendor']
-  }, [rolesQuery.data])
 
   const users = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -57,51 +46,36 @@ export function PeoplePanel() {
     )
   }, [usersQuery.data, search, filter])
 
-  async function run(change: Parameters<typeof update.mutateAsync>[0], done: string) {
-    try {
-      await update.mutateAsync(change)
-      toast.success(done)
-    } catch (error) {
-      toast.error('Change not saved', { description: logError('PeoplePanel', error) })
-    }
-  }
-
-  // Taking access away or deactivating someone is a one-click mistake you only
-  // notice later, so those moves go through one confirm step (#59). Grants and
-  // reactivations stay one click.
-  type Pending = {
-    change: Parameters<typeof update.mutateAsync>[0]
-    done: string
-    title: string
-    message: string
-    confirmLabel: string
-  }
-  const [confirming, setConfirming] = useState<Pending | null>(null)
-  function runConfirmed(
-    change: Pending['change'],
-    done: string,
-    title: string,
-    message: string,
-    confirmLabel: string,
-  ) {
-    setConfirming({ change, done, title, message, confirmLabel })
-  }
-
-  function toggleRole(u: AdminUser, slug: string) {
-    const has = u.roles.includes(slug)
-    const roles = has ? u.roles.filter((r) => r !== slug) : [...u.roles, slug]
-    void run(
-      { kind: 'roles', id: u.id, roles },
-      `${personName(u)} ${has ? 'is no longer' : 'is now'} ${/^[AEIOU]/.test(roleLabel(slug)) ? 'an' : 'a'} ${roleLabel(slug)}`,
-    )
-  }
-
   return (
     <section className="rounded-[12px] border bg-card p-5 shadow-[var(--shadow-xs)]">
       <SectionHeader
         title="People & permissions"
         description="Everyone who has signed in. Roles and app access are shared with PIM, DAM and PLM. New people appear here after their first Microsoft sign-in."
+        actions={
+          <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
+            <a
+              href="https://admin.designflow.app/users"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Manage users, roles &amp; app access in POP Admin Portal
+              <ExternalLink className="size-3.5" />
+            </a>
+          </Button>
+        }
       />
+      <div className="mt-3 rounded-md border bg-muted/40 px-3 py-2 text-[12px] text-muted-foreground">
+        User roles, app access, and account status are read-only here. Use the{' '}
+        <a
+          href="https://admin.designflow.app/users"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-foreground underline underline-offset-2 hover:text-primary"
+        >
+          POP Admin Portal
+        </a>{' '}
+        to make changes.
+      </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Input
           value={search}
@@ -150,6 +124,7 @@ export function PeoplePanel() {
               {users.map((u) => {
                 const isSelf = u.id === realUser?.id
                 const active = u.status === 'active'
+                const otherApps = OTHER_APPS.filter((app) => u.apps.includes(app))
                 return (
                   <tr key={u.id} className={cn('border-b align-top last:border-0', !active && 'opacity-60')}>
                     <td className="py-2.5 pr-3">
@@ -165,93 +140,42 @@ export function PeoplePanel() {
                       </div>
                     </td>
                     <td className="py-2.5 pr-3">
-                      <div className="flex max-w-[340px] flex-wrap gap-1">
-                        {roleSlugs.map((slug) => {
-                          const on = u.roles.includes(slug)
-                          return (
-                            <Tooltip key={slug}>
-                              <TooltipTrigger asChild>
-                                <button
-                                  type="button"
-                                  disabled={update.isPending}
-                                  onClick={() => toggleRole(u, slug)}
-                                  aria-pressed={on}
-                                  className={cn(
-                                    'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                                    on
-                                      ? 'border-primary bg-primary text-primary-foreground'
-                                      : 'border-dashed text-muted-foreground hover:border-foreground hover:text-foreground',
-                                  )}
-                                >
-                                  {roleLabel(slug)}
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent>{ROLE_HELP[slug] ?? roleLabel(slug)}</TooltipContent>
-                            </Tooltip>
-                          )
-                        })}
-                      </div>
+                      {u.roles.length > 0 ? (
+                        <div className="flex max-w-[340px] flex-wrap gap-1">
+                          {u.roles.map((slug) => (
+                            <span
+                              key={slug}
+                              title={ROLE_HELP[slug] ?? roleLabel(slug)}
+                              className="rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-foreground"
+                            >
+                              {roleLabel(slug)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11.5px] text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="py-2.5 pr-3">
-                      <label className="flex items-center gap-2">
-                        <Checkbox
-                          checked={u.apps.includes('crm')}
-                          disabled={update.isPending}
-                          onCheckedChange={(v) =>
-                            v === true
-                              ? void run(
-                                  { kind: 'app', id: u.id, app: 'crm', enabled: true },
-                                  `CRM access granted to ${personName(u)}`,
-                                )
-                              : runConfirmed(
-                                  { kind: 'app', id: u.id, app: 'crm', enabled: false },
-                                  `CRM access removed from ${personName(u)}`,
-                                  'Remove CRM access?',
-                                  `${personName(u)} will lose access to the CRM until access is granted again.`,
-                                  'Remove access',
-                                )
-                          }
-                        />
-                        <span className="text-[11.5px] text-muted-foreground">
-                          {u.crm_access ? 'Yes' : 'No'}
-                          {u.crm_access && !u.apps.includes('crm') ? ' (as admin)' : ''}
-                        </span>
-                      </label>
+                      <StatusBadge tone={u.crm_access ? 'success' : 'neutral'}>
+                        {u.crm_access ? (u.apps.includes('crm') ? 'Yes' : 'Yes (as admin)') : 'No'}
+                      </StatusBadge>
                     </td>
                     <td className="py-2.5 pr-3">
-                      <div className="flex flex-wrap gap-1">
-                        {OTHER_APPS.map((app) => {
-                          const on = u.apps.includes(app)
-                          return (
-                            <button
+                      {otherApps.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {otherApps.map((app) => (
+                            <span
                               key={app}
-                              type="button"
-                              disabled={update.isPending}
-                              onClick={() =>
-                                on
-                                  ? runConfirmed(
-                                      { kind: 'app', id: u.id, app, enabled: false },
-                                      `${appLabel(app)} access removed from ${personName(u)}`,
-                                      `Remove ${appLabel(app)} access?`,
-                                      `${personName(u)} will lose access to ${appLabel(app)} until access is granted again.`,
-                                      'Remove access',
-                                    )
-                                  : void run(
-                                      { kind: 'app', id: u.id, app, enabled: true },
-                                      `${appLabel(app)} access granted to ${personName(u)}`,
-                                    )
-                              }
-                              aria-pressed={on}
-                              className={cn(
-                                'rounded-full border px-2 py-0.5 text-[11px]',
-                                on ? 'border-foreground/40 bg-muted text-foreground' : 'border-dashed text-muted-foreground',
-                              )}
+                              className="rounded-full border border-foreground/20 bg-muted px-2 py-0.5 text-[11px] text-foreground"
                             >
                               {appLabel(app)}
-                            </button>
-                          )
-                        })}
-                      </div>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11.5px] text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">
                       {u.department_count || '—'}
@@ -260,33 +184,7 @@ export function PeoplePanel() {
                       {u.last_sign_in_at ? formatDate(u.last_sign_in_at) : 'Never'}
                     </td>
                     <td className="py-2.5">
-                      <div className="flex items-center gap-2">
-                        <StatusBadge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</StatusBadge>
-                        {!isSelf ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-[11px]"
-                            disabled={update.isPending}
-                            onClick={() =>
-                              active
-                                ? runConfirmed(
-                                    { kind: 'status', id: u.id, status: 'inactive' },
-                                    `${personName(u)} deactivated`,
-                                    'Deactivate this person?',
-                                    `${personName(u)} will be marked inactive until reactivated.`,
-                                    'Deactivate',
-                                  )
-                                : void run(
-                                    { kind: 'status', id: u.id, status: 'active' },
-                                    `${personName(u)} reactivated`,
-                                  )
-                            }
-                          >
-                            {active ? 'Deactivate' : 'Reactivate'}
-                          </Button>
-                        ) : null}
-                      </div>
+                      <StatusBadge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</StatusBadge>
                     </td>
                   </tr>
                 )
@@ -295,21 +193,6 @@ export function PeoplePanel() {
           </table>
         </div>
       )}
-
-      <ConfirmDeleteDialog
-        open={!!confirming}
-        title={confirming?.title ?? ''}
-        message={confirming?.message ?? ''}
-        confirmLabel={confirming?.confirmLabel ?? 'Confirm'}
-        destructive
-        pending={update.isPending}
-        onConfirm={() => {
-          const pending = confirming
-          setConfirming(null)
-          if (pending) void run(pending.change, pending.done)
-        }}
-        onClose={() => setConfirming(null)}
-      />
     </section>
   )
 }
