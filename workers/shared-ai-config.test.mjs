@@ -52,6 +52,21 @@ describe('popcrm shared-ai-config', () => {
     expect(await reader.getProviderRules()).toEqual([{ model_id: 'z-ai/glm-5.3-flash', provider_slug: 'relace/fp4', status: 'block', task_scope: 'vision_tagging' }])
   })
 
+  it('distinguishes missing and empty provider snapshots and retains rules on a partial refresh', async () => {
+    const rule = { model_id: 'z-ai/glm-5.3-flash', provider_slug: 'relace/fp4', status: 'block', task_scope: '*' }
+    const assignment = { feature_key: 'opportunity_summary_model', primary_model: 'openai/gpt-5.4' }
+    const snapshots = [{}, { assignments: [assignment], provider_rules: [rule] }, {}, { provider_rules: [] }]
+    const reader = createSharedAiConfigReader({ loadRpc: async () => snapshots.shift() })
+    expect(await reader.getProviderRules()).toBeNull()
+    await reader.refresh()
+    expect(await reader.getProviderRules()).toEqual([rule])
+    await reader.refresh()
+    expect(await reader.getProviderRules()).toEqual([rule])
+    expect(await reader.getFeatureModel('opportunity_summary_model')).toBe('openai/gpt-5.4')
+    await reader.refresh()
+    expect(await reader.getProviderRules()).toEqual([])
+  })
+
   it('unsealApiKey rejects tampered auth tags', () => {
     const sealed = sealForTest('sk-or-v1-tamper-check', secretHex)
     sealed.auth_tag_b64 = Buffer.alloc(16, 0).toString('base64')

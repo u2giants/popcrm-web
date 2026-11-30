@@ -431,6 +431,7 @@ describe('failed writes fail the run (#64)', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(line))
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation((line) => warnings.push(line))
     const fake = createFakeSupabase({
+      rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
         'crm.email_message': [{
           id: 'email-1',
