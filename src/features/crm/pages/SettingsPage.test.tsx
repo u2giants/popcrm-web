@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 
-vi.mock('@/lib/supabase', () => ({ SUPABASE_URL: 'https://example.supabase.co' }))
+vi.mock('@/lib/supabase', () => ({ SUPABASE_URL: 'https://example.supabase.co', supabase: null }))
 vi.mock('@/features/crm/components/IgnoreRulesPanel', () => ({
   IgnoreRulesPanel: () => null,
 }))
@@ -88,5 +88,13 @@ describe('SettingsPage (#58)', () => {
 
     aiConfigsState.data = undefined
     aiConfigsState.isError = true
+  })
+
+  it('renders embedded POP Admin AI Settings for admins when switching to AI Settings tab', async () => {
+    const authMod = await import('@/auth/auth')
+    vi.mocked(authMod.useAuth).mockReturnValueOnce({ isAdmin: true } as ReturnType<typeof authMod.useAuth>)
+    renderAt('/settings?tab=ai-settings')
+    const aiFrame = screen.getByTitle('PopCRM AI Settings')
+    expect(aiFrame.getAttribute('src')).toBe('https://admin.designflow.app/ai-settings?app=popcrm&embed=1')
   })
 })
