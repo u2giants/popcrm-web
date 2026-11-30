@@ -40,6 +40,11 @@ const users: AdminUser[] = [
   },
 ]
 
+vi.mock('@/lib/supabase', () => ({
+  SUPABASE_URL: 'https://example.supabase.co',
+  supabase: null,
+}))
+
 vi.mock('@/auth/auth', () => ({
   useAuth: vi.fn(() => ({ user: null, realUser: null, isAdmin: false, impersonating: false, logout: vi.fn() })),
 }))
@@ -76,6 +81,9 @@ describe('PeoplePanel read-only retirement', () => {
     expect(portalLink.getAttribute('href')).toBe('https://admin.designflow.app/users')
     expect(portalLink.getAttribute('target')).toBe('_blank')
     expect(portalLink.getAttribute('rel')).toBe('noopener noreferrer')
+
+    const usersFrame = screen.getByTitle('POP Users & Roles')
+    expect(usersFrame.getAttribute('src')).toBe('https://admin.designflow.app/users?app=popcrm&embed=1')
 
     // Read-only badges are rendered
     expect(screen.getByText('Salesperson')).toBeTruthy()

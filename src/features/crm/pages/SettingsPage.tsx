@@ -14,10 +14,11 @@ import { useSearchParams } from 'react-router-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/auth/auth'
 import { PeoplePanel } from '@/features/admin/PeoplePanel'
+import { PopAdminEmbed } from '@/features/admin/PopAdminEmbed'
 import { AssignmentsPanel } from '@/features/admin/AssignmentsPanel'
 import { AccessHistoryPanel } from '@/features/admin/AccessHistoryPanel'
 
-const ADMIN_TABS = ['people', 'assignments', 'history'] as const
+const ADMIN_TABS = ['people', 'ai-settings', 'assignments', 'history'] as const
 const KNOWN_TABS = ['general', ...ADMIN_TABS] as const
 
 export function SettingsPage() {
@@ -47,6 +48,7 @@ export function SettingsPage() {
             {isAdmin ? (
               <>
                 <TabsTrigger value="people">People & permissions</TabsTrigger>
+                <TabsTrigger value="ai-settings">AI Settings</TabsTrigger>
                 <TabsTrigger value="assignments">Salesperson assignments</TabsTrigger>
                 <TabsTrigger value="history">Access history</TabsTrigger>
               </>
@@ -60,6 +62,13 @@ export function SettingsPage() {
           <>
             <TabsContent value="people" className="mx-auto max-w-6xl">
               <PeoplePanel />
+            </TabsContent>
+            <TabsContent value="ai-settings" className="mx-auto max-w-6xl">
+              <PopAdminEmbed
+                path="/ai-settings"
+                params={{ app: 'popcrm' }}
+                title="PopCRM AI Settings"
+              />
             </TabsContent>
             <TabsContent value="assignments" className="mx-auto max-w-6xl">
               <AssignmentsPanel />
