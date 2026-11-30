@@ -71,7 +71,7 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
       assignments,
       pool: Array.isArray(payload?.pool) ? payload.pool : [],
       keys,
-      providerRules: Array.isArray(payload?.provider_rules) ? payload.provider_rules : [],
+      providerRules: Array.isArray(payload.provider_rules) ? payload.provider_rules : null,
     }
   }
 
@@ -84,8 +84,9 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
           nextRefreshAt = Date.now() + RETRY_ON_ERROR_MS
           return lastGood
         }
-        lastGood = buildSnapshot(payload)
-        nextRefreshAt = Date.now() + SHARED_AI_REFRESH_MS
+        const complete = Array.isArray(payload.provider_rules)
+        if (complete || !Array.isArray(lastGood?.providerRules)) lastGood = buildSnapshot(payload)
+        nextRefreshAt = Date.now() + (complete ? SHARED_AI_REFRESH_MS : RETRY_ON_ERROR_MS)
         return lastGood
       } catch (err) {
         console.warn(`shared-ai-config: RPC refresh failed; preserving last-good snapshot: ${err.message}`)
@@ -99,7 +100,7 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
   }
 
   async function snapshot() {
-    if (lastGood && Date.now() < nextRefreshAt) return lastGood
+    if (Date.now() < nextRefreshAt) return lastGood
     return refresh()
   }
 
@@ -120,7 +121,7 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
     },
     async getProviderRules() {
       const snap = await snapshot()
-      return snap?.providerRules || []
+      return snap?.providerRules ?? null
     },
   }
 }

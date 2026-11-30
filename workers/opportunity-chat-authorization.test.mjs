@@ -150,6 +150,27 @@ describe('Opportunity Chat authorization', () => {
     expect(chat).not.toHaveBeenCalled()
   })
 
+  it('returns a retryable 503 when the OpenRouter provider rules are unavailable', async () => {
+    const response = { writeHead: vi.fn(), end: vi.fn() }
+    const logError = vi.fn()
+    await respondToOpportunityChatRequest({
+      response,
+      headers: { 'Content-Type': 'application/json' },
+      authorization: 'Bearer valid-token',
+      rawBody: JSON.stringify({ opportunityId, question: 'What happens next?' }),
+      verifyToken: async () => ({ id: 'auth-user-1' }),
+      loadProfile: async () => ({
+        id: 'profile-1', auth_user_id: 'auth-user-1', status: 'active',
+        roles: [], crm_access: true,
+      }),
+      chat: async () => { throw Object.assign(new Error('unpublished details'), { code: 'provider_rules_unavailable', status: 503 }) },
+      logError,
+    })
+    expect(response.writeHead).toHaveBeenCalledWith(503, { 'Content-Type': 'application/json' })
+    expect(response.end).toHaveBeenCalledWith(JSON.stringify({ error: 'provider_rules_unavailable' }))
+    expect(response.end.mock.calls.flat().join(' ')).not.toContain('unpublished details')
+  })
+
   it.each([
     ['profile lookup', { loadProfile: vi.fn(async () => { throw new Error('private schema detail') }) }],
     ['chat provider', { chat: vi.fn(async () => { throw new Error('private upstream response') }) }],
