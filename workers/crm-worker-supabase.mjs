@@ -51,12 +51,15 @@ import {
   resolveScaledownMinConfidence,
   retailerOptions,
 } from './lib/scaledown-router.mjs'
+import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 
 let SUPABASE_URL
 let SERVICE_ROLE_KEY
 let sb
 let crm
 let core
+let sharedAiConfig
+let sharedAiRefreshTimer
 let httpBodyLimits
 let upstreamSettings
 let scaledownMinConfidence
@@ -90,6 +93,24 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   })
   crm = (table) => sb.schema('crm').from(table)
   core = (table) => sb.schema('core').from(table)
+  if (sharedAiRefreshTimer) {
+    clearInterval(sharedAiRefreshTimer)
+    sharedAiRefreshTimer = null
+  }
+  sharedAiConfig = createSharedAiConfigReader({
+    getSecret: () => runtimeEnv.AI_KEY_ENCRYPTION_SECRET || '',
+    loadRpc: async (slug) => {
+      const schemaApi = sb?.schema?.('core')
+      if (typeof schemaApi?.rpc !== 'function') return null
+      const { data, error } = await schemaApi.rpc('get_app_ai_runtime_config', { p_app_slug: slug })
+      if (error) throw new Error(error.message)
+      return data
+    },
+  })
+  sharedAiRefreshTimer = setInterval(() => {
+    void sharedAiConfig.refresh()
+  }, SHARED_AI_REFRESH_MS)
+  sharedAiRefreshTimer.unref?.()
   upstreamSettings = resolveUpstreamSettings(env)
   scaledownMinConfidence = resolveScaledownMinConfidence(env.SCALEDOWN_ROUTING_MIN_CONFIDENCE)
   if (!boundaryOverrides.graphCursorStore) {
@@ -434,6 +455,8 @@ export async function matchOpportunity({ retailer, department, searchText }) {
 }
 
 async function routingModel(task = 'email_routing_model') {
+  const sharedModel = sharedAiConfig ? await sharedAiConfig.getFeatureModel(task).catch(() => null) : null
+  if (sharedModel) return resolveModel(sharedModel)
   const rows = must(await crm('ai_model_config').select(`id,${task}`).limit(1))
   return resolveModel(rows[0]?.[task] || DEFAULT_AI_MODEL)
 }
@@ -486,7 +509,8 @@ let scaledownKeyMissingLogged = false
 // Picks a retailer with ScaleDown when the deterministic rules found none.
 // Returns a retailer id or null; below-cutoff answers are discarded.
 async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
-  if (!runtimeEnv.SCALEDOWN_API_KEY?.trim()) {
+  const scaledownKey = (sharedAiConfig ? await sharedAiConfig.getKey('scaledown').catch(() => null) : null) || runtimeEnv.SCALEDOWN_API_KEY?.trim()
+  if (!scaledownKey) {
     if (!scaledownKeyMissingLogged) console.warn('email AI routing disabled: SCALEDOWN_API_KEY is not set')
     scaledownKeyMissingLogged = true
     return null
@@ -498,7 +522,7 @@ async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
   try {
     res = await upstreamFetch('ScaleDown email routing', SCALEDOWN_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': runtimeEnv.SCALEDOWN_API_KEY },
+      headers: { 'Content-Type': 'application/json', 'x-api-key': scaledownKey },
       body: JSON.stringify(buildScaledownRoutingRequest({ subject, bodyText, addresses, options })),
     }, { timeoutMs: upstreamSettings.SCALEDOWN_FETCH_TIMEOUT_MS })
   } catch (error) {
@@ -531,7 +555,18 @@ export function chatCompletionTarget(model, env = runtimeEnv) {
 }
 
 async function chatCompletion(label, title, model, payload) {
-  const target = chatCompletionTarget(model)
+  const [sharedOpenAiKey, sharedOpenRouterKey] = sharedAiConfig
+    ? await Promise.all([
+        sharedAiConfig.getKey('openai').catch(() => null),
+        sharedAiConfig.getKey('openrouter').catch(() => null),
+      ])
+    : [null, null]
+  const effectiveEnv = {
+    ...runtimeEnv,
+    ...(sharedOpenAiKey ? { OPENAI_API_KEY: sharedOpenAiKey } : {}),
+    ...(sharedOpenRouterKey ? { OPENROUTER_API_KEY: sharedOpenRouterKey } : {}),
+  }
+  const target = chatCompletionTarget(model, effectiveEnv)
   if (!target.key) throw new Error(`${target.provider} ${label} skipped: ${target.provider === 'OpenAI' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'} is not set`)
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${target.key}` }
   const body = { model: target.model, ...payload }
