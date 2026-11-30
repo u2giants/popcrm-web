@@ -12,6 +12,7 @@ import { logError } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import type { AdminUser } from './api'
 import { OTHER_APPS, ROLE_HELP, appLabel, personName, roleLabel } from './labels'
+import { PopAdminEmbed } from './PopAdminEmbed'
 import { useAdminUsersQuery } from './queries'
 
 type Filter = 'all' | 'sales' | 'administrator' | 'no-crm' | 'inactive'
@@ -75,6 +76,9 @@ export function PeoplePanel() {
           POP Admin Portal
         </a>{' '}
         to make changes.
+      </div>
+      <div className="mt-4">
+        <PopAdminEmbed path="/users" params={{ app: 'popcrm' }} title="POP Users & Roles" minHeight={640} />
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Input
