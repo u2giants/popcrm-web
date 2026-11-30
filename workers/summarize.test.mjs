@@ -36,6 +36,7 @@ describe('reroute summarises once per program per run (#65 step 1)', () => {
       company_id: null,
     }))
     const fake = createFakeSupabase({
+      rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
         'crm.email_message': emails,
         'core.customer': [{
@@ -72,6 +73,7 @@ describe('reroute summarises once per program per run (#65 step 1)', () => {
 describe('summarize is incremental (#65 step 2)', () => {
   it('skips a program whose newest email predates its stored summary timestamp', async () => {
     const fake = createFakeSupabase({
+      rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
         'crm.email_message': [
           { id: 'email-1', opportunity_id: 'opp-1', received_at: '2026-11-10T00:00:00Z' },
@@ -97,6 +99,7 @@ describe('summarize is incremental (#65 step 2)', () => {
 
   it('skips a program with no emails at all', async () => {
     const fake = createFakeSupabase({
+      rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
         'crm.email_message': [
           { id: 'email-1', opportunity_id: 'opp-with-email', received_at: '2026-11-19T00:00:00Z' },
@@ -124,6 +127,7 @@ describe('summarize is incremental (#65 step 2)', () => {
 
   it('refreshes due programs least-recently-updated first', async () => {
     const fake = createFakeSupabase({
+      rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
         'crm.email_message': [
           { id: 'email-new', opportunity_id: 'opp-new', received_at: '2026-11-19T00:00:00Z' },
@@ -153,6 +157,7 @@ describe('summarize is incremental (#65 step 2)', () => {
 
   it('refreshes a program whose newest email is newer than its stored summary timestamp', async () => {
     const fake = createFakeSupabase({
+      rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
         'crm.email_message': [{ id: 'email-1', opportunity_id: 'opp-1', received_at: '2026-11-19T00:00:00Z' }],
         'crm.opportunity': [{

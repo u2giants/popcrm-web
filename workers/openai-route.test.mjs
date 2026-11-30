@@ -25,6 +25,16 @@ describe('chatCompletionTarget', () => {
     expect(applyToBody).not.toHaveBeenCalled()
   })
 
+  it('defers OpenRouter requests before any valid rules arrive', async () => {
+    const body = { model: 'google/gemini-3-flash-preview', messages: [] }
+    const applyToBody = vi.fn()
+    await expect(applyProviderRegistryForTarget(chatCompletionTarget(body.model, env), body, {
+      registry: { applyToBody },
+      config: { getProviderRules: async () => null },
+    })).rejects.toMatchObject({ status: 503, message: 'OpenRouter provider rules are temporarily unavailable' })
+    expect(applyToBody).not.toHaveBeenCalled()
+  })
+
   it('applies the cached rules to OpenRouter request bodies', async () => {
     const body = { model: 'google/gemini-3-flash-preview', messages: [] }
     const rules = [{ model_id: body.model, provider_slug: 'wafer/us', status: 'prefer', task_scope: '*' }]

@@ -41,6 +41,7 @@ import {
   resolveHttpBodyLimits,
   resolveUpstreamSettings,
   respondToOpportunityChatRequest,
+  PROVIDER_RULES_UNAVAILABLE,
   mayReroute,
   validateCommandEnvironment,
 } from './lib/worker-foundation.mjs'
@@ -564,8 +565,11 @@ export async function applyProviderRegistryForTarget(target, body, {
   config = sharedAiConfig,
   taskScopes = ['text'],
 } = {}) {
-  if (target?.provider !== 'OpenRouter' || !registry) return body
-  const rules = config ? await config.getProviderRules().catch(() => []) : []
+  if (target?.provider !== 'OpenRouter') return body
+  const rules = await config?.getProviderRules().catch(() => null)
+  if (!registry || !Array.isArray(rules)) {
+    throw Object.assign(new Error('OpenRouter provider rules are temporarily unavailable'), { status: 503, code: PROVIDER_RULES_UNAVAILABLE })
+  }
   return registry.applyToBody(body, { model: target.model, taskScopes, rules })
 }
 
