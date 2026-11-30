@@ -34,6 +34,7 @@ describe('popcrm shared-ai-config', () => {
           keys: [
             { provider_id: 'openrouter', ...sealForTest('sk-or-v1-popcrm-secret', secretHex) },
           ],
+          provider_rules: [{ model_id: 'z-ai/glm-5.3-flash', provider_slug: 'relace/fp4', status: 'block', task_scope: 'vision_tagging' }],
         }
       },
     })
@@ -41,12 +42,14 @@ describe('popcrm shared-ai-config', () => {
     expect(await reader.getFeatureModel('email_routing_model')).toBe('google/gemini-3-flash')
     expect(await reader.getFeatureModel('opportunity_summary_model')).toBe('openai/gpt-5.4')
     expect(await reader.getKey('openrouter')).toBe('sk-or-v1-popcrm-secret')
+    expect(await reader.getProviderRules()).toEqual([{ model_id: 'z-ai/glm-5.3-flash', provider_slug: 'relace/fp4', status: 'block', task_scope: 'vision_tagging' }])
     expect(calls).toBe(1)
 
     await reader.refresh()
     expect(calls).toBe(2)
     expect(await reader.getFeatureModel('email_routing_model')).toBe('google/gemini-3-flash')
     expect(await reader.getKey('openrouter')).toBe('sk-or-v1-popcrm-secret')
+    expect(await reader.getProviderRules()).toEqual([{ model_id: 'z-ai/glm-5.3-flash', provider_slug: 'relace/fp4', status: 'block', task_scope: 'vision_tagging' }])
   })
 
   it('unsealApiKey rejects tampered auth tags', () => {

@@ -52,6 +52,7 @@ import {
   retailerOptions,
 } from './lib/scaledown-router.mjs'
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
+import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
 
 let SUPABASE_URL
 let SERVICE_ROLE_KEY
@@ -59,6 +60,7 @@ let sb
 let crm
 let core
 let sharedAiConfig
+let providerRegistry
 let sharedAiRefreshTimer
 let httpBodyLimits
 let upstreamSettings
@@ -107,6 +109,9 @@ export function initializeRuntime(env = process.env, overrides = {}) {
       return data
     },
   })
+  let imageOrigin = null
+  try { imageOrigin = new URL(SUPABASE_URL).origin } catch { /* Image fetching stays disabled without a configured origin. */ }
+  providerRegistry = createProviderRegistry({ fetchImpl: boundaries.fetch, imageOrigin })
   sharedAiRefreshTimer = setInterval(() => {
     void sharedAiConfig.refresh()
   }, SHARED_AI_REFRESH_MS)
@@ -554,6 +559,16 @@ export function chatCompletionTarget(model, env = runtimeEnv) {
   return { provider: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: env.OPENROUTER_API_KEY, model }
 }
 
+export async function applyProviderRegistryForTarget(target, body, {
+  registry = providerRegistry,
+  config = sharedAiConfig,
+  taskScopes = ['text'],
+} = {}) {
+  if (target?.provider !== 'OpenRouter' || !registry) return body
+  const rules = config ? await config.getProviderRules().catch(() => []) : []
+  return registry.applyToBody(body, { model: target.model, taskScopes, rules })
+}
+
 async function chatCompletion(label, title, model, payload) {
   const [sharedOpenAiKey, sharedOpenRouterKey] = sharedAiConfig
     ? await Promise.all([
@@ -569,7 +584,7 @@ async function chatCompletion(label, title, model, payload) {
   const target = chatCompletionTarget(model, effectiveEnv)
   if (!target.key) throw new Error(`${target.provider} ${label} skipped: ${target.provider === 'OpenAI' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'} is not set`)
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${target.key}` }
-  const body = { model: target.model, ...payload }
+  let body = { model: target.model, ...payload }
   if (target.provider === 'OpenRouter') Object.assign(headers, { 'HTTP-Referer': SUPABASE_URL, 'X-Title': title })
   else delete body.temperature // GPT-5+ on OpenAI direct only accepts the default temperature
   if (target.model.includes('gpt-6') || target.model.includes('gpt-5')) {
@@ -577,8 +592,26 @@ async function chatCompletion(label, title, model, payload) {
     if (target.provider === 'OpenAI') body.reasoning_effort = effort
     else { body.reasoning = { effort }; delete body.temperature }
   }
-  const res = await upstreamFetch(`${target.provider} ${label}`, target.url, { method: 'POST', headers, body: JSON.stringify(body) }, { timeoutMs: upstreamSettings.OPENROUTER_FETCH_TIMEOUT_MS })
-  if (!res.ok) throw new Error(`${target.provider} ${label} failed: HTTP ${res.status}`)
+  if (target.provider === 'OpenRouter') {
+    body = await applyProviderRegistryForTarget(target, body)
+    if (body.provider?.ignore?.length || body.provider?.order?.length) {
+      console.info(JSON.stringify({ event: 'openrouter-provider-routing', model: target.model,
+        ignore: body.provider.ignore ?? [], order: body.provider.order ?? [] }))
+    }
+  }
+  let res
+  try {
+    res = await upstreamFetch(`${target.provider} ${label}`, target.url, { method: 'POST', headers, body: JSON.stringify(body) }, { timeoutMs: upstreamSettings.OPENROUTER_FETCH_TIMEOUT_MS })
+  } catch (error) {
+    if (target.provider === 'OpenRouter') {
+      reportProviderFailure({ schemaApi: sb?.schema?.('core'), model: target.model, taskScope: 'text', kind: /timeout|abort/i.test(`${error?.name || ''} ${error?.message || ''}`) ? 'timeout' : 'other' })
+    }
+    throw error
+  }
+  if (!res.ok) {
+    if (target.provider === 'OpenRouter') reportProviderFailure({ schemaApi: sb?.schema?.('core'), model: target.model, taskScope: 'text', status: res.status })
+    throw new Error(`${target.provider} ${label} failed: HTTP ${res.status}`)
+  }
   const json = await res.json()
   return json.choices?.[0]?.message?.content
 }

@@ -71,6 +71,7 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
       assignments,
       pool: Array.isArray(payload?.pool) ? payload.pool : [],
       keys,
+      providerRules: Array.isArray(payload?.provider_rules) ? payload.provider_rules : [],
     }
   }
 
@@ -116,6 +117,10 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
     async getKey(providerId) {
       const snap = await snapshot()
       return snap?.keys.get(String(providerId).trim().toLowerCase()) || null
+    },
+    async getProviderRules() {
+      const snap = await snapshot()
+      return snap?.providerRules || []
     },
   }
 }
