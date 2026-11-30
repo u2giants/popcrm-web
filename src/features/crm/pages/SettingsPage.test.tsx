@@ -82,6 +82,9 @@ describe('SettingsPage (#58)', () => {
 
     expect(screen.getByText('No AI model config')).toBeTruthy()
     expect(screen.queryByText('Could not load AI model config')).toBeNull()
+    const portalLink = screen.getByRole('link', { name: /Manage AI Settings in POP Admin Portal/i })
+    expect(portalLink.getAttribute('href')).toBe('https://admin.designflow.app/ai-settings?app=popcrm')
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0)
 
     aiConfigsState.data = undefined
     aiConfigsState.isError = true
