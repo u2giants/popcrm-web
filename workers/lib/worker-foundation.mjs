@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 
+export const PROVIDER_RULES_UNAVAILABLE = 'provider_rules_unavailable'
+
 const STATUS_PRIORITY = {
   UNROUTED: 0,
   CUSTOMER_EMAIL_NO_COMPANY: 0,
@@ -476,7 +478,9 @@ export async function respondToOpportunityChatRequest({
     result = await handleOpportunityChatRequest(request)
   } catch (error) {
     logError('opportunity-chat request failed', safeWorkerErrorDetails(error))
-    result = { status: 500, body: { error: 'internal_error' } }
+    result = error?.code === PROVIDER_RULES_UNAVAILABLE
+      ? { status: 503, body: { error: PROVIDER_RULES_UNAVAILABLE } }
+      : { status: 500, body: { error: 'internal_error' } }
   }
   response.writeHead(result.status, headers)
   response.end(JSON.stringify(result.body))
