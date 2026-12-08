@@ -13,9 +13,9 @@ jobs:
   route:
     # Pinned to a commit SHA (#72): a movable @main tag would let an unrelated
     # push in popcre/ai-devops change this repo's CI behaviour.
-    uses: popcre/ai-devops/.github/workflows/edge-dev3-route.yml@fbcd06d9f91068d194db0b9442056c5055046bdb # main 2026-11-19
+    uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@c9238e2cd44e11f8127849087d6c01c3e20b98cc # main 2026-12-08
     with:
-      heartbeat: ${{ vars.EDGE_DEV3_RUNNER_HEARTBEAT }}
+      heartbeat: ${{ vars.EDGE_DEV4_RUNNER_HEARTBEAT }}
       fallback: ubuntu-latest
 
   verify:
