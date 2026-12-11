@@ -54,6 +54,7 @@ import {
 } from './lib/scaledown-router.mjs'
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
+import { endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
 
 let SUPABASE_URL
 let SERVICE_ROLE_KEY
@@ -549,15 +550,35 @@ async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
   return pickScaledownRetailer(body, options, scaledownMinConfidence)
 }
 
-// OpenAI models (ids starting "openai/") go straight to OpenAI by default.
-// Switch back to OpenRouter by setting OPENAI_ROUTE=openrouter. All other
-// models always use OpenRouter.
-export function chatCompletionTarget(model, env = runtimeEnv) {
-  const route = String(env.OPENAI_ROUTE || 'direct').trim().toLowerCase()
-  if (String(model).startsWith('openai/') && route !== 'openrouter') {
-    return { provider: 'OpenAI', url: 'https://api.openai.com/v1/chat/completions', key: env.OPENAI_API_KEY, model: String(model).slice('openai/'.length) }
+// OpenAI and Anthropic models go to the direct API first and fall back to
+// Straitly only when the direct account is out of credit (owner ruling
+// 2026-12-11, #83). Central Admin sets the order per model via
+// core.get_ai_model_routes('popcrm'); OPENAI_ROUTE=openrouter keeps the legacy
+// OpenRouter path for unrouted OpenAI models. Every other model uses OpenRouter.
+export function chatCompletionTargets(model, env = runtimeEnv, routes = new Map()) {
+  return endpointChain(model, routes, env).map((endpoint) => targetFor(endpoint, model, env))
+}
+
+export function chatCompletionTarget(model, env = runtimeEnv, routes = new Map()) {
+  return chatCompletionTargets(model, env, routes)[0]
+}
+
+const MODEL_ROUTES_TTL_MS = 10 * 60 * 1000
+let modelRoutesCache = { at: 0, routes: new Map() }
+
+async function centralModelRoutes() {
+  if (Date.now() - modelRoutesCache.at < MODEL_ROUTES_TTL_MS) return modelRoutesCache.routes
+  try {
+    const schemaApi = sb?.schema?.('core')
+    if (typeof schemaApi?.rpc !== 'function') return modelRoutesCache.routes
+    const { data, error } = await schemaApi.rpc('get_ai_model_routes', { p_app_slug: 'popcrm' })
+    if (error) throw new Error(error.message)
+    modelRoutesCache = { at: Date.now(), routes: routesFromRpc(data) }
+  } catch (error) {
+    console.warn(`central AI model routes unavailable; keeping last routes: ${error.message}`)
+    modelRoutesCache = { ...modelRoutesCache, at: Date.now() - MODEL_ROUTES_TTL_MS + 60_000 }
   }
-  return { provider: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: env.OPENROUTER_API_KEY, model }
+  return modelRoutesCache.routes
 }
 
 export async function applyProviderRegistryForTarget(target, body, {
@@ -574,27 +595,43 @@ export async function applyProviderRegistryForTarget(target, body, {
 }
 
 async function chatCompletion(label, title, model, payload) {
-  const [sharedOpenAiKey, sharedOpenRouterKey] = sharedAiConfig
-    ? await Promise.all([
-        sharedAiConfig.getKey('openai').catch(() => null),
-        sharedAiConfig.getKey('openrouter').catch(() => null),
-      ])
-    : [null, null]
+  const sharedKey = (id) => (sharedAiConfig ? sharedAiConfig.getKey(id).catch(() => null) : null)
+  const [openai, openrouter, anthropic, straitly, routes] = await Promise.all([
+    sharedKey('openai'), sharedKey('openrouter'), sharedKey('anthropic'), sharedKey('straitly'), centralModelRoutes(),
+  ])
   const effectiveEnv = {
     ...runtimeEnv,
-    ...(sharedOpenAiKey ? { OPENAI_API_KEY: sharedOpenAiKey } : {}),
-    ...(sharedOpenRouterKey ? { OPENROUTER_API_KEY: sharedOpenRouterKey } : {}),
+    ...(openai ? { OPENAI_API_KEY: openai } : {}),
+    ...(openrouter ? { OPENROUTER_API_KEY: openrouter } : {}),
+    ...(anthropic ? { ANTHROPIC_API_KEY: anthropic } : {}),
+    ...(straitly ? { STRAITLY_API_KEY: straitly } : {}),
   }
-  const target = chatCompletionTarget(model, effectiveEnv)
-  if (!target.key) throw new Error(`${target.provider} ${label} skipped: ${target.provider === 'OpenAI' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'} is not set`)
+  const targets = chatCompletionTargets(model, effectiveEnv, routes)
+  for (let index = 0; index < targets.length; index += 1) {
+    const target = targets[index]
+    const next = targets[index + 1]
+    try {
+      return await chatCompletionOnce(label, title, target, payload)
+    } catch (error) {
+      if (!next || !isCreditExhausted(error.message)) throw error
+      if (!next.key) throw new Error(`${error.message}; ${next.provider} fallback skipped: ${next.keyName} is not set`, { cause: error })
+      console.warn(JSON.stringify({ event: 'ai-credit-fallback', label, model: target.model, from: target.endpoint, to: next.endpoint }))
+    }
+  }
+  throw new Error(`${label} skipped: no AI endpoint for ${model}`)
+}
+
+async function chatCompletionOnce(label, title, target, payload) {
+  if (!target.key) throw new Error(`${target.provider} ${label} skipped: ${target.keyName} is not set`)
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${target.key}` }
   let body = { model: target.model, ...payload }
+  const isGpt = target.model.includes('gpt-6') || target.model.includes('gpt-5')
   if (target.provider === 'OpenRouter') Object.assign(headers, { 'HTTP-Referer': SUPABASE_URL, 'X-Title': title })
-  else delete body.temperature // GPT-5+ on OpenAI direct only accepts the default temperature
-  if (target.model.includes('gpt-6') || target.model.includes('gpt-5')) {
+  if (target.provider === 'OpenAI' || isGpt) delete body.temperature // GPT-5+ only accepts the default temperature
+  if (isGpt) {
     const effort = String(runtimeEnv.OPENAI_REASONING_EFFORT || 'medium').trim().toLowerCase()
-    if (target.provider === 'OpenAI') body.reasoning_effort = effort
-    else { body.reasoning = { effort }; delete body.temperature }
+    if (target.provider === 'OpenRouter') body.reasoning = { effort }
+    else body.reasoning_effort = effort
   }
   if (target.provider === 'OpenRouter') {
     body = await applyProviderRegistryForTarget(target, body)
@@ -614,9 +651,12 @@ async function chatCompletion(label, title, model, payload) {
   }
   if (!res.ok) {
     if (target.provider === 'OpenRouter') reportProviderFailure({ schemaApi: sb?.schema?.('core'), model: target.model, taskScope: 'text', status: res.status })
-    throw new Error(`${target.provider} ${label} failed: HTTP ${res.status}`)
+    const detail = await res.text().catch(() => '')
+    const reason = isCreditExhausted(detail) ? ' (credit or quota exhausted: insufficient_quota)' : ''
+    throw new Error(`${target.provider} ${label} failed: HTTP ${res.status}${reason}`)
   }
   const json = await res.json()
+  console.info(JSON.stringify({ event: 'ai-call', label, endpoint: target.endpoint, model: target.model }))
   return json.choices?.[0]?.message?.content
 }
 
