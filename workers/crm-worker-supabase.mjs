@@ -594,7 +594,7 @@ export async function applyProviderRegistryForTarget(target, body, {
   return registry.applyToBody(body, { model: target.model, taskScopes, rules })
 }
 
-async function chatCompletion(label, title, model, payload) {
+export async function chatCompletion(label, title, model, payload) {
   const sharedKey = (id) => (sharedAiConfig ? sharedAiConfig.getKey(id).catch(() => null) : null)
   const [openai, openrouter, anthropic, straitly, routes] = await Promise.all([
     sharedKey('openai'), sharedKey('openrouter'), sharedKey('anthropic'), sharedKey('straitly'), centralModelRoutes(),
