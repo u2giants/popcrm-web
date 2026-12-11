@@ -610,6 +610,10 @@ async function chatCompletion(label, title, model, payload) {
   for (let index = 0; index < targets.length; index += 1) {
     const target = targets[index]
     const next = targets[index + 1]
+    if (!target.key && next?.key) {
+      console.warn(JSON.stringify({ event: 'ai-missing-key-fallback', label, model: target.model, from: target.endpoint, to: next.endpoint }))
+      continue
+    }
     try {
       return await chatCompletionOnce(label, title, target, payload)
     } catch (error) {
