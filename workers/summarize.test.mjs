@@ -11,6 +11,7 @@ const BASE_ENV = {
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
   OPENROUTER_API_KEY: 'test-only-openrouter-key',
+  SUMMARY_MODE: 'live', // batch mode is covered in summary-batch.test.mjs
 }
 
 function openRouterResponse() {

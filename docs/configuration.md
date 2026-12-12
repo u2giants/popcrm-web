@@ -114,6 +114,8 @@ requires:
 - `FIREFLIES_API_KEY` to retrieve Fireflies transcripts; and
 - `OPENROUTER_API_KEY` for the enabled Opportunity Chat endpoint (non-OpenAI models).
 - `OPENAI_API_KEY` — OpenAI models (`openai/...`) call OpenAI directly by default. Set `OPENAI_ROUTE=openrouter` to send them back through OpenRouter; any other value (or unset) means direct. With no model chosen in Settings, the CRM uses `GPT_6_LUNA` (`gpt-6-luna`) at `OPENAI_REASONING_EFFORT` (default `medium`). Key source: 1Password item `ai provider api keys openai deepseek chatgpt qwen`, field `openai_popcrm`.
+- Central routing (#83): OpenAI/Claude chat calls follow `core.get_ai_model_routes('popcrm')` — direct first, Straitly (`STRAITLY_API_KEY`, 1Password `straitly ai api endpoint API keys` field `api key for CRM`) only on credit/quota exhaustion. `ANTHROPIC_API_KEY`: field `claude anthropic CRM API Key haiku-only`.
+- `SUMMARY_MODE` — `batch` (default): opportunity summaries go through the direct provider's batch API from the `summarize` timer only, never Straitly; per-email summary refresh is off. `live`: old immediate per-call summaries.
 - `SCALEDOWN_API_KEY` for the email and meeting routing fallback (ScaleDown Decisions API, model `classify-1`). Without it the fallback is skipped with a logged warning.
 - `SCALEDOWN_ROUTING_MIN_CONFIDENCE` optional, default `0.93` (calibrated on live routed emails, issue #22); ScaleDown retailer picks below it are ignored.
 - The `popcrm-fireflies` container has its environment fixed at creation; a changed value needs the container recreated, not just restarted. It received `SCALEDOWN_API_KEY` on 2026-11-04.

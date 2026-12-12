@@ -54,7 +54,8 @@ import {
 } from './lib/scaledown-router.mjs'
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
-import { endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
+import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
+import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
 let SERVICE_ROLE_KEY
@@ -664,26 +665,68 @@ async function chatCompletionOnce(label, title, target, payload) {
   return json.choices?.[0]?.message?.content
 }
 
-async function summarizeOpportunity(opportunityId) {
-  if (!opportunityId) return false
+const SUMMARY_SYSTEM_PROMPT = ['Summarize this CRM opportunity for a customer manager.', 'Return strict JSON with: summary, nextStep, risk, status, people, actionItems, blockers, decisions, timeline, updatedAt.', 'Preserve active facts from the email history. Keep summary human-readable and concise.'].join(' ')
+
+async function buildSummaryRequest(opportunityId) {
+  if (!opportunityId) return null
   const [opportunity] = must(await crm('opportunity').select('id,name,stage,company_id,department_id,production_po_number,sales_order_number,project_id').eq('id', opportunityId).limit(1))
-  if (!opportunity) return false
+  if (!opportunity) return null
   const emails = must(await crm('email_message').select('subject,sender,received_at,body_preview,routing_method').eq('opportunity_id', opportunityId).order('received_at', { ascending: false }).limit(60))
-  if (!emails.length) return false
-  const model = await routingModel('opportunity_summary_model')
-  const content = await chatCompletion('opportunity summary', 'POP CRM Opportunity Summary', model, {
+  if (!emails.length) return null
+  return {
     messages: [
-      { role: 'system', content: ['Summarize this CRM opportunity for a customer manager.', 'Return strict JSON with: summary, nextStep, risk, status, people, actionItems, blockers, decisions, timeline, updatedAt.', 'Preserve active facts from the email history. Keep summary human-readable and concise.'].join(' ') },
+      { role: 'system', content: SUMMARY_SYSTEM_PROMPT },
       { role: 'user', content: JSON.stringify({ opportunity, emails }) },
     ],
-    temperature: 0.2,
-    response_format: { type: 'json_object' },
-  })
+    responseFormat: { type: 'json_object' },
+  }
+}
+
+// Writes a summary. `summarizedAt` is when the inputs were read (a batch's
+// submit time), so an email that arrived later still marks the program due.
+// A batch result older than the stored summary is dropped.
+async function writeOpportunitySummary(opportunityId, content, summarizedAt = Date.now()) {
   if (!content) throw new Error('opportunity summary returned no content')
+  const [current] = must(await crm('opportunity').select('id,ai_state').eq('id', opportunityId).limit(1))
+  if (!current) return false
+  const stored = summaryTimestampOf(current)
+  if (stored !== null && stored >= summarizedAt) return false
   let parsed
-  try { parsed = JSON.parse(content) } catch { parsed = { summary: content } }
-  must(await crm('opportunity').update({ ai_summary: parsed.summary || content, ai_state: JSON.stringify({ ...parsed, updatedAt: new Date().toISOString() }) }).eq('id', opportunityId))
+  try { parsed = JSON.parse(String(content).replace(/^```(?:json)?\s*|\s*```$/g, '')) } catch { parsed = { summary: content } }
+  must(await crm('opportunity').update({ ai_summary: parsed.summary || content, ai_state: JSON.stringify({ ...parsed, updatedAt: new Date(summarizedAt).toISOString() }) }).eq('id', opportunityId))
   return true
+}
+
+async function summarizeOpportunity(opportunityId) {
+  const request = await buildSummaryRequest(opportunityId)
+  if (!request) return false
+  const model = await routingModel('opportunity_summary_model')
+  const startedAt = Date.now()
+  const content = await chatCompletion('opportunity summary', 'POP CRM Opportunity Summary', model, {
+    messages: request.messages,
+    temperature: 0.2,
+    response_format: request.responseFormat,
+  })
+  return writeOpportunitySummary(opportunityId, content, startedAt)
+}
+
+// Batch client for the summary model's direct provider, or null when the
+// model's central route is not a direct OpenAI/Anthropic account (batches
+// never go to Straitly) or SUMMARY_MODE=live.
+async function summaryBatchClient(model) {
+  if (String(runtimeEnv.SUMMARY_MODE || 'batch').trim().toLowerCase() === 'live') return null
+  const routes = await centralModelRoutes()
+  const endpoint = endpointChain(model, routes, runtimeEnv)[0]
+  const sharedKey = async (id) => (sharedAiConfig ? await sharedAiConfig.getKey(id).catch(() => null) : null)
+  if (endpoint === 'openai-direct') {
+    const key = (await sharedKey('openai')) || runtimeEnv.OPENAI_API_KEY
+    return key ? openAiBatchClient({ key, fetchImpl: boundaries.fetch }) : null
+  }
+  if (endpoint === 'anthropic-direct') {
+    const key = (await sharedKey('anthropic')) || runtimeEnv.ANTHROPIC_API_KEY
+    return key ? anthropicBatchClient({ key, fetchImpl: boundaries.fetch }) : null
+  }
+  return null
 }
 
 async function chatOpportunity(opportunityId, question) {
@@ -711,6 +754,9 @@ async function chatOpportunity(opportunityId, question) {
 }
 
 async function updateOpportunitySummary(opportunityId) {
+  // Batch mode: the summarize job picks the program up as due (its newest
+  // email is now later than its summary) and refreshes it in the next batch.
+  if (String(runtimeEnv.SUMMARY_MODE || 'batch').trim().toLowerCase() !== 'live') return
   try { await summarizeOpportunity(opportunityId) } catch (error) { console.warn(`summary skipped for ${opportunityId}: ${error.message}`) }
 }
 
@@ -1423,6 +1469,23 @@ async function summarize() {
     return Number.isNaN(parsed) ? 0 : parsed
   }
   due.sort((a, b) => updatedTime(a) - updatedTime(b))
+  const model = await routingModel('opportunity_summary_model')
+  const client = await summaryBatchClient(model)
+  if (client) {
+    const bareModel = bareModelId(model)
+    const isGpt = bareModel.includes('gpt-5') || bareModel.includes('gpt-6')
+    const effort = String(runtimeEnv.OPENAI_REASONING_EFFORT || 'medium').trim().toLowerCase()
+    const result = await runSummaryBatchCycle({
+      client,
+      model: bareModel,
+      pending: due.map(({ id }) => id),
+      buildRequest: buildSummaryRequest,
+      applyResult: writeOpportunitySummary,
+      extraBody: client.provider === 'openai-direct' && isGpt ? { reasoning_effort: effort } : {},
+    })
+    console.log(JSON.stringify({ event: 'summarize-batch', provider: client.provider, model: bareModel, due: due.length, ...result }))
+    return
+  }
   let updated = 0
   let failed = 0
   for (const { id } of due) {
