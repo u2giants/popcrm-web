@@ -19,6 +19,7 @@ describe('central AI route (#83)', () => {
   it('recognises credit exhaustion only', () => {
     expect(isCreditExhausted('{"error":{"code":"insufficient_quota"}}')).toBe(true)
     expect(isCreditExhausted('Your credit balance is too low to access the Anthropic API')).toBe(true)
+    expect(isCreditExhausted('{"code":"billing_hard_limit_reached"}')).toBe(true)
     expect(isCreditExhausted('HTTP 500 server error')).toBe(false)
   })
 })
