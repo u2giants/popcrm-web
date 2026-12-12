@@ -74,6 +74,8 @@ const CREDIT_EXHAUSTED_MARKERS = [
   'no credits remaining',
   'credit balance is too low',
   'exceeded your current quota',
+  'billing_hard_limit_reached',
+  'billing hard limit has been reached',
 ]
 
 /** True when a direct OpenAI/Anthropic error says the account is out of credit. */
