@@ -64,6 +64,7 @@ Then load additional docs only when relevant:
 | Claude Code session | `CLAUDE.md`, then `AGENTS.md` | Other docs unless the task requires them |
 | Documentation-only cleanup | `AGENTS.md`, `README.md`, affected `docs/`, ignore files | Source files except to verify accuracy |
 | Pull secrets from 1Password | [`docs/1password.md`](docs/1password.md) | Unrelated architecture/deploy docs |
+| Compare models or tools / record a bake-off | [`evals/bakeoffs/README.md`](evals/bakeoffs/README.md) | Unrelated docs |
 
 Notes:
 
