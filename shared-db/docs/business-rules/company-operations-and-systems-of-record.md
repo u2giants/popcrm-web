@@ -45,13 +45,26 @@ POP learns of receipt "from whoever hands it off to them, could be a trucker,
 the ocean carrier, a warehouse, etc. It's then logged in Coldlion ERP." A
 Coldlion team member (JamieLynn) logs it in the Coldlion software.
 
+**Settled (Albert, 2026-12-13 10:01 PM EST):** "Coldlion bills customers only
+after proof of delivery arrives." A Coldlion customer invoice therefore shows that
+proof of delivery had arrived for the goods it bills, dated no later than the
+invoice. The invoice quantity is the billed quantity; it is not by itself proof
+that the full ordered quantity was received.
+
+**Historical (Albert, 2026-12-13 ~8:13 PM EST, superseded by the settled rule
+above):** "when coldlion BPO gets the POD, i think they upload it into coldlion
+software." The current Coldlion API (v1.5.1, checked 2026-12-13) exposes no
+proof-of-delivery document; `/receiving` lists warehouse receiving (EDI 943),
+not customer receipt.
+
 Where POP's delivery responsibility ends is a separate question, set by the
 shipping term in
 [`shipping-terms-and-delivery-responsibility.md`](shipping-terms-and-delivery-responsibility.md).
 
 **Expected, not yet delivered:** a new Coldlion API endpoint with Receivings,
 expected roughly 2-3 weeks from 2026-12-13. Until it delivers data, software
-must not infer customer receipt from a shipment, invoice or carrier estimate.
+must not infer customer receipt from a shipment or carrier estimate. An invoice
+proves proof of delivery arrived (above), not the full received quantity.
 
 ## OPS-4 Product ideas
 
@@ -69,7 +82,9 @@ records the selection.
 ## OPS-6 Costing
 
 Costing lives in RFQ, which is part of DesignFlow, POP's product lifecycle
-management (PLM) system. Calculation rules are in
+management (PLM) system. POP does not have "buyers"; **Sourcing personnel** are
+responsible for all product costs (including duty, freight, licensor royalty,
+customer dilution, etc.). Calculation rules are in
 [`rfq-pricing.md`](rfq-pricing.md), whose own status is unchanged.
 
 ## OPS-7 Licensor approval of packaging
