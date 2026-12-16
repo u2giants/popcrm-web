@@ -1,7 +1,7 @@
 ---
 summary: "Implementation plan to speed up PopDAM Master Data count and profile DesignFlow HTS search using measured fixes only (#7709)."
 kind: plan
-status: done
+status: open
 read-when: working on style_tracker_rows_with_bridge speed, PopDAM Master Data load time, or HTS RAG search latency
 ---
 
@@ -19,7 +19,7 @@ Evidence: [measurements.md](docs/verification/perf-style-tracker-hts/20261214T18
 | 1. PopDAM row count from base table | ✅ done (2026-12-14) | `u2giants/popdam3` PR #1994 (merge `44f06b52818aa8ac87620494b629cb4173edc9fa`, unit test `src/test/style-tracker-fetch-count.test.ts`); SQL pre-checks in [production-proof.md](docs/verification/perf-style-tracker-hts/20261214T2031Z/production-proof.md) |
 | 2. ~~View RFQ re-key~~ — dropped 2026-12-14 | ✅ decided | timed share ≈ 12 % of a page ([measurements.md §1b](docs/verification/perf-style-tracker-hts/20261214T1818Z/measurements.md)); below the 25 % bar; see §7 |
 | 3. ~~Preview proof of step 2~~ — dropped with step 2 | ✅ decided | same as step 2 |
-| 4. Production live proof of step 1 | ✅ done (2026-12-14) | Deploy run `49384408700`, live `version.json` `44f06b5`; `License.Style` 13,173 (1,105.5 ms → 141.6 ms admin / 157.7 ms viewer), `Generic.Style` 3,407 (459.9 ms → 54.2 ms admin / 59.2 ms viewer); [production-proof.md](docs/verification/perf-style-tracker-hts/20261214T2031Z/production-proof.md) |
+| 4. Production live proof of step 1 | ⬜ reopened | Counts matched, but 3 requests exceeded 300 ms. Deploy run `49384408700`, live `version.json` `44f06b5`; medians for `License.Style` 13,173 (1,105.5 ms → 141.6 ms admin / 157.7 ms viewer), `Generic.Style` 3,407 (459.9 ms → 54.2 ms admin / 59.2 ms viewer); [production-proof.md](docs/verification/perf-style-tracker-hts/20261214T2031Z/production-proof.md) |
 | 5. HTS search profiling on preview | ✅ done (2026-12-14) | Preview (`PREVIEW_PROJECT_REF`) verified 0 rows across `hts_rag`; read-only production profiling across all 3 HTS paths and 5+ query shapes recorded in [hts-profile.md](docs/verification/perf-style-tracker-hts/20261214T2031Z/hts-profile.md) |
 | 6. HTS fix decision (fix, or close as "no proven fix") | ✅ decided — no proven fix (2026-12-14) | GiST KNN trigram scan (80–88 % of main shape) cannot switch to GIN without regressing broad queries (`"toy"` = 16,714 matches); FTS + `held_codes` < 20 %; `productWordsLeg` (200 calls) needs table backfill/index unprovable on 0-row preview; [hts-profile.md](docs/verification/perf-style-tracker-hts/20261214T2031Z/hts-profile.md) |
 
@@ -51,7 +51,7 @@ Speed is never worth a changed value on screen, a permission change, or a wrong 
 ### 2. What these applications are
 
 - **shared-db** (`popcre/shared-db`, this repo): owns the structure of the shared
-  production Supabase Postgres (project ref `qsllyeztdwjgirsysgai`). Structural changes
+  production Supabase Postgres. Structural changes
   are new files in `supabase/migrations/`, rehearsed on the preview project
   (repository variable `PREVIEW_PROJECT_REF`), then promoted to production automatically
   by `shared-supabase-migrations.yml`. Never run ad-hoc SQL against production.
@@ -64,7 +64,7 @@ Speed is never worth a changed value on screen, a permission change, or a wrong 
   branch `develop`): Node API; HTS code under `helpers/hts-rag/`
   (`nearest-product-retrieval.js`). Database role `designflow_hts_alsand_worker`.
   Ship with the `dflow-ship` skill (sandbox branch → `develop` → `main`).
-- **Grafana Cloud** (`mellowgoat2296.grafana.net`, free tier) now scrapes both Supabase
+- **Grafana Cloud** (free tier) now scrapes both Supabase
   projects (main and Oracle). Useful for before/after load graphs; not required.
 
 ### 3. What triggered this work
