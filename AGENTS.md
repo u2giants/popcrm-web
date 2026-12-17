@@ -17,6 +17,8 @@ This file is a router: it routes, it does not contain. Detail moved out of here 
 
 ## Companywide business rules
 
+Open the [knowledge map](docs/knowledge-map.md) for CRM terminology and workflow decisions.
+
 Business logic is companywide and organized by topic, not by application. Start at the [companywide application and task map](https://github.com/popcre/shared-db/blob/main/docs/business-rules/application-map.md) and load only the topics the task touches. This repo documents CRM implementation; it must not maintain a competing copy of a business rule.
 
 Before selecting records for a feature, report, export or import, use the pop-business-rules skill. Identify the population and exclusions in the canonical topic. For buyer, customer, contact and department tasks open [Contacts and departments](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#contacts-and-departments) and use buyerEligibility.ts. Test eligible and excluded examples, including changed eligibility on import. A type name or screen label is insufficient evidence.

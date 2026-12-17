@@ -12,6 +12,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/agents-reference.md](agents-reference.md) | current | Detail moved out of AGENTS.md 2026-11-11 — shared-db rules, structure, task-to-file map, data model, identifiers, containers, env table. | AGENTS.md points here for the file map, task-to-file table, data model, identifiers, containers, or env variables |
 | [docs/architecture.md](architecture.md) | current | System design of the SPA: Vite/React shell, CrmDataContext loading, Supabase api.* contracts, workers, auth and impersonation, key files per layer. | changing data flow, app structure, auth, or Supabase read/write contracts |
 | [docs/critical-incidents.md](critical-incidents.md) | current | Incident write-ups with impact, root cause and rules added: select-all bulk overwrite, timeout remediations, auth and deploy failures. | investigating a regression, blank page, deploy failure, or data-access gate |
+| [docs/knowledge-map.md](knowledge-map.md) | current | Decision sources and workflow boundaries for this project. | Starting work or recovering a decision |
 | [docs/quirks.md](quirks.md) | current | Intentional quirks and do-not-fix notes: bootstrap failure tolerance, email-routing windows, deprecated account contracts, and more. | a screen, filter, worker, or import path behaves surprisingly or looks wrong |
 
 ## ops

@@ -171,6 +171,25 @@ of a tab by a rule the tab count does not also apply — if ERP-inactive
 customers should be hidden again, make it a visible, user-controlled filter,
 not a silent one (the silent version hid 46 classified customers).
 
+### The legacy Buyer type covers all contacts
+<!-- kb-decision {"id":"popcrm-web.legacy-buyer-type","kind":"contract","scope":"crm-contact-type","authority":"application","date":"2026-12-17","status":"settled","source":"docs/quirks.md#the-legacy-buyer-type-covers-all-contacts","terms":["Buyer lists and department mapping","contact","Buyer","eligible buyer","buyer Excel","triage"],"bindings":["src/features/crm/contact.ts","src/features/crm/buyerEligibility.ts","src/features/crm/buyerExcel.ts","src/features/crm/buyerExcel.test.ts"],"includes":["Legacy Buyer describes every CRM contact, including triage","Buyer Excel uses the current company relationship at export and import"],"excludes":["A legacy type or job title as evidence of eligibility","A department choice that assigns a contact to another company"],"exception_to":[],"supersedes":[]} -->
+
+Sales uses the Contacts worksheet to map eligible contacts to departments. The
+legacy [Buyer type](../src/features/crm/contact.ts) describes every CRM contact,
+including triage. Buyer Excel uses the [company rule for Contacts and departments](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#contacts-and-departments)
+on export and checks freshly loaded company relationships on import.
+
+The [original workbook](https://github.com/u2giants/popcrm-web/commit/cb76889f) exported
+general contacts and could assign a company to an unlinked contact through
+the department choice. [The correction](https://github.com/u2giants/popcrm-web/commit/df745470)
+added the buyer-population checks at both workbook boundaries.
+
+The [buyer workbook test](../src/features/crm/buyerExcel.test.ts) checks the rows
+exported, an eligibility change between export and import, and a pasted
+department from another company. It checks validation before writes are
+attempted. Eligibility changes while a user is confirming the import are outside
+that test's coverage.
+
 ### Contacts page customer segmentation and customer edit choices
 
 What changed:
