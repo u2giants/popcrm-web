@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -10,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import type { Buyer, CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
+import type { CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
@@ -53,7 +54,7 @@ const meetings: CrmMeetingNote[] = [
   },
 ]
 
-const buyers: Buyer[] = []
+const buyers: CrmContact[] = []
 
 const mutateAsync = vi.fn()
 

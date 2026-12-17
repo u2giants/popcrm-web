@@ -85,20 +85,20 @@ export function DataAdminPage() {
   const customerName = useCustomerDisplayName()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<AdminTab>('departments')
-  const buyersQuery = useIngestedContactsQuery(-1)
+  const contactsQuery = useIngestedContactsQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const retailersQuery = useCustomerPickerQuery(-1)
   const brandsQuery = useCustomerBrandsQuery()
-  const buyers = listData(buyersQuery.data)
+  const contacts = listData(contactsQuery.data)
   const departments = listData(departmentsQuery.data)
   const opportunities = listData(opportunitiesQuery.data)
   const retailers = listData(retailersQuery.data)
   const brands = listData(brandsQuery.data)
-  const loading = buyersQuery.isPending || departmentsQuery.isPending || opportunitiesQuery.isPending || retailersQuery.isPending || brandsQuery.isPending
-  const error = buyersQuery.isError || departmentsQuery.isError || opportunitiesQuery.isError || retailersQuery.isError || brandsQuery.isError
+  const loading = contactsQuery.isPending || departmentsQuery.isPending || opportunitiesQuery.isPending || retailersQuery.isPending || brandsQuery.isPending
+  const error = contactsQuery.isError || departmentsQuery.isError || opportunitiesQuery.isError || retailersQuery.isError || brandsQuery.isError
   const refresh = () => {
-    void buyersQuery.refetch()
+    void contactsQuery.refetch()
     void departmentsQuery.refetch()
     void opportunitiesQuery.refetch()
     void retailersQuery.refetch()
@@ -140,14 +140,14 @@ export function DataAdminPage() {
   // (same rule as DepartmentsPage inline edits). No customer set = every contact.
   const contactOptions = useMemo<ComboOption[]>(
     () =>
-      buyers
+      contacts
         .filter((b) => !departmentDraft.retailer || idOf(b.retailer) === departmentDraft.retailer)
         .map((b) => ({ value: b.id, label: b.name, hint: customerName(b.retailer) })),
-    [buyers, customerName, departmentDraft.retailer],
+    [contacts, customerName, departmentDraft.retailer],
   )
   const titleValues = useMemo(
-    () => contactTitleValues(buyers.map((b) => b.job_title)),
-    [buyers],
+    () => contactTitleValues(contacts.map((b) => b.job_title)),
+    [contacts],
   )
   const divisionValues = useMemo(
     () => Array.from(new Set([
@@ -402,7 +402,7 @@ export function DataAdminPage() {
                   ...d,
                   ...payload,
                   retailer: retailers.find((r) => r.id === departmentDraft.retailer) ?? null,
-                  primary_buyer: buyers.find((b) => b.id === departmentDraft.primary_buyer) ?? null,
+                  primary_buyer: contacts.find((b) => b.id === departmentDraft.primary_buyer) ?? null,
                 }
               : d,
           ),
@@ -419,7 +419,7 @@ export function DataAdminPage() {
             division: payload.division,
             active: true,
             retailer: retailers.find((r) => r.id === departmentDraft.retailer) ?? null,
-            primary_buyer: buyers.find((b) => b.id === departmentDraft.primary_buyer) ?? null,
+            primary_buyer: contacts.find((b) => b.id === departmentDraft.primary_buyer) ?? null,
           },
         ])
         setDepartmentDraft(departmentForm())
@@ -571,8 +571,8 @@ export function DataAdminPage() {
                         setDepartmentDraft((d) => {
                           // Changing the customer drops a primary contact that
                           // no longer belongs to it (DepartmentsPage pattern).
-                          const currentBuyer = buyers.find((b) => b.id === d.primary_buyer)
-                          const buyerBelongs = !v || idOf(currentBuyer?.retailer) === v
+                          const currentContact = contacts.find((b) => b.id === d.primary_buyer)
+                          const buyerBelongs = !v || idOf(currentContact?.retailer) === v
                           return buyerBelongs ? { ...d, retailer: v } : { ...d, retailer: v, primary_buyer: '' }
                         })
                       }

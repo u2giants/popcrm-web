@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight } from 'lucide-react'
@@ -8,9 +9,9 @@ import { Label } from '@/components/ui/label'
 import { listData, useAllContactsQuery, useMergeContactsMutation } from '@/features/crm/queries'
 import { customerLabel, textOf } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
-import type { Buyer, Retailer } from '@/lib/types'
+import type { Retailer } from '@/lib/types'
 
-const contactName = (b: Buyer | null) => b?.name || '—'
+const contactName = (b: CrmContact | null) => b?.name || '—'
 
 // Customer label for a relation that may be an id string, object or null.
 const relationCustomerName = (rel: string | Retailer | null) =>
@@ -37,7 +38,7 @@ export function MergeContactsDialog({
   onClose,
   onMerged,
 }: {
-  keep: Buyer | null
+  keep: CrmContact | null
   onClose: () => void
   onMerged: () => void
 }) {

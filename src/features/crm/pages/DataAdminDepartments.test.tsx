@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -9,7 +10,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Buyer, CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmDepartment, Retailer } from '@/lib/types'
 import { supabase } from '@/lib/supabase'
 import { crmKeys } from '@/features/crm/queries'
 
@@ -23,7 +24,7 @@ const departments: CrmDepartment[] = [
 ]
 
 // Per-test feeds for the customer-scoped contact picker (issue #56 step 2).
-const feeds = vi.hoisted(() => ({ buyers: [] as Buyer[], retailers: [] as Retailer[] }))
+const feeds = vi.hoisted(() => ({ buyers: [] as CrmContact[], retailers: [] as Retailer[] }))
 
 vi.mock('@/features/crm/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/crm/queries')>()
@@ -203,7 +204,7 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
     routing_aliases: null,
   }
   const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
-  const buyer = (id: string, name: string, retailer: Retailer): Buyer => ({
+  const buyer = (id: string, name: string, retailer: Retailer): CrmContact => ({
     id,
     name,
     first_name: null,

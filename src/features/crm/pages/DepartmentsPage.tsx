@@ -25,7 +25,7 @@ export function DepartmentsPage() {
   const retailersQuery = useCustomerPickerQuery(-1)
   const departments = listData(departmentsQuery.data)
   const retailers = listData(retailersQuery.data)
-  const buyers = listData(useIngestedContactsQuery(-1).data)
+  const contacts = listData(useIngestedContactsQuery(-1).data)
   const updateDepartment = useUpdateDepartmentMutation()
   const createDepartment = useCreateDepartmentMutation()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -41,7 +41,7 @@ export function DepartmentsPage() {
     const customerId = idOf(row.retailer)
     return [
       { value: '', label: 'Unassigned' },
-      ...buyers
+      ...contacts
         .filter((buyer) => idOf(buyer.retailer) === customerId)
         .map((buyer) => ({ value: buyer.id, label: buyer.name || buyer.email || 'Unnamed contact' }))
         .sort((a, b) => a.label.localeCompare(b.label)),
@@ -51,8 +51,8 @@ export function DepartmentsPage() {
   async function editCell(row: CrmDepartment, key: string, value: string, edit?: CellEditContext) {
     const values: Partial<CrmDepartment> = { [key]: value || null }
     if (key === 'retailer') {
-      const currentBuyer = buyers.find((buyer) => buyer.id === idOf(row.primary_buyer))
-      if (currentBuyer && idOf(currentBuyer.retailer) !== value) values.primary_buyer = null
+      const currentContact = contacts.find((buyer) => buyer.id === idOf(row.primary_buyer))
+      if (currentContact && idOf(currentContact.retailer) !== value) values.primary_buyer = null
     }
     try {
       await updateDepartment.mutateAsync({ id: row.id, values })

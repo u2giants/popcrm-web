@@ -1,3 +1,5 @@
+import type { CrmContact } from '@/features/crm/contact'
+import { isBuyer } from '../buyerEligibility'
 import { BuyerExcelActions } from '../components/BuyerExcelActions'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -28,19 +30,10 @@ import {
   useDefunctContactsQuery,
 } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
-import type { Buyer } from '@/lib/types'
 
 type Segment = 'customer' | 'department' | 'triage' | 'all'
 
-function isCustomerStatus(status: string | null | undefined) {
-  return status === 'ACTIVE_CUSTOMER' || status === 'POTENTIAL_CUSTOMER'
-}
 
-function isCustomerContact(b: Buyer) {
-  const r = b.retailer
-  if (!r || typeof r === 'string') return false
-  return isCustomerStatus(r.customer_status)
-}
 
 export function ContactsPage() {
   const customerName = useCustomerDisplayName()
@@ -60,13 +53,13 @@ export function ContactsPage() {
   const departmentsQuery = useDepartmentsQuery(-1)
   const updateContactMutation = useUpdateContactMutation()
   const activeContactsQuery = segment === 'all' ? allContactsQuery : segmentQuery
-  const buyers = listData(activeContactsQuery.data)
+  const contacts = listData(activeContactsQuery.data)
   const retailers = listData(retailersQuery.data)
   const departments = listData(departmentsQuery.data)
-  const [selected, select] = useRecordSelection<Buyer>('contact', buyers)
+  const [selected, select] = useRecordSelection<CrmContact>('contact', contacts)
   const retailerById = useMemo(
-    () => buildRetailerById(retailers, buyers.map((b) => (typeof b.retailer === 'object' ? b.retailer : null))),
-    [retailers, buyers],
+    () => buildRetailerById(retailers, contacts.map((b) => (typeof b.retailer === 'object' ? b.retailer : null))),
+    [retailers, contacts],
   )
   const departmentById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
   const customerOptions = useMemo<EditOption[]>(
@@ -93,7 +86,7 @@ export function ContactsPage() {
     [retailers],
   )
   const departmentOptionsFor = useMemo(
-    () => (b: Buyer): EditOption[] => {
+    () => (b: CrmContact): EditOption[] => {
       const customerId = idOf(b.retailer)
       return [
         { value: '', label: 'Unassigned' },
@@ -105,11 +98,11 @@ export function ContactsPage() {
     [departments],
   )
   const titleOptions = useMemo<EditOption[]>(
-    () => contactTitleOptions(buyers.map((b) => b.job_title)),
-    [buyers],
+    () => contactTitleOptions(contacts.map((b) => b.job_title)),
+    [contacts],
   )
 
-  async function editCell(row: Buyer, key: string, value: string, edit?: CellEditContext) {
+  async function editCell(row: CrmContact, key: string, value: string, edit?: CellEditContext) {
     const prev = (row as unknown as Record<string, unknown>)[key]
     const nextValue = value || null
     const expanded =
@@ -128,13 +121,13 @@ export function ContactsPage() {
       idOf(row.department) !== '' &&
       idOf(departmentById.get(idOf(row.department))?.retailer) !== value
     const relationshipField = key === 'department'
-    const patch: Partial<Buyer> = clearStaleDepartment
-      ? ({ [key]: nextValue, department: null } as Partial<Buyer>)
-      : ({ [key]: nextValue } as Partial<Buyer>)
+    const patch: Partial<CrmContact> = clearStaleDepartment
+      ? ({ [key]: nextValue, department: null } as Partial<CrmContact>)
+      : ({ [key]: nextValue } as Partial<CrmContact>)
     if (relationshipField) {
       patch.retailer = inferredRetailer
     }
-    const optimistic = (rows: Buyer[] = []) =>
+    const optimistic = (rows: CrmContact[] = []) =>
       rows.map((b) =>
         b.id === row.id
           ? {
@@ -145,21 +138,21 @@ export function ContactsPage() {
             }
           : b,
       )
-    queryClient.setQueriesData<Buyer[]>({ queryKey: [...crmKeys.all, 'contactSegment'] }, optimistic)
-    queryClient.setQueriesData<Buyer[]>({ queryKey: [...crmKeys.all, 'allContacts'] }, optimistic)
-    queryClient.setQueriesData<Buyer[]>({ queryKey: [...crmKeys.all, 'ingestedContacts'] }, optimistic)
+    queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'contactSegment'] }, optimistic)
+    queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'allContacts'] }, optimistic)
+    queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'ingestedContacts'] }, optimistic)
     try {
       await updateContactMutation.mutateAsync({ id: row.id, values: patch })
     } catch (error) {
-      const rollback = (rows: Buyer[] = []) =>
+      const rollback = (rows: CrmContact[] = []) =>
         rows.map((b) =>
           b.id === row.id
             ? { ...b, [key]: prev, ...(clearStaleDepartment ? { department: row.department } : {}) }
             : b,
         )
-      queryClient.setQueriesData<Buyer[]>({ queryKey: [...crmKeys.all, 'contactSegment'] }, rollback)
-      queryClient.setQueriesData<Buyer[]>({ queryKey: [...crmKeys.all, 'allContacts'] }, rollback)
-      queryClient.setQueriesData<Buyer[]>({ queryKey: [...crmKeys.all, 'ingestedContacts'] }, rollback)
+      queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'contactSegment'] }, rollback)
+      queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'allContacts'] }, rollback)
+      queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'ingestedContacts'] }, rollback)
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error
       toast.error('Could not save change', { description: logError('ContactsPage.editCell', error) })
@@ -167,24 +160,24 @@ export function ContactsPage() {
   }
 
   const segCounts = countsQuery.data ?? {
-    customer: segment === 'customer' ? buyers.length : 0,
-    department: segment === 'department' ? buyers.length : 0,
-    triage: segment === 'triage' ? buyers.length : 0,
-    all: segment === 'all' ? buyers.length : 0,
+    customer: segment === 'customer' ? contacts.length : 0,
+    department: segment === 'department' ? contacts.length : 0,
+    triage: segment === 'triage' ? contacts.length : 0,
+    all: segment === 'all' ? contacts.length : 0,
   }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return buyers.filter((b) => {
+    return contacts.filter((b) => {
       if (hideDefunct && defunct[b.id]) return false
       if (q && !textOf(b.name, b.email, b.job_title, customerName(b.retailer), relatedName(b.department)).includes(q)) return false
       return true
     })
-  }, [buyers, query, customerName, hideDefunct, defunct])
+  }, [contacts, query, customerName, hideDefunct, defunct])
 
   // Memoised so DataTable's column-keyed memos (filter, sort, distinct values)
   // survive every keystroke in the search box (issue #46).
-  const columns: Column<Buyer>[] = useMemo(
+  const columns: Column<CrmContact>[] = useMemo(
     () => [
       {
         key: 'name',
@@ -237,7 +230,7 @@ export function ContactsPage() {
         header: 'Customer',
         sortValue: (b) => customerName(b.retailer),
         filterValue: (b) => customerName(b.retailer),
-        editOptions: (b) => withCurrentCustomer(isCustomerContact(b) ? customerOptions : triageCustomerOptions, idOf(b.retailer), retailerById),
+        editOptions: (b) => withCurrentCustomer(isBuyer(b) ? customerOptions : triageCustomerOptions, idOf(b.retailer), retailerById),
         editValue: (b) => idOf(b.retailer),
         cell: (b) => <CustomerRelationLogo value={b.retailer} customerById={retailerById} size={24} variant="token-name" />,
       },
@@ -260,7 +253,7 @@ export function ContactsPage() {
       listBar={
         <ListBar
           title="Contacts"
-          subtitle="Buyers across all customers"
+          subtitle="Customer contacts and contacts awaiting review"
           count={filtered.length}
           search={query}
           onSearch={setQuery}

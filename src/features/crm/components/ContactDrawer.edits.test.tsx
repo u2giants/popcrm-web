@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -8,7 +9,6 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Buyer } from '@/lib/types'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
@@ -42,7 +42,7 @@ const buyer = {
   email: 'holly@acme.example',
   phone: '555-0100',
   job_title: 'Buyer',
-} as unknown as Buyer
+} as unknown as CrmContact
 
 function startEdit() {
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -118,7 +118,7 @@ describe('ContactDrawer department scroll (#59)', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1)
 
     // A different contact is a new scroll target.
-    rerender(<ContactDrawer row={{ ...buyer, id: 'b2' } as unknown as Buyer} onClose={vi.fn()} focusDepartment />)
+    rerender(<ContactDrawer row={{ ...buyer, id: 'b2' } as unknown as CrmContact} onClose={vi.fn()} focusDepartment />)
     expect(scrollIntoView).toHaveBeenCalledTimes(2)
   })
 })

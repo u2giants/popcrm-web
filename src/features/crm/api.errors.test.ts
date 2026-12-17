@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // installed" — that swallowed real failures and rendered them as empty data.
 // Observed through the helpers that still own a missing-object fallback:
 // fetchContactSegmentCounts retries the crm_contact_list table when the
-// segment-counts view is missing, and updateBuyer surfaces every error as-is
+// segment-counts view is missing, and updateContact surfaces every error as-is
 // since #39 removed its missing-function fallback (the server always knows
 // the clear-field parameters now).
 
@@ -75,7 +75,7 @@ describe('isMissingApiObject narrowing (#58)', () => {
     }
     rpc.mockResolvedValue({ data: null, error })
 
-    await expect(api.updateBuyer('c1', { name: 'Holly Price' })).rejects.toMatchObject({
+    await expect(api.updateContact('c1', { name: 'Holly Price' })).rejects.toMatchObject({
       code: 'XX001',
       message: error.message,
     })
@@ -85,14 +85,14 @@ describe('isMissingApiObject narrowing (#58)', () => {
   it('does not swallow an unrelated error whose message says "could not find"', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '500', message: 'worker could not find the queue' } })
 
-    await expect(api.updateBuyer('c1', { name: 'Holly Price' })).rejects.toMatchObject({ code: '500' })
+    await expect(api.updateContact('c1', { name: 'Holly Price' })).rejects.toMatchObject({ code: '500' })
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 
   it('does not treat a codeless error with missing-object wording as missing', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'relation "api.crm_contact_list" does not exist' } })
 
-    await expect(api.updateBuyer('c1', { name: 'Holly Price' })).rejects.toMatchObject({
+    await expect(api.updateContact('c1', { name: 'Holly Price' })).rejects.toMatchObject({
       message: 'relation "api.crm_contact_list" does not exist',
     })
     expect(rpc).toHaveBeenCalledTimes(1)

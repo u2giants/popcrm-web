@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -6,7 +7,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Buyer, CrmMeetingNote, CrmNote, CrmOpportunity, CrmTask, Retailer } from '@/lib/types'
+import type { CrmMeetingNote, CrmNote, CrmOpportunity, CrmTask, Retailer } from '@/lib/types'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/components/CustomerLogoField', () => ({
@@ -63,7 +64,7 @@ const { CustomerDrawer } = await import('./CustomerDrawer')
 
 afterEach(cleanup)
 
-const buyer = { id: 'b1', name: 'Holly Price', email: 'holly@acme.example' } as unknown as Buyer
+const buyer = { id: 'b1', name: 'Holly Price', email: 'holly@acme.example' } as unknown as CrmContact
 const note = { id: 'n1', title: 'Kickoff note', body: 'text' } as unknown as CrmNote
 const task = { id: 't1', title: 'Send samples' } as unknown as CrmTask
 const meeting = { id: 'm1', name: 'Weekly sync' } as unknown as CrmMeetingNote
