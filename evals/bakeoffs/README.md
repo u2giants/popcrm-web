@@ -14,4 +14,5 @@ storage and link them.
 
 | Date | Record | Decision |
 |---|---|---|
+| 2026-12-17 | Buyer workbook blind baseline. Codex Sol medium and Antigravity Gemini 3.1 Pro on Linux. [Independent pilot evidence and repeat trials](https://github.com/popcre/ai-devops/blob/main/evals/bakeoffs/repo-knowledge/README.md) | Correct outputs 3/3 and 2/3. Primary section reads 3/3 and 3/3. Retain existing checks. |
 | — | No bake-offs recorded yet (2026-12-14 sweep found none). The planned opportunity-summary model bake-off (Haiku vs Luna) lands here. | — |
