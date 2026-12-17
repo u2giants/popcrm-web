@@ -2,12 +2,12 @@
 
 The complete document index is [`docs/INDEX.md`](docs/INDEX.md), generated from document headers. Read it (or search it for your topic's keywords) before opening or searching any other document. Open a document only when its summary matches your task.
 
-This file is a router: it routes, it does not contain. Detail moved out of here lives in [`docs/agents-reference.md`](docs/agents-reference.md) (same section names — nothing was dropped). `shared-db/` is an auto-synced, read-only copy of the canonical `u2giants/shared-db` repository; never edit it here.
+This file is a router: it routes, it does not contain. Detail moved out of here lives in [`docs/agents-reference.md`](docs/agents-reference.md) (same section names — nothing was dropped). `shared-db/` is an auto-synced, read-only copy of the canonical `popcre/shared-db` repository; never edit it here.
 
 ## Standing rules (never skip)
 
 - **Single-branch model:** commit directly to `main`; no feature branches. Documentation / AI-context-only changes (`docs/**`, `**/*.md`, `.claudeignore`, `.cursorignore`, `.copilotignore`) skip the build. Never push a `main` that fails `npm run lint` or `npm test`.
-- **Every database/schema change starts in canonical [`u2giants/shared-db`](https://github.com/u2giants/shared-db)** (branch + PR + timestamped migration, preview-first, the AI merges it). No app-side DDL, dashboard SQL, or local migrations here. Full gatekeeper rules and query-performance contract: [`docs/agents-reference.md`](docs/agents-reference.md).
+- **Every database/schema change starts in canonical [`popcre/shared-db`](https://github.com/popcre/shared-db)** (branch + PR + timestamped migration, preview-first, the AI merges it). No app-side DDL, dashboard SQL, or local migrations here. Full gatekeeper rules and query-performance contract: [`docs/agents-reference.md`](docs/agents-reference.md).
 - **The `hetz` host/OS layer is owned by Ansible** ([`u2giants/ansible`](https://github.com/u2giants/ansible)); app layer only here. Scope: Ansible owns the host, Coolify owns the apps.
 - **No secrets in this repo.** Values live in 1Password vault `vibe_coding` ([`docs/1password.md`](docs/1password.md)) or CI secrets; never in chat, files, or commits.
 - **Commit identity:** `Albert Hazan <u2giants@users.noreply.github.com>` (check `git var GIT_COMMITTER_IDENT` before the first commit in a checkout).
@@ -17,7 +17,9 @@ This file is a router: it routes, it does not contain. Detail moved out of here 
 
 ## Companywide business rules
 
-Business logic is companywide and organized by topic, not by application. Start at the [companywide application and task map](https://github.com/u2giants/shared-db/blob/main/docs/business-rules/application-map.md) and load only the topics the task touches. This repo documents CRM implementation; it must not maintain a competing copy of a business rule.
+Business logic is companywide and organized by topic, not by application. Start at the [companywide application and task map](https://github.com/popcre/shared-db/blob/main/docs/business-rules/application-map.md) and load only the topics the task touches. This repo documents CRM implementation; it must not maintain a competing copy of a business rule.
+
+Before selecting records for a feature, report, export or import, use the pop-business-rules skill. Identify the population and exclusions in the canonical topic. For buyer, customer, contact and department tasks open [Contacts and departments](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#contacts-and-departments) and use buyerEligibility.ts. Test eligible and excluded examples, including changed eligibility on import. A type name or screen label is insufficient evidence.
 
 ## Open plans (read the plan's STATUS first; never re-plan)
 
