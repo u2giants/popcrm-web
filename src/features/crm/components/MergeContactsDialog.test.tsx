@@ -1,9 +1,9 @@
+import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Buyer } from '@/lib/types'
 
 const mutateAsync = vi.fn()
 
@@ -14,7 +14,7 @@ const keep = {
   phone: null,
   job_title: 'Buyer',
   retailer: null,
-} as unknown as Buyer
+} as unknown as CrmContact
 
 const drop = {
   id: 'drop-1',
@@ -23,7 +23,7 @@ const drop = {
   phone: '555-0100',
   job_title: null,
   retailer: null,
-} as unknown as Buyer
+} as unknown as CrmContact
 
 const other = {
   id: 'other-1',
@@ -32,7 +32,7 @@ const other = {
   phone: null,
   job_title: 'Buyer',
   retailer: null,
-} as unknown as Buyer
+} as unknown as CrmContact
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 

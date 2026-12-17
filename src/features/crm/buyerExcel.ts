@@ -1,5 +1,7 @@
+import type { CrmContact } from '@/features/crm/contact'
+import { isBuyer } from './buyerEligibility'
 import { Workbook } from 'exceljs'
-import type { Buyer, CrmDepartment } from '@/lib/types'
+import type { CrmDepartment } from '@/lib/types'
 import { idOf, relatedName } from './format'
 
 const headers = ['Customer', 'Buyer', 'Email', 'Current department', 'Choose department', 'Contact ID', 'Customer ID', 'Previous ID']
@@ -8,29 +10,30 @@ function catalog(departments: CrmDepartment[]) {
   const groups = new Map<string, Map<string, CrmDepartment>>()
   const valid = departments.filter(d => d.active !== false && d.name && idOf(d.retailer))
   for (const d of valid) {
-    const company = idOf(d.retailer)
-    for (const key of [company, '']) {
-      const choices = groups.get(key) ?? new Map<string, CrmDepartment>()
-      const label = key ? d.name : relatedName(d.retailer) + ' — ' + d.name
-      let value = label
-      if (choices.has(value)) value += ' (' + d.id + ')'
-      choices.set(value, d)
-      groups.set(key, choices)
-    }
+    const key = idOf(d.retailer)
+    const choices = groups.get(key) ?? new Map<string, CrmDepartment>()
+    const label = d.name
+    let value = label
+    if (choices.has(value)) value += ' (' + d.id + ')'
+    choices.set(value, d)
+    groups.set(key, choices)
   }
   return groups
 }
 
-function identity(b: Buyer) {
+function identity(b: CrmContact) {
   return [relatedName(b.retailer), b.name || '', b.email || '', relatedName(b.department)]
 }
 
-export function template(buyers: Buyer[], departments: CrmDepartment[]) {
+export function template(contacts: CrmContact[], departments: CrmDepartment[]) {
   const book = new Workbook()
   const sheet = book.addWorksheet('Buyers', { views: [{ state: 'frozen', ySplit: 1 }] })
   const lists = book.addWorksheet('Choices', { state: 'hidden' })
   const ranges = new Map<string, string>()
+  const buyers = contacts.filter(isBuyer)
+  const companies = new Set(buyers.map(b => idOf(b.retailer)))
   for (const [key, options] of catalog(departments)) {
+    if (!companies.has(key)) continue
     const start = lists.rowCount + 1
     for (const label of options.keys()) lists.addRow([label])
     const name = 'Departments_' + ranges.size
@@ -65,10 +68,10 @@ export function template(buyers: Buyer[], departments: CrmDepartment[]) {
   return book
 }
 
-export function changes(book: Workbook, buyers: Buyer[], departments: CrmDepartment[]) {
+export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDepartment[]) {
   const sheet = book.getWorksheet('Buyers')
   if (!sheet || headers.some((h,i) => sheet.getCell(1,i+1).value !== h)) throw Error('Use the Contacts Excel template.')
-  const contacts = new Map(buyers.map(b => [b.id,b]))
+  const contacts = new Map(buyers.filter(isBuyer).map(b => [b.id,b]))
   const groups = catalog(departments)
   const seen = new Set<string>()
   const edits: { id: string, department: CrmDepartment, row: number }[] = []
@@ -77,7 +80,7 @@ export function changes(book: Workbook, buyers: Buyer[], departments: CrmDepartm
     const choice = value(5)
     if (row === 1 || choice === '' || choice === 'No available departments') return
     const b = contacts.get(String(value(6)))
-    if (!b || seen.has(b.id)) throw Error('Row ' + row + ': missing or duplicate buyer. Export again.')
+    if (!b || seen.has(b.id)) throw Error('Row ' + row + ': ineligible or duplicate buyer. Export again.')
     seen.add(b.id)
     const d = groups.get(idOf(b.retailer))?.get(String(choice))
     if (!d || typeof choice !== 'string') throw Error('Row ' + row + ': choose a valid department for this customer.')
@@ -90,16 +93,16 @@ export function changes(book: Workbook, buyers: Buyer[], departments: CrmDepartm
 }
 
 export async function exchange(file?: File) {
-  const { fetchAllContacts, fetchDepartments, updateBuyer } = await import('./api')
+  const { fetchAllContacts, fetchDepartments, updateContact } = await import('./api')
   const book = new Workbook()
   if (file) {
     if (file.size > 15000000) throw Error('Choose a template under 15 MB.')
     try { await book.xlsx.load(await file.arrayBuffer()) }
     catch { throw Error('Cannot read this file. Choose a saved .xlsx template.') }
   }
-  const [buyers, departments] = await Promise.all([fetchAllContacts(), fetchDepartments()])
+  const [contacts, departments] = await Promise.all([fetchAllContacts(), fetchDepartments()])
   if (!file) {
-    const output = template(buyers, departments)
+    const output = template(contacts, departments)
     await output.worksheets[0].protect('', { autoFilter: true })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([await output.xlsx.writeBuffer()]))
@@ -108,12 +111,12 @@ export async function exchange(file?: File) {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000)
     return 'Choose departments in the blue cells. Blank cells keep existing assignments.'
   }
-  const edits = changes(book, buyers, departments)
+  const edits = changes(book, contacts, departments)
   if (!edits.length) return 'No department changes found.'
-  if (!window.confirm('Update department assignments for ' + edits.length + ' contacts?')) return
+  if (!window.confirm('Update department assignments for ' + edits.length + ' buyers?')) return
   let saved = 0
   for (const { id, department, row } of edits) {
-    try { await updateBuyer(id, { department, retailer: department.retailer }) }
+    try { await updateContact(id, { department, retailer: department.retailer }) }
     catch { throw Error(saved + ' saved. Stopped at row ' + row + '. Check assignments before retrying.') }
     saved++
   }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Issue #39: clearing a contact's email, phone or job title must be an
-// explicit instruction. These tests pin the p_clear_* flags updateBuyer sends,
+// explicit instruction. These tests pin the p_clear_* flags updateContact sends,
 // and that a failure from the RPC surfaces as-is: the server function carries
 // the flags everywhere the api schema is served, so there is no retry without
 // them and no save that quietly skips a clear.
@@ -29,11 +29,11 @@ function missingFunctionRejection() {
   }
 }
 
-describe('updateBuyer clear flags (#39)', () => {
+describe('updateContact clear flags (#39)', () => {
   it('sends p_clear_phone when the phone is explicitly nulled', async () => {
     rpc.mockResolvedValue({ data: null, error: null })
 
-    await api.updateBuyer('c1', { phone: null })
+    await api.updateContact('c1', { phone: null })
 
     expect(rpc).toHaveBeenCalledTimes(1)
     const [name, args] = rpc.mock.calls[0]
@@ -46,7 +46,7 @@ describe('updateBuyer clear flags (#39)', () => {
   it('sends every requested clear flag and no others', async () => {
     rpc.mockResolvedValue({ data: null, error: null })
 
-    await api.updateBuyer('c1', { email: null, job_title: null })
+    await api.updateContact('c1', { email: null, job_title: null })
 
     const args = rpc.mock.calls[0][1]
     expect(args.p_clear_email).toBe(true)
@@ -57,7 +57,7 @@ describe('updateBuyer clear flags (#39)', () => {
   it('keeps the clear flag off for a replacement value', async () => {
     rpc.mockResolvedValue({ data: null, error: null })
 
-    await api.updateBuyer('c1', { phone: '555-0100' })
+    await api.updateContact('c1', { phone: '555-0100' })
 
     const args = rpc.mock.calls[0][1]
     expect(args.p_phone).toBe('555-0100')
@@ -67,14 +67,14 @@ describe('updateBuyer clear flags (#39)', () => {
   it('does not swallow an authorization failure', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '42501', message: 'crm: not authorized' } })
 
-    await expect(api.updateBuyer('c1', { phone: null })).rejects.toMatchObject({ code: '42501' })
+    await expect(api.updateContact('c1', { phone: null })).rejects.toMatchObject({ code: '42501' })
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 
   it('surfaces a missing-function rejection as-is instead of retrying without the flags', async () => {
     rpc.mockResolvedValueOnce(missingFunctionRejection()).mockResolvedValueOnce({ data: null, error: null })
 
-    await expect(api.updateBuyer('c1', { name: 'Holly Price', phone: null, department: null })).rejects.toMatchObject({
+    await expect(api.updateContact('c1', { name: 'Holly Price', phone: null, department: null })).rejects.toMatchObject({
       code: 'PGRST202',
     })
     expect(rpc).toHaveBeenCalledTimes(1)

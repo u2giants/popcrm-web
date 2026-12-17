@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -29,9 +30,9 @@ import {
   useCustomerDisplayName,
 } from '@/features/crm/queries'
 import { describeError, errorCode, logError } from '@/lib/errors'
-import type { Buyer, CrmDepartment } from '@/lib/types'
+import type { CrmDepartment } from '@/lib/types'
 
-function contactSearchText(contact: Buyer, customerName: (value: Buyer['retailer']) => string) {
+function contactSearchText(contact: CrmContact, customerName: (value: CrmContact['retailer']) => string) {
   return [
     contact.name,
     contact.email,
@@ -65,7 +66,7 @@ export function TriagePage() {
       .filter((contact) => idOf(contact.retailer) && !idOf(contact.department))
       .filter((contact) => !completed.has(contact.id))
       .filter((contact) => !q || contactSearchText(contact, customerName).includes(q))
-      // Buyer.name is typed string but the api view can return null for a
+      // CrmContact.name is typed string but the api view can return null for a
       // contact with no name, and an unguarded localeCompare crashes the page.
       .sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')))
   }, [contacts, completed, query, customerName])

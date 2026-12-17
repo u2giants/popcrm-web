@@ -68,7 +68,7 @@ vi.mock('./api', () => ({
   setOpportunityStage: vi.fn(),
   updateAiModelConfig: vi.fn(),
   updateApprovalThread: vi.fn(),
-  updateBuyer: vi.fn(),
+  updateContact: vi.fn(),
   updateDepartment: vi.fn(),
   updateEmailMessage: vi.fn(),
   updateIngestedDomain: vi.fn(),

@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Mail, Pencil, Trash2 } from 'lucide-react'
@@ -24,7 +25,7 @@ import { customerLabel, idOf, label, relatedName, formatDate } from '@/features/
 import { isSelectableCustomer } from '@/features/crm/pages/_shared'
 import { logError } from '@/lib/errors'
 import { useAuth } from '@/auth/auth'
-import type { Buyer, CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmDepartment, Retailer } from '@/lib/types'
 
 export function ContactDrawer({
   row,
@@ -33,7 +34,7 @@ export function ContactDrawer({
   // setting so the sender can be tied to a department in one move.
   focusDepartment = false,
 }: {
-  row: Buyer | null
+  row: CrmContact | null
   onClose: () => void
   focusDepartment?: boolean
 }) {
@@ -131,7 +132,7 @@ export function ContactDrawer({
     // Only changed fields carry a value: a null email/phone/job_title is the
     // explicit "clear this field" instruction (#39), so an untouched field —
     // including one that was already empty — must not send one.
-    const patch: Partial<Buyer> = { name }
+    const patch: Partial<CrmContact> = { name }
     if (email !== (view.email ?? '')) patch.email = email || null
     if (phone !== (view.phone ?? '')) patch.phone = phone || null
     if (jobTitle !== (view.job_title ?? '')) patch.job_title = jobTitle || null
@@ -189,7 +190,7 @@ export function ContactDrawer({
     const dept = departments.find((d) => d.id === value) ?? null
     // Same rule as the Contacts grid: a department carries its customer, so a
     // contact without one inherits the department's customer.
-    const patch: Partial<Buyer> = { department: dept }
+    const patch: Partial<CrmContact> = { department: dept }
     if (dept && !idOf(currentRetailer)) patch.retailer = dept.retailer
     try {
       await updateContactMutation.mutateAsync({ id: row.id, values: patch })

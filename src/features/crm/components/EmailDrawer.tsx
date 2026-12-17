@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Ban, Copy, Save, UserRound, X } from 'lucide-react'
@@ -38,7 +39,7 @@ import { countEmailsMatchingSubject } from '@/features/crm/api'
 import { customerPickerOptions, buildRetailerById } from '@/features/crm/pages/_shared'
 import { formatDateTime, idOf, label, relatedName } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
-import type { Buyer, CrmEmailMessage, Retailer } from '@/lib/types'
+import type { CrmEmailMessage, Retailer } from '@/lib/types'
 
 export function EmailDrawer({
   row,
@@ -49,7 +50,7 @@ export function EmailDrawer({
 }) {
   // The sender's contact card stacks on top of this drawer when opened from
   // the From address, landing directly on the Department setting.
-  const [contact, setContact] = useState<Buyer | null>(null)
+  const [contact, setContact] = useState<CrmContact | null>(null)
   return (
     <>
       <DetailDrawer
@@ -107,7 +108,7 @@ function withCurrentOption<T extends { id: string }>(
   return [...options, { value: currentId, label: isArchived(current) ? `${name} (archived)` : name }]
 }
 
-function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage; onClose: () => void; onOpenContact: (contact: Buyer) => void }) {
+function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage; onClose: () => void; onOpenContact: (contact: CrmContact) => void }) {
   const retailersQuery = useCustomerPickerQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)

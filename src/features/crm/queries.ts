@@ -1,3 +1,4 @@
+import type { CrmContact } from '@/features/crm/contact'
 import { useMemo } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -51,7 +52,7 @@ import {
   setOpportunityStage,
   updateAiModelConfig,
   updateApprovalThread,
-  updateBuyer,
+  updateContact,
   fetchDefunctContacts,
   setContactDefunct,
   type DefunctReason,
@@ -80,7 +81,6 @@ import {
 import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
 import type {
-  Buyer,
   CrmAiModelConfig,
   CrmDepartment,
   CrmEmailMessage,
@@ -626,7 +626,7 @@ export function useUpdateCustomerMutation() {
 export function useUpdateContactMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<Buyer> }) => updateBuyer(id, values),
+    mutationFn: ({ id, values }: { id: string; values: Partial<CrmContact> }) => updateContact(id, values),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedContacts'] })
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'buyers'] })

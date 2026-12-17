@@ -1,8 +1,9 @@
+import type { CrmContact } from '@/features/crm/contact'
+import { CUSTOMER_STATUSES } from './buyerEligibility'
 import { supabase } from '@/lib/supabase'
 import type {
   AdminUserSummary,
   CrmAiModelConfig,
-  Buyer,
   CrmDepartment,
   CrmEmailMessage,
   CrmIgnoreRule,
@@ -33,7 +34,7 @@ import { failedSearchGroups, rowsOrReport } from './searchResults'
 // after human review — see fetchRetailers/fetchIngestedDomains.
 // ---------------------------------------------------------------------------
 
-const CUSTOMER_STATUSES = ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER']
+
 
 type Row = Record<string, unknown>
 type Order = { col: string; asc?: boolean }
@@ -47,7 +48,7 @@ export type EmailStage = 'needs_company' | 'needs_department' | 'needs_program' 
 export type EmailStageCounts = Record<EmailStage | 'all', number>
 export interface CrmSearchResults {
   customers: Retailer[]
-  contacts: Buyer[]
+  contacts: CrmContact[]
   opportunities: CrmOpportunity[]
   emails: CrmEmailMessage[]
   /** Groups whose query failed; the palette reports them instead of showing "no matches" (#58). */
@@ -329,7 +330,7 @@ const toIngestedDomain = (r: Row): CrmIngestedDomain => ({
   customer_name: (r.customer_name ?? null) as string | null,
 })
 
-const toBuyer = (r: Row): Buyer => ({
+const toContact = (r: Row): CrmContact => ({
   id: r.id as string,
   name: (r.name ?? null) as unknown as string,
   first_name: (r.first_name ?? null) as string | null,
@@ -340,7 +341,7 @@ const toBuyer = (r: Row): Buyer => ({
   scope: (r.scope ?? null) as string | null,
   retailer: rel(r.company_id, r.company_name, { display_name: r.company_display_name ?? null, customer_status: r.company_customer_status ?? null, domain: r.company_domain ?? null }),
   department: rel(r.department_id, r.department_name),
-}) as unknown as Buyer
+}) as unknown as CrmContact
 
 const toDepartment = (r: Row): CrmDepartment => ({
   id: r.id as string,
@@ -818,7 +819,7 @@ export async function createCustomer(values: {
 }
 
 /** Contacts whose email is on a domain or one of its subdomains. */
-export async function fetchContactsByDomain(domain: string): Promise<Buyer[]> {
+export async function fetchContactsByDomain(domain: string): Promise<CrmContact[]> {
   const d = domain.trim().toLowerCase()
   const { data, error } = await supabase
     .schema('api')
@@ -828,7 +829,7 @@ export async function fetchContactsByDomain(domain: string): Promise<Buyer[]> {
     .order('email', { ascending: true })
     .limit(200)
   if (error) throw error
-  return ((data ?? []) as Row[]).map(toBuyer)
+  return ((data ?? []) as Row[]).map(toContact)
 }
 
 export async function setRetailerLogo(id: string, logoUrl: string | null): Promise<void> {
@@ -860,16 +861,16 @@ export async function uploadRetailerLogo(id: string, file: File): Promise<string
 }
 
 // ---------------------------------------------------------------------------
-// Contacts / buyers
+// Contacts
 // ---------------------------------------------------------------------------
-export async function fetchIngestedContacts(limit = -1): Promise<Buyer[]> {
+export async function fetchIngestedContacts(limit = -1): Promise<CrmContact[]> {
   // No caller-chosen order: filtering/ordering this security_invoker view
   // through PostgREST can time out (company_customer_status/name are derived
   // across joined RLS tables); DataTable applies the visible sort client-side.
   // The paging helper still pins the id tiebreaker so pages never skip or
   // repeat rows.
   const rows = await fetchRows('crm_contact_list', [], limit)
-  return rows.map(toBuyer)
+  return rows.map(toContact)
 }
 
 // Scoped contact reads for the drawers (#57): one customer's or one
@@ -877,14 +878,14 @@ export async function fetchIngestedContacts(limit = -1): Promise<Buyer[]> {
 // filtering in memory. company_id / department_id are direct view columns (not
 // the derived fields whose server-side filtering can time out), and the paged
 // eq helper keeps the id tiebreaker so no scoped page silently truncates.
-export async function fetchContactsForCustomer(customerId: string): Promise<Buyer[]> {
+export async function fetchContactsForCustomer(customerId: string): Promise<CrmContact[]> {
   const rows = await fetchRowsEq('crm_contact_list', 'company_id', customerId)
-  return rows.map(toBuyer)
+  return rows.map(toContact)
 }
 
-export async function fetchContactsForDepartment(departmentId: string): Promise<Buyer[]> {
+export async function fetchContactsForDepartment(departmentId: string): Promise<CrmContact[]> {
   const rows = await fetchRowsEq('crm_contact_list', 'department_id', departmentId)
-  return rows.map(toBuyer)
+  return rows.map(toContact)
 }
 
 function rowContactSegment(r: Row): Exclude<ContactSegment, 'all'> {
@@ -893,22 +894,22 @@ function rowContactSegment(r: Row): Exclude<ContactSegment, 'all'> {
   return r.department_id ? 'department' : 'customer'
 }
 
-export async function fetchContactSegment(segment: Exclude<ContactSegment, 'all'>, limit = -1): Promise<Buyer[]> {
+export async function fetchContactSegment(segment: Exclude<ContactSegment, 'all'>, limit = -1): Promise<CrmContact[]> {
   try {
     const rows = await fetchRowsEq('crm_contact_segment_list', 'crm_segment', segment, [], limit)
-    return rows.map(toBuyer)
+    return rows.map(toContact)
   } catch (error) {
     if (!isMissingApiObject(error)) throw error
     const rows = await fetchRows('crm_contact_list', [], -1)
     const filtered = rows.filter((r) => rowContactSegment(r) === segment)
-    return (limit >= 0 ? filtered.slice(0, limit) : filtered).map(toBuyer)
+    return (limit >= 0 ? filtered.slice(0, limit) : filtered).map(toContact)
   }
 }
 
-export async function fetchAllContacts(limit = -1): Promise<Buyer[]> {
+export async function fetchAllContacts(limit = -1): Promise<CrmContact[]> {
   try {
     const rows = await fetchRows('crm_contact_segment_list', [], limit)
-    return rows.map(toBuyer)
+    return rows.map(toContact)
   } catch (error) {
     if (!isMissingApiObject(error)) throw error
     return fetchIngestedContacts(limit)
@@ -936,7 +937,7 @@ export async function fetchContactSegmentCounts(): Promise<ContactSegmentCounts>
   }
 }
 
-export async function updateBuyer(id: string, values: Partial<Buyer>) {
+export async function updateContact(id: string, values: Partial<CrmContact>) {
   const v = values as Row
   // A null email/phone/job_title is the explicit "clear the stored value"
   // instruction (#39): the RPC only clears through p_clear_* flags, a null
@@ -973,7 +974,7 @@ export async function updateBuyer(id: string, values: Partial<Buyer>) {
 /**
  * Creates a contact through api.crm_create_contact: enforces CRM access,
  * rejects blank names, malformed emails and case-insensitive duplicate emails,
- * and creates the buyer relation row when a customer is given.
+ * and creates the contact relationship when a customer is given.
  */
 export async function createContact(values: {
   name: string
@@ -982,7 +983,7 @@ export async function createContact(values: {
   job_title?: string | null
   retailer_id?: string | null
   department_id?: string | null
-}): Promise<Buyer> {
+}): Promise<CrmContact> {
   const { data, error } = await supabase.schema('api').rpc('crm_create_contact', {
     p_full_name: values.name,
     p_email: arg(values.email),
@@ -995,7 +996,7 @@ export async function createContact(values: {
   const id = data as string
   const back = await supabase.schema('api').from('crm_contact_list').select('*').eq('id', id).maybeSingle()
   if (back.error) throw back.error
-  return toBuyer((back.data ?? { id }) as Row)
+  return toContact((back.data ?? { id }) as Row)
 }
 
 /**
@@ -1462,7 +1463,7 @@ export async function searchCrm(query: string, limitPerGroup = 8): Promise<CrmSe
       routing_aliases: null,
       is_potential: String(r.core_status ?? '').toLowerCase() === 'potential',
     })),
-    contacts: (contactRows as Row[]).map(toBuyer),
+    contacts: (contactRows as Row[]).map(toContact),
     opportunities: (opportunityRows as Row[]).map(toOpportunity),
     emails: (emailRows as Row[]).map(toEmail),
   }

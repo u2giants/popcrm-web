@@ -22,8 +22,8 @@ export function BuyerExcelActions() {
     }
   }
   return <>
-    <Button disabled={busy} size="sm" variant="outline" title="Export all contacts for department assignment" onClick={() => run()}>{busy ? 'Working…' : 'Export departments'}</Button>
-    <Button disabled={busy} size="sm" variant="outline" onClick={() => input.current?.click()}>Import Excel</Button>
+    <Button disabled={busy} size="sm" variant="outline" title="Export buyers at active or potential customers" onClick={() => run()}>{busy ? 'Working…' : 'Export buyers'}</Button>
+    <Button disabled={busy} size="sm" variant="outline" onClick={() => input.current?.click()}>Import buyer Excel</Button>
     <input hidden type="file" accept=".xlsx" ref={input} onChange={event => {
       const file = event.target.files?.[0]
       event.target.value = ''
