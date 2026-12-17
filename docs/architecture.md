@@ -39,6 +39,12 @@ The frontend has no database and stores no CRM data locally. It uses Supabase
 Auth in the browser, then loads the user's CRM profile with
 `api.current_user_profile()`.
 
+When a signed-out visitor opens a CRM link, the sign-in screen stays at that
+URL. Microsoft returns to the registered app root. CRM keeps the original
+destination in the same browser tab across that round trip, then restores its
+path, query, and fragment once after authentication. Email sign-in stays on the
+requested page throughout.
+
 That profile load runs on mount, sign-in, sign-out, token refresh and user
 update, so several are routinely in flight at once and the network does not
 preserve their order. `src/auth/refreshGate.ts` decides which result may be
