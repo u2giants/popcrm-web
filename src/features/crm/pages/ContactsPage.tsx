@@ -1,3 +1,4 @@
+import { BuyerExcelActions } from '../components/BuyerExcelActions'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
@@ -266,6 +267,7 @@ export function ContactsPage() {
           searchPlaceholder="Search name, email, title…"
           actions={
             <>
+              <BuyerExcelActions />
               <Button size="sm" onClick={() => setCreating(true)}>
                 <UserPlus className="size-[13px]" /> Add contact
               </Button>
