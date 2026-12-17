@@ -74,7 +74,7 @@ export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDe
   const contacts = new Map(buyers.filter(isBuyer).map(b => [b.id,b]))
   const groups = catalog(departments)
   const seen = new Set<string>()
-  const edits: { id: string, department: CrmDepartment, row: number }[] = []
+  const edits: { id: string, department: CrmDepartment, previousDepartmentId: string, row: number }[] = []
   sheet.eachRow((r,row) => {
     const value = (i: number) => r.getCell(i).value ?? ''
     const choice = value(5)
@@ -87,13 +87,13 @@ export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDe
     if (idOf(b.department) === d.id) return
     if (identity(b).some((v,i) => value(i+1) !== v) || value(7) !== idOf(b.retailer) || value(8) !== idOf(b.department))
       throw Error('Row ' + row + ': buyer details changed. Export again.')
-    edits.push({ id: b.id, department: d, row })
+    edits.push({ id: b.id, department: d, previousDepartmentId: idOf(b.department), row })
   })
   return edits
 }
 
 export async function exchange(file?: File) {
-  const { fetchAllContacts, fetchDepartments, updateContact } = await import('./api')
+  const { fetchAllContacts, fetchContactById, fetchDepartments, updateContact } = await import('./api')
   const book = new Workbook()
   if (file) {
     if (file.size > 15000000) throw Error('Choose a template under 15 MB.')
@@ -115,7 +115,14 @@ export async function exchange(file?: File) {
   if (!edits.length) return 'No department changes found.'
   if (!window.confirm('Update department assignments for ' + edits.length + ' buyers?')) return
   let saved = 0
-  for (const { id, department, row } of edits) {
+  for (const { id, department, previousDepartmentId, row } of edits) {
+    let current: CrmContact | null
+    try { current = await fetchContactById(id) }
+    catch { throw Error(saved + ' saved. Could not verify row ' + row + '. Check assignments before retrying.') }
+    if (!current || !isBuyer(current) || idOf(current.retailer) !== idOf(department.retailer) ||
+      idOf(current.department) !== previousDepartmentId) {
+      throw Error(saved + ' saved. Buyer or department changed at row ' + row + '. Export again.')
+    }
     try { await updateContact(id, { department, retailer: department.retailer }) }
     catch { throw Error(saved + ' saved. Stopped at row ' + row + '. Check assignments before retrying.') }
     saved++
