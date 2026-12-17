@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase, signInWithMicrosoft } from '@/lib/supabase'
+import { rememberSignInDestination, takeSignInDestination } from './signInDestination'
 import { createRefreshGate } from './refreshGate'
 import type { AdminUserSummary, AppUser } from '@/lib/types'
 
@@ -229,8 +230,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function loginWithMicrosoft() {
-    const { error } = await signInWithMicrosoft()
-    if (error) throw error
+    // Keep the registered OAuth callback at the app root.
+    rememberSignInDestination()
+    try {
+      const { error } = await signInWithMicrosoft()
+      if (error) throw error
+    } catch (error) {
+      takeSignInDestination()
+      throw error
+    }
   }
 
   async function logout() {
