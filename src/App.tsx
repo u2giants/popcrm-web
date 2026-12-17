@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from '@/auth/auth'
 import { readAuthCallbackError } from '@/auth/callbackError'
+import { takeSignInDestination } from '@/auth/signInDestination'
 import { LoginPage } from '@/pages/LoginPage'
 import { AppRoutes } from '@/app/routes'
 import { useCrmRealtimeInvalidation } from '@/features/crm/realtime'
@@ -25,6 +27,7 @@ function AuthCallbackError({ message, onDismiss }: { message: string; onDismiss:
 
 function Gate() {
   const { user, loading } = useAuth()
+  const navigate = useNavigate()
   // Read the callback error during the first render rather than setting state
   // from an effect: the effect version rendered once without the banner and
   // then again with it, which is the flash the user sees and the reason
@@ -42,6 +45,17 @@ function Gate() {
     if (!arrivedWithError.current) return
     window.history.replaceState({}, document.title, window.location.pathname || '/')
   }, [])
+
+  useEffect(() => {
+    if (loading || !user) return
+
+    const destination = takeSignInDestination()
+    const { pathname, search, hash } = window.location
+    if (destination && pathname === '/' &&
+        (destination.pathname !== pathname || destination.search !== search || destination.hash !== hash)) {
+      void navigate(destination, { replace: true })
+    }
+  }, [loading, navigate, user])
 
   const authErrorBanner = authError ? (
     <AuthCallbackError message={authError} onDismiss={() => setAuthError(null)} />
