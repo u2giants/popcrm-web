@@ -916,6 +916,12 @@ export async function fetchAllContacts(limit = -1): Promise<CrmContact[]> {
   }
 }
 
+export async function fetchContactById(id: string): Promise<CrmContact | null> {
+  const { data, error } = await supabase.schema('api').from('crm_contact_list').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? toContact(data as Row) : null
+}
+
 export async function fetchContactSegmentCounts(): Promise<ContactSegmentCounts> {
   try {
     // Bounded single request, not the paged helper: this view returns one row
@@ -994,9 +1000,7 @@ export async function createContact(values: {
   })
   if (error) throw error
   const id = data as string
-  const back = await supabase.schema('api').from('crm_contact_list').select('*').eq('id', id).maybeSingle()
-  if (back.error) throw back.error
-  return toContact((back.data ?? { id }) as Row)
+  return (await fetchContactById(id)) ?? toContact({ id })
 }
 
 /**

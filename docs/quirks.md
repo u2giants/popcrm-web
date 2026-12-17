@@ -186,9 +186,11 @@ added the buyer-population checks at both workbook boundaries.
 
 The [buyer workbook test](../src/features/crm/buyerExcel.test.ts) checks the rows
 exported, an eligibility change between export and import, and a pasted
-department from another company. It checks validation before writes are
-attempted. Eligibility changes while a user is confirming the import are outside
-that test's coverage.
+department from another company. After confirmation, the importer checks each
+contact's current eligibility, company and previous department before its
+write. The tests cover an eligibility change during confirmation and between
+row writes. The server write is a separate operation, so eligibility changes
+after the last read still need a server-side guard.
 
 ### Contacts page customer segmentation and customer edit choices
 
