@@ -44,6 +44,14 @@ Note: these seven are the same seven as the `mgCategory` groupings below
 Stationery category. Do not treat the two as the same thing.
 
 ## What each division produces
+<!-- kb-decision {"id":"shared-db.mg-division-category","kind":"rule","scope":"mg-division-category","authority":"owner","date":"2026-12-17","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#what-each-division-produces","terms":["MG01","merchandise group","ColdLion","Product Type","category","division","code request"],"bindings":["services/product_type.service.js"],"includes":["Division-approved category scope governs which MG01 branches may be used"],"excludes":["Taxonomy row existence as permission","Actions under an out-of-scope branch","Sales to date as the category permission test"],"exception_to":[],"supersedes":[]} -->
+
+**Category scope versus actual sales.** For questions about what each division
+sells, distinguish category coverage from sales to date. Stationery is in
+development with no sales yet (see [Product categories we produce](#product-categories-we-produce)).
+Spruce Generic covers **all eight categories** in non-licensed designs.
+The seven categories in production and the eighth in development together
+make up that range.
 
 **Settled — owner ruling by Albert Hazan, 2026-08-19.** Three divisions apply
 to this system.
@@ -94,6 +102,7 @@ map, or code anything under it. "Division scope of a Product Type" below only re
 which rows exist. Before using any code, check the division's categories first.
 
 ### Division identity is the letter code, never a number
+<!-- kb-decision {"id":"shared-db.mg-division-identity","kind":"rule","scope":"mg-division-identity","authority":"owner","date":"2026-08-19","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#division-identity-is-the-letter-code-never-a-number","terms":["ColdLion","division","division code","MG","DesignFlow"],"bindings":[],"includes":["ColdLion letter code as division identity, with EP001 retained as retired"],"excludes":["Legacy numeric division keys as identity","Silent reassignment of historical items"],"exception_to":[],"supersedes":[]} -->
 
 **Settled — owner ruling by Albert Hazan, 2026-08-19.** A division is identified
 by its ColdLion letter code — `CW001`, `SP001`, `EH001` (and retired `EP001`) —
@@ -118,6 +127,7 @@ contract. Existing legacy columns are not retired by this ruling; they are simpl
 not the identity, and nothing new depends on them.
 
 ## Division changes the meaning
+<!-- kb-decision {"id":"shared-db.mg-licensed-slot-scope","kind":"rule","scope":"mg-licensed-slot-scope","authority":"owner","date":"2026-11-16","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#division-changes-the-meaning","terms":["ColdLion","MG05","MG06","Licensor","Property","division"],"bindings":[],"includes":["MG05 Licensor and MG06 Property in CW001 and SP001","Same-division parent resolution","Code field as the fact"],"excludes":["Licensor and Property meanings in EH001 or EP001","Cross-division parent links","Display name or royalty code as Licensor evidence"],"exception_to":[],"supersedes":[]} -->
 
 For the owner-directed replacement of licensed MG06 choices with the exact submission Property vocabulary, legacy Item mapping, and new Item selection, see [Submission Property identity and the ColdLion cutover](licensing-master-data.md#submission-property-identity-and-the-coldlion-cutover). That October 11, 2026 ruling does not change the slot meanings below.
 
@@ -225,6 +235,8 @@ to use the stable category code, not the display label.
 **Q TBD storage — Settled, owner ruling by Albert Hazan on 2026-08-18.** `Q TBD storage` is a real Product Type and its category is **Storage**. This replaces the earlier statement that a twentieth Product Type existed in every division with an **Unknown** category; that statement was wrong on both counts. `MerchGroup_Rework.xlsx` carries only the other nineteen, so the workbook still needs updating by the business to match the ruling. Until it does, **this recorded ruling is the authority for `Q`, not the workbook.**
 
 ### MG02 → MG03 parent-child tree — Settled, owner ruling by Albert Hazan, 2026-11-19
+<!-- kb-decision {"id":"shared-db.mg-ancestry","kind":"rule","scope":"mg-ancestry","authority":"owner","date":"2026-12-17","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#mg02--mg03-parent-child-tree--settled-owner-ruling-by-albert-hazan-2026-11-19","terms":["MG01","MG02","MG03","MG05","MG06","ColdLion","DesignFlow","parent","tree","duplicate"],"bindings":["services/product_type.service.js"],"includes":["Full division and parent path for MG01 to MG03 and MG05 to MG06","One same-division parent for each child","DesignFlow governs MG01 to MG03 links","ColdLion live read governs MG code values"],"excludes":["Shared identity from repeated codes or names","Reuse across parents based only on matching code and category","ColdLion flat inventory as MG01 to MG03 ancestry"],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"shared-db.mg-change-delivery","kind":"delivery","scope":"mg-change-delivery","authority":"owner","date":"2026-12-14","status":"settled","source":"docs/business-rules/merchandise-and-product-taxonomy.md#mg02--mg03-parent-child-tree--settled-owner-ruling-by-albert-hazan-2026-11-19","terms":["ColdLion","MG code","change request","workbook","sheet","item active status"],"bindings":[],"includes":["MG code change sheet goes to the ColdLion operator","ColdLion operator applies MG code and item active status changes"],"excludes":["MG code and item active status changes written in DesignFlow or shared database"],"exception_to":[],"supersedes":[]} -->
 
 - **Strict tree, no shared codes (owner ruling by Albert Hazan, 2026-12-17).** Every MG02 has exactly one MG01 parent and every MG03 exactly one MG02 parent, inside one division; MG06 likewise has exactly one MG05 parent. The same code text or name under two parents, or in two divisions, is two separate codes, never one "shared" code. Always name a code by its full division + parent path.
 - **MG03 is a child of one specific MG02**, which is itself a child of one MG01. A code is valid for an item only if it is listed under that item's exact MG01 > MG02. Being active in the same Division and `mgCategory` is not enough.
@@ -316,7 +328,8 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
 - **Scope:** Applies to **licensed products only**. Non-licensed products continue using the Core Product Type wording directly in the Item Description.
 - **Mapping and builder rule:** Each Core Product Type maps to a licensor-compatible product description for licensed products. The designer and/or Carlos chooses the actual Core Product Type (the real internal and customs product description), and the product description builder uses the mapped licensor-compatible product description in the Item Description.
 - **Per-licensor, many-to-one mapping (Settled, 2026-12-10):** The mapping is **per licensor** — each `(Core Product Type, Licensor)` pair maps to that licensor's contract-compliant product description. Multiple Core Product Types may map to the **same** licensor-compatible product description.
-- **Governance & list maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. Confidential contract-specific product lists stay in approved private repositories and never enter this public library.
+- **Mapping list and maintainers (Settled, 2026-12-10):** **Carlos**, **the licensing team**, **Marcel**, and **Maria** (in addition to admins) can all view and maintain the Core Product Type → licensor-compatible product description mapping list. This section identifies its maintainers but gives no storage location for the mapping list.
+- **Contract-specific product lists:** Confidential contract-specific product lists stay in approved private repositories and never enter this public library. This instruction concerns the contract lists. It does not say where the description mapping is stored.
 - **Unmapped licensed types are explicitly licensed (Settled, 2026-12-11):** Most licensed Core Product Types should **not** have a mapping — that is expected and desirable because it means POP is explicitly licensed for that item under the contract and does not need to substitute a closest contract-worded product type. Mappings are **per-licensor exception overrides** added only for ambiguous products requiring contract-compliant wording. When no mapping exists for a licensed `(Core Product Type, Licensor)` pair, the product description builder uses the actual Core Product Type wording directly with **no error, no block, and no warning**, and an unmapped pair is never flagged as a defect.
 
 #### What this changes
@@ -351,3 +364,5 @@ This taxonomy governs product and merchandise meaning only. Licensing names, own
 ## Implementation and evidence
 
 The full schema history, code mappings, workbook evidence, and historical-remediation procedure remain in [`../merch-group-taxonomy-architecture.md`](../merch-group-taxonomy-architecture.md) and [`../item-description-mg-classification-process.md`](../item-description-mg-classification-process.md).
+
+Before proposing any MG code change to ColdLion (Jamielynn workbook, Carlos code request, switching a code on or off, re-coding items), load the `coldlion-mg-changes` skill. It reads the lessons log of past MG mistakes and findings (private: `popcre/designflow-data-syncing` `docs/coldlion-mg-lessons.md`) and runs a live ColdLion duplicate and already-done check on every row. The log is evidence; the rules above win.
