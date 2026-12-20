@@ -978,6 +978,28 @@ export async function updateContact(id: string, values: Partial<CrmContact>) {
 }
 
 /**
+ * Atomically imports one buyer department assignment through
+ * api.crm_import_buyer_department: locks the contact and the requested company
+ * relationship, rechecks ACTIVE_CUSTOMER/POTENTIAL_CUSTOMER status, active
+ * same-company department, contact/company archive state, and expected prior
+ * department in one transaction (#91).
+ */
+export async function importBuyerDepartment(
+  contactId: string,
+  companyId: string,
+  departmentId: string,
+  expectedDepartmentId: string | null,
+) {
+  const { error } = await anyDb.schema('api').rpc('crm_import_buyer_department', {
+    p_contact_id: contactId,
+    p_company_id: companyId,
+    p_department_id: departmentId,
+    p_expected_department_id: expectedDepartmentId,
+  })
+  if (error) throw error
+}
+
+/**
  * Creates a contact through api.crm_create_contact: enforces CRM access,
  * rejects blank names, malformed emails and case-insensitive duplicate emails,
  * and creates the contact relationship when a customer is given.
