@@ -114,7 +114,7 @@ export async function exchange(file?: File) {
   const edits = changes(book, contacts, departments)
   if (!edits.length) return 'No department changes found.'
   if (!window.confirm('Update department assignments for ' + edits.length + ' buyers?')) return
-  const staleCodes = new Set(['23514', '40001', '23503', 'P0002'])
+  const staleCodes = new Set(['23514', 'PT409', '23503', 'P0002'])
   let saved = 0
   for (const { id, department, previousDepartmentId, row } of edits) {
     try {

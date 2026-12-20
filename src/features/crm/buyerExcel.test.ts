@@ -94,7 +94,7 @@ it('imports assignments atomically for unchanged active and potential customers'
 it.each([
   ['qualifying relationship is lost', '23514'],
   ['department belongs to another company', '23503'],
-  ['department changed concurrently', '40001'],
+  ['department changed concurrently', 'PT409'],
   ['record was removed', 'P0002'],
 ] satisfies [string, string][])('stops with zero later writes when server rejects because %s', async (_case, code) => {
   const { file } = await prepareImport()
