@@ -93,7 +93,7 @@ export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDe
 }
 
 export async function exchange(file?: File) {
-  const { fetchAllContacts, fetchContactById, fetchDepartments, updateContact } = await import('./api')
+  const { fetchAllContacts, fetchDepartments, importBuyerDepartment } = await import('./api')
   const book = new Workbook()
   if (file) {
     if (file.size > 15000000) throw Error('Choose a template under 15 MB.')
@@ -114,17 +114,18 @@ export async function exchange(file?: File) {
   const edits = changes(book, contacts, departments)
   if (!edits.length) return 'No department changes found.'
   if (!window.confirm('Update department assignments for ' + edits.length + ' buyers?')) return
+  const staleCodes = new Set(['23514', '40001', '23503', 'P0002'])
   let saved = 0
   for (const { id, department, previousDepartmentId, row } of edits) {
-    let current: CrmContact | null
-    try { current = await fetchContactById(id) }
-    catch { throw Error(saved + ' saved. Could not verify row ' + row + '. Check assignments before retrying.') }
-    if (!current || !isBuyer(current) || idOf(current.retailer) !== idOf(department.retailer) ||
-      idOf(current.department) !== previousDepartmentId) {
-      throw Error(saved + ' saved. Buyer or department changed at row ' + row + '. Export again.')
+    try {
+      await importBuyerDepartment(id, idOf(department.retailer), department.id, previousDepartmentId || null)
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : ''
+      if (staleCodes.has(code)) {
+        throw Error(saved + ' saved. Buyer or department changed at row ' + row + '. Export again.', { cause: error })
+      }
+      throw Error(saved + ' saved. Stopped at row ' + row + '. Check assignments before retrying.', { cause: error })
     }
-    try { await updateContact(id, { department, retailer: department.retailer }) }
-    catch { throw Error(saved + ' saved. Stopped at row ' + row + '. Check assignments before retrying.') }
     saved++
   }
   return saved + ' department assignments saved.'

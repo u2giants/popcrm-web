@@ -6,9 +6,8 @@ import type { CrmDepartment, Retailer } from '@/lib/types'
 
 const api = vi.hoisted(() => ({
   fetchAllContacts: vi.fn(),
-  fetchContactById: vi.fn(),
   fetchDepartments: vi.fn(),
-  updateContact: vi.fn(),
+  importBuyerDepartment: vi.fn(),
 }))
 vi.mock('./api', () => api)
 
@@ -79,51 +78,44 @@ async function prepareImport() {
   book.worksheets[0].getCell('E3').value = secondDepartment.name
   const file = new File([new Uint8Array(await book.xlsx.writeBuffer())], 'buyers.xlsx')
   api.fetchAllContacts.mockImplementation(async () => structuredClone([...current.values()]))
-  api.fetchContactById.mockImplementation(async (id: string) => current.get(id) ?? null)
   api.fetchDepartments.mockResolvedValue(departments)
-  api.updateContact.mockResolvedValue(undefined)
+  api.importBuyerDepartment.mockResolvedValue(undefined)
   vi.stubGlobal('window', { confirm: () => true })
   return { file, current, contact, secondContact, firstDepartment, secondDepartment }
 }
 
-it('imports assignments for unchanged active and potential customers', async () => {
+it('imports assignments atomically for unchanged active and potential customers', async () => {
   const { file, contact, secondContact, firstDepartment, secondDepartment } = await prepareImport()
   await expect(exchange(file)).resolves.toBe('2 department assignments saved.')
-  expect(api.updateContact).toHaveBeenNthCalledWith(1, contact.id, {
-    department: firstDepartment,
-    retailer: firstDepartment.retailer,
-  })
-  expect(api.updateContact).toHaveBeenNthCalledWith(2, secondContact.id, {
-    department: secondDepartment,
-    retailer: secondDepartment.retailer,
-  })
+  expect(api.importBuyerDepartment).toHaveBeenNthCalledWith(1, contact.id, 'customer-one', firstDepartment.id, null)
+  expect(api.importBuyerDepartment).toHaveBeenNthCalledWith(2, secondContact.id, 'customer-two', secondDepartment.id, null)
 })
 
 it.each([
-  ['qualifying relationship is lost', { retailer: null }],
-  ['qualifying company changes', { retailer: customer('new-customer', 'New Customer', 'POTENTIAL_CUSTOMER') }],
-  ['department changes', { department: 'new-department' }],
-] satisfies [string, Partial<CrmContact>][])('attempts no writes when the %s during confirmation', async (_case, change) => {
-  const { file, current, contact } = await prepareImport()
-  vi.stubGlobal('window', { confirm: () => {
-    current.set(contact.id, { ...contact, ...change })
-    return true
-  } })
-  await expect(exchange(file)).rejects.toThrow('0 saved. Buyer or department changed at row 2.')
-  expect(api.updateContact).not.toHaveBeenCalled()
+  ['qualifying relationship is lost', '23514'],
+  ['department belongs to another company', '23503'],
+  ['department changed concurrently', '40001'],
+  ['record was removed', 'P0002'],
+] satisfies [string, string][])('stops with zero later writes when server rejects because %s', async (_case, code) => {
+  const { file } = await prepareImport()
+  api.importBuyerDepartment.mockRejectedValueOnce({ code, message: 'rejected' })
+  await expect(exchange(file)).rejects.toThrow('0 saved. Buyer or department changed at row 2. Export again.')
+  expect(api.importBuyerDepartment).toHaveBeenCalledTimes(1)
 })
 
-it('stops before writing a later row whose customer became ineligible', async () => {
-  const { file, current, contact, secondContact, firstDepartment } = await prepareImport()
-  api.updateContact.mockImplementationOnce(async () => {
-    current.set(secondContact.id, {
-      ...secondContact,
-      retailer: customer('customer-two', 'Customer Two', 'OTHER'),
-    })
-  })
-  await expect(exchange(file)).rejects.toThrow('1 saved. Buyer or department changed at row 3.')
-  expect(api.updateContact).toHaveBeenCalledExactlyOnceWith(contact.id, {
-    department: firstDepartment,
-    retailer: firstDepartment.retailer,
-  })
+it('stops before writing a later row whose customer became ineligible on the server', async () => {
+  const { file, contact, firstDepartment } = await prepareImport()
+  api.importBuyerDepartment
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce({ code: '23514', message: 'ineligible' })
+  await expect(exchange(file)).rejects.toThrow('1 saved. Buyer or department changed at row 3. Export again.')
+  expect(api.importBuyerDepartment).toHaveBeenCalledTimes(2)
+  expect(api.importBuyerDepartment).toHaveBeenNthCalledWith(1, contact.id, 'customer-one', firstDepartment.id, null)
+})
+
+it('surfaces generic server errors without claiming buyer changed', async () => {
+  const { file } = await prepareImport()
+  api.importBuyerDepartment.mockRejectedValueOnce(new Error('network down'))
+  await expect(exchange(file)).rejects.toThrow('0 saved. Stopped at row 2. Check assignments before retrying.')
+  expect(api.importBuyerDepartment).toHaveBeenCalledTimes(1)
 })
