@@ -62,6 +62,7 @@ import {
   updateMeetingNote,
   updateNote,
   updateOpportunity,
+  setProspectEnabled,
   updateRetailer,
   createCustomer,
   fetchContactsByDomain,
@@ -588,6 +589,15 @@ export function useCreateCustomerMutation() {
   return useMutation({
     mutationFn: createCustomer,
     // A new customer changes pickers, customer lists, domain links and contacts.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.all }),
+  })
+}
+
+export function useSetProspectEnabledMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setProspectEnabled(id, enabled),
+    // Changes the customer lists and every customer picker.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.all }),
   })
 }
