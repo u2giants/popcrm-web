@@ -40,6 +40,11 @@ exact count before a mass write. When data is overwritten without history,
 recover from a separate point-in-time copy, never by guessing and never by
 rolling back the live database.
 
+Bulk actions apply only to rows visible on the page and confirm the exact count; recover overwrites from a point-in-time copy, never live rollback.
+
+Evidence: docs/critical-incidents.md
+
+<!-- kb-decision {"id":"popcrm-web.bulk-select-visible-page-only-2026-10-27-select-all-bulk-action-overwrote-447-email-domain-classificat","kind":"incident","scope":"bulk-select-visible-page-only","authority":"application","date":"2026-12-19","status":"settled","source":"docs/critical-incidents.md#2026-10-27-select-all-bulk-action-overwrote-447-email-domain-classifications","terms":["select-all bulk overwrite","bulk select visible page only"],"bindings":["docs/critical-incidents.md"],"includes":["Bulk actions apply only to rows visible on the page and confirm the exact count; recover overwrites from a point-in-time copy, never live rollback."],"excludes":["Never run mass updates without showing the exact visible-row count."],"exception_to":[],"supersedes":[]} -->
 
 ### 2026-06-22 Live-query refactor capped CRM screens
 
@@ -72,6 +77,12 @@ server-side pagination, search/filtering, and true aggregate counts. If a page
 shows "All" or computes tab counts/client filters from a query, that query must
 represent the full relevant dataset or a documented server segment with counts.
 
+Do not add arbitrary positive limits to CRM list hooks without server pagination, search, and aggregate counts.
+
+Evidence: docs/critical-incidents.md
+
+<!-- kb-decision {"id":"popcrm-web.no-arbitrary-client-list-limits-2026-06-22-live-query-refactor-capped-crm-screens","kind":"incident","scope":"no-arbitrary-client-list-limits","authority":"application","date":"2026-12-19","status":"settled","source":"docs/critical-incidents.md#2026-06-22-live-query-refactor-capped-crm-screens","terms":["arbitrary query limits","no arbitrary client list limits"],"bindings":["docs/critical-incidents.md"],"includes":["Do not add arbitrary positive limits to CRM list hooks without server pagination, search, and aggregate counts."],"excludes":["Never run mass updates without showing the exact visible-row count."],"exception_to":[],"supersedes":[]} -->
+
 ### 2026-06-22 Contacts zero after Supabase cutover — contact view timeout/access gate
 
 What happened:
@@ -101,6 +112,12 @@ Verify authenticated REST page loads (`0-999`, `1000-1999`, `2000-2999`, etc.)
 and profile/app-access mapping before changing contact segmentation or rerunning
 the legacy import.
 
+Verify authenticated REST page loads and app.profile.auth_user_id mapping before changing contact segmentation.
+
+Evidence: docs/critical-incidents.md
+
+<!-- kb-decision {"id":"popcrm-web.contact-segment-auth-page-loads-2026-06-22-contacts-zero-after-supabase-cutover-contact-view-timeout-a","kind":"incident","scope":"contact-segment-auth-page-loads","authority":"application","date":"2026-12-19","status":"settled","source":"docs/critical-incidents.md#2026-06-22-contacts-zero-after-supabase-cutover--contact-view-timeoutaccess-gate","terms":["contacts zero page timeout","contact segment auth page loads"],"bindings":["docs/critical-incidents.md"],"includes":["Verify authenticated REST page loads and app.profile.auth_user_id mapping before changing contact segmentation."],"excludes":["Never run mass updates without showing the exact visible-row count."],"exception_to":[],"supersedes":[]} -->
+
 ### 2026-06-22 Bad Gateway after deploy — Coolify proxy lost Docker socket
 
 What happened:
@@ -125,6 +142,12 @@ and `docker exec <container> wget http://127.0.0.1/contacts`. If the app is
 healthy but proxy logs show Docker provider errors, `docker restart coolify-proxy`
 restores route discovery.
 
+On 502 after deploy, check container health first; if Traefik lost the Docker socket, restart coolify-proxy.
+
+Evidence: docs/critical-incidents.md
+
+<!-- kb-decision {"id":"popcrm-web.coolify-proxy-502-recovery-2026-06-22-bad-gateway-after-deploy-coolify-proxy-lost-docker-socket","kind":"incident","scope":"coolify-proxy-502-recovery","authority":"application","date":"2026-12-19","status":"settled","source":"docs/critical-incidents.md#2026-06-22-bad-gateway-after-deploy--coolify-proxy-lost-docker-socket","terms":["coolify proxy 502","coolify proxy 502 recovery"],"bindings":["docs/critical-incidents.md"],"includes":["On 502 after deploy, check container health first; if Traefik lost the Docker socket, restart coolify-proxy."],"excludes":["Never run mass updates without showing the exact visible-row count."],"exception_to":[],"supersedes":[]} -->
+
 ### 2026-06-12 Every page blank — approvals schema mismatch + all-or-nothing loader
 
 What happened:
@@ -148,6 +171,12 @@ corrected query returns 200 and the live site loads.
 Rule added to prevent recurrence:
 Never load all collections all-or-nothing; verify requested fields against the real
 actual source schema (`information_schema.columns`) before relying on them.
+
+Verify requested fields against actual information_schema.columns and avoid all-or-nothing collection bootstrap.
+
+Evidence: docs/critical-incidents.md
+
+<!-- kb-decision {"id":"popcrm-web.verify-columns-no-all-or-nothing-2026-06-12-every-page-blank-approvals-schema-mismatch-all-or-nothing","kind":"incident","scope":"verify-columns-no-all-or-nothing","authority":"application","date":"2026-12-19","status":"settled","source":"docs/critical-incidents.md#2026-06-12-every-page-blank--approvals-schema-mismatch--all-or-nothing-loader","terms":["approvals schema mismatch","verify columns no all or nothing"],"bindings":["docs/critical-incidents.md"],"includes":["Verify requested fields against actual information_schema.columns and avoid all-or-nothing collection bootstrap."],"excludes":["Never run mass updates without showing the exact visible-row count."],"exception_to":[],"supersedes":[]} -->
 
 ### 2026-06-11 Migration: raw `docker run` → Coolify-managed deploy
 

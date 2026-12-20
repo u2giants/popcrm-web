@@ -24,6 +24,12 @@ A single 403 on one legacy collection previously blanked the entire app. See Cri
 Do not change because:
 Reverting to all-or-nothing makes one bad collection take down every page.
 
+CrmDataContext.load() uses Promise.allSettled per collection so one failing view never blanks the whole CRM.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.bootstrap-all-settled-bootstrap-loader-tolerates-a-failing-collection","kind":"incident","scope":"bootstrap-all-settled","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#bootstrap-loader-tolerates-a-failing-collection","terms":["bootstrap all settled","Bootstrap loader tolerates a failing collection"],"bindings":["src/"],"includes":["CrmDataContext.load() uses Promise.allSettled per collection so one failing view never blanks the whole CRM."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
+
 ### Commit stamp comes from build args, not git, in CI
 
 Looks like:
@@ -37,6 +43,12 @@ The app header shows the deployed commit + NYC time; without build args the stam
 
 Do not change because:
 Removing the env path silently blanks the build stamp in production.
+
+vite.config.ts reads COMMIT_HASH and COMMIT_DATE build args before falling back to git because Docker excludes .git.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.ci-build-arg-commit-stamp-commit-stamp-comes-from-build-args-not-git-in-ci","kind":"incident","scope":"ci-build-arg-commit-stamp","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#commit-stamp-comes-from-build-args-not-git-in-ci","terms":["ci build arg commit stamp","Commit stamp comes from build args, not git, in CI"],"bindings":["vite.config.ts"],"includes":["vite.config.ts reads COMMIT_HASH and COMMIT_DATE build args before falling back to git because Docker excludes .git."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### `crm_licensor_approval_thread.stage` is free-form
 
@@ -52,6 +64,12 @@ The real schema differs from earlier assumptions; matching keywords is robust to
 
 Do not change because:
 Hard-coding an enum would re-introduce the wrong field/value assumptions that caused the 2026-06-12 incident. Verify real values via the backend once approval data exists.
+
+Treat crm_licensor_approval_thread.stage as free-form keyword-matched text; never hard-code an unverified status enum.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.approval-stage-free-form-crm-licensor-approval-thread-stage-is-free-form","kind":"incident","scope":"approval-stage-free-form","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#crm_licensor_approval_threadstage-is-free-form","terms":["approval stage free form","`crm_licensor_approval_thread.stage` is free-form"],"bindings":["docs/quirks.md"],"includes":["Treat crm_licensor_approval_thread.stage as free-form keyword-matched text; never hard-code an unverified status enum."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### `customer_status` labels/tones are context-specific — `OTHER` is NOT a global label override
 
@@ -71,6 +89,12 @@ Do not change because:
 Putting `OTHER` (or `UNASSIGNED`) into the global `label()` overrides silently
 corrupts chain/contact/routing labels. Status colors: green active, yellow
 potential, blue New Company (untriaged), gray Not-a-Customer — no red.
+
+Keep OTHER relabeled as Not a Customer only in customer-status helpers, never in the global label() override map.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.customer-status-other-scoped-customer-status-labels-tones-are-context-specific-other-is-not-a-g","kind":"incident","scope":"customer-status-other-scoped","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#customer_status-labelstones-are-context-specific--other-is-not-a-global-label-override","terms":["customer status other scoped","`customer_status` labels/tones are context-specific — `OTHER"],"bindings":["docs/quirks.md"],"includes":["Keep OTHER relabeled as Not a Customer only in customer-status helpers, never in the global label() override map."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### Customers Triage is ingested domains, not customer rows
 
@@ -105,6 +129,12 @@ view/RPC/policy/trigger, make that change in canonical `/worksp/shared-db` and
 document it in the appropriate `u2giants/shared-db` `.md` file, not this repo's
 vendored `shared-db/` mirror.
 
+Customers Triage reads crm.ingested_domain via api.crm_ingested_domain_list and never mixes email domains into core.customer.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.customers-triage-ingested-domains-customers-triage-is-ingested-domains-not-customer-rows","kind":"incident","scope":"customers-triage-ingested-domains","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#customers-triage-is-ingested-domains-not-customer-rows","terms":["customers triage ingested domains","Customers Triage is ingested domains, not customer rows"],"bindings":["docs/quirks.md"],"includes":["Customers Triage reads crm.ingested_domain via api.crm_ingested_domain_list and never mixes email domains into core.customer."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
+
 ### Customer tabs use server segments
 
 What changed:
@@ -132,6 +162,12 @@ customer tab counts are those bucket sizes. This is still a segment RPC read —
 not full paging of `api.crm_customer_list` — so the timeout rule above holds.
 Only the Triage count still comes from `crm_customer_segment_counts`. See
 "Customer tab counts must equal the rows the tab renders" below.
+
+Customers page tabs read from server segment RPCs instead of full paging or exact head counts on api.crm_customer_list.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.customer-tabs-server-segments-customer-tabs-use-server-segments","kind":"incident","scope":"customer-tabs-server-segments","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#customer-tabs-use-server-segments","terms":["customer tabs server segments","Customer tabs use server segments"],"bindings":["docs/quirks.md"],"includes":["Customers page tabs read from server segment RPCs instead of full paging or exact head counts on api.crm_customer_list."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### Customer tab counts must equal the rows the tab renders
 
@@ -170,6 +206,12 @@ the explicit `is_potential` prospect flag. Never filter rows out
 of a tab by a rule the tab count does not also apply — if ERP-inactive
 customers should be hidden again, make it a visible, user-controlled filter,
 not a silent one (the silent version hid 46 classified customers).
+
+Compute Customers tab counts from the same dataset and filters rendered in the table; never infer customer_status from hub status.
+
+Evidence: docs/quirks.md
+
+<!-- kb-decision {"id":"popcrm-web.customer-tab-counts-match-rows-customer-tab-counts-must-equal-the-rows-the-tab-renders","kind":"incident","scope":"customer-tab-counts-match-rows","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#customer-tab-counts-must-equal-the-rows-the-tab-renders","terms":["customer tab counts match rows","Customer tab counts must equal the rows the tab renders"],"bindings":["docs/quirks.md"],"includes":["Compute Customers tab counts from the same dataset and filters rendered in the table; never infer customer_status from hub status."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### The legacy Buyer type covers all contacts
 <!-- kb-decision {"id":"popcrm-web.legacy-buyer-type","kind":"contract","scope":"crm-contact-type","authority":"application","date":"2026-12-17","status":"settled","source":"docs/quirks.md#the-legacy-buyer-type-covers-all-contacts","terms":["Buyer lists and department mapping","contact","Buyer","eligible buyer","buyer Excel","triage"],"bindings":["src/features/crm/contact.ts","src/features/crm/buyerEligibility.ts","src/features/crm/buyerExcel.ts","src/features/crm/buyerExcel.test.ts"],"includes":["Legacy Buyer describes every CRM contact, including triage","Buyer Excel uses the current company relationship at export and import"],"excludes":["A legacy type or job title as evidence of eligibility","A department choice that assigns a contact to another company"],"exception_to":[],"supersedes":[]} -->
