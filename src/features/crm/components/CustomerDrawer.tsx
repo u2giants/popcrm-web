@@ -16,6 +16,7 @@ import {
   useDepartmentsQuery,
   useEmailsForQuery,
   useOpportunitiesQuery,
+  useSetProspectEnabledMutation,
   useUpdateCustomerMutation,
 } from '@/features/crm/queries'
 import { isDomainShape, normalizeDomainInput, suggestDomainFromEmails } from '@/features/crm/domainSuggestion'
@@ -24,7 +25,7 @@ import { ChainBadge, StageBadge } from '@/features/crm/components/CrmStatusBadge
 import { CustomerLogoField } from '@/features/crm/components/CustomerLogoField'
 import { StatCard } from '@/features/crm/components/StatCard'
 import { customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
-import { effectiveCustomerStatus, splitAliases } from '@/features/crm/pages/_shared'
+import { effectiveCustomerStatus, isSelectableCustomer, splitAliases } from '@/features/crm/pages/_shared'
 import { customerLabel, formatAmount, idOf } from '@/features/crm/format'
 import type { Retailer } from '@/lib/types'
 
@@ -133,6 +134,11 @@ export function CustomerDrawer({ row, onClose }: { row: Retailer | null; onClose
                   {customerStatusLabel(effectiveCustomerStatus(row))}
                 </StatusBadge>
               </DescriptionItem>
+              {row.customer_status === 'POTENTIAL_CUSTOMER' ? (
+                <DescriptionItem term="Prospect">
+                  <ProspectSwitch customer={row} />
+                </DescriptionItem>
+              ) : null}
               <DescriptionItem term="Chain type">
                 {row.chain_type ? <ChainBadge chain={row.chain_type} /> : '—'}
               </DescriptionItem>
@@ -303,6 +309,45 @@ export function CustomerDrawer({ row, onClose }: { row: Retailer | null; onClose
         onClose={() => setConfirmingDelete(false)}
       />
     </DetailDrawer>
+  )
+}
+
+/**
+ * A potential customer stays off until there is genuine interest; while off no
+ * app offers it in a customer picker (owner, 2026-12-20).
+ */
+function ProspectSwitch({ customer }: { customer: Retailer }) {
+  const setEnabled = useSetProspectEnabledMutation()
+  const on = isSelectableCustomer(customer.status)
+
+  async function toggle() {
+    try {
+      await setEnabled.mutateAsync({ id: customer.id, enabled: !on })
+      toast.success(`${customerLabel(customer)} switched ${on ? 'off' : 'on'}`)
+    } catch (error) {
+      toast.error('Could not change the prospect', { description: logError('ProspectSwitch.toggle', error) })
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-[6px]">
+      <StatusBadge tone={on ? 'success' : 'neutral'} dot>
+        {on ? 'On' : 'Off'}
+      </StatusBadge>
+      {/* The server only moves a prospect between off and potential. */}
+      {customer.status === 'inactive' || customer.status === 'potential' ? (
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-[22px] px-[7px] text-[11px]"
+          disabled={setEnabled.isPending}
+          onClick={() => void toggle()}
+          title={on ? 'Hide from customer lists in every app' : 'Offer in customer lists in every app'}
+        >
+          Switch {on ? 'off' : 'on'}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 

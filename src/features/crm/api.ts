@@ -781,6 +781,20 @@ export async function archiveCustomer(id: string) {
   if (error) throw error
 }
 
+/**
+ * Switches a potential customer on (offered in every app's customer picker) or
+ * off. Any CRM user may do it (owner, 2026-12-20); the RPC refuses everything
+ * that is not a potential customer.
+ */
+export async function setProspectEnabled(id: string, enabled: boolean): Promise<Retailer> {
+  // Not in the generated types until the next shared-db sync.
+  const { data, error } = await anyDb
+    .schema('api')
+    .rpc('crm_set_prospect_enabled', { p_customer_id: id, p_enabled: enabled })
+  if (error) throw error
+  return toRetailer((data ?? {}) as Row)
+}
+
 export async function updateRetailer(id: string, values: Partial<Retailer>) {
   const v = values as Row
   const { error } = await supabase.schema('api').rpc('crm_update_customer', {

@@ -7,7 +7,7 @@ import { StatusBadge } from '@/components/app/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ErrorState } from '@/components/app/states'
-import { customerDomainSet, effectiveCustomerStatus } from '@/features/crm/pages/_shared'
+import { customerDomainSet, effectiveCustomerStatus, isSelectableCustomer } from '@/features/crm/pages/_shared'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
 import { MergeCustomersDialog } from '@/features/crm/components/MergeCustomersDialog'
@@ -55,6 +55,11 @@ const potentialLabel = (value: boolean | null | undefined) =>
   value === true ? 'Potential' : value === false ? 'In ERP' : 'Unknown'
 const potentialTone = (value: boolean | null | undefined) =>
   value === true ? 'warning' : value === false ? 'success' : 'neutral'
+
+// On = offered in customer pickers. Only potential customers have the switch,
+// which lives in the customer drawer.
+const prospectLabel = (r: Retailer) =>
+  r.customer_status !== 'POTENTIAL_CUSTOMER' ? '—' : isSelectableCustomer(r.status) ? 'On' : 'Off'
 
 export function CustomersPage() {
   const [query, setQuery] = useState('')
@@ -189,6 +194,23 @@ export function CustomersPage() {
             {customerStatusLabel(statusOf(r))}
           </StatusBadge>
         ),
+      },
+      {
+        key: 'prospect',
+        header: 'Prospect',
+        hideBelow: 'lg',
+        sortValue: (r) => prospectLabel(r),
+        filterValue: (r) => prospectLabel(r),
+        cell: (r) => {
+          const value = prospectLabel(r)
+          return value === '—' ? (
+            value
+          ) : (
+            <StatusBadge tone={value === 'On' ? 'success' : 'neutral'} dot>
+              {value}
+            </StatusBadge>
+          )
+        },
       },
       {
         key: 'potential',
