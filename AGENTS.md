@@ -4,6 +4,8 @@ The complete document index is [`docs/INDEX.md`](docs/INDEX.md), generated from 
 
 This file is a router: it routes, it does not contain. Detail moved out of here lives in [`docs/agents-reference.md`](docs/agents-reference.md) (same section names — nothing was dropped). `shared-db/` is an auto-synced, read-only copy of the canonical `popcre/shared-db` repository; never edit it here.
 
+**Ask staff only in a shared group chat (owner rule, 2026-12-22).** An AI never messages a staff member privately. It asks in the Teams group with that person, Albert and Albert's Claude, named `<Name>+Claude+Albert`. This grants no permission to send. [Full rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/company-operations-and-systems-of-record.md#ops-10-ai-asks-staff-only-in-a-shared-group-chat).
+
 ## Standing rules (never skip)
 
 - **Single-branch model:** commit directly to `main`; no feature branches. Documentation / AI-context-only changes (`docs/**`, `**/*.md`, `.claudeignore`, `.cursorignore`, `.copilotignore`) skip the build. Never push a `main` that fails `npm run lint` or `npm test`.
