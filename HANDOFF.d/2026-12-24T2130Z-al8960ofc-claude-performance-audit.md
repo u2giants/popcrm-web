@@ -4,7 +4,7 @@ Written December 24, 2026, by Claude (chat 05880753, al8960ofc). Repository `u2g
 
 ## 0. BUSINESS DECISIONS ONLY THE OWNER CAN MAKE
 
-- **Which fixes to start, and when.** Albert asked for the review and plans, not the fixes. Recommendation: start with [#118](https://github.com/u2giants/popcrm-web/issues/118).
+None before work starts. Already settled, do not re-ask: on December 24, 2026, Albert asked for a coordinator session that gives each fix its own nested Opus 5.6 low session.
 
 ## 1. What this application is
 
@@ -41,9 +41,23 @@ Lookups written for one record were reused inside whole-table jobs, and list ref
 
 ## 6. Exact next steps
 
-1. Start #118 at its step 1, using the launch prompt at the end of the issue.
-2. #119 and #124 both edit `realtime.ts`; land one before the other. #118, #122 and #123 all edit the worker file; do them one at a time.
-3. #8236 is database structure: claim it in `popcre/shared-db` first.
+One coordinator, one nested session per issue. The four lanes can run side by side; inside a lane, one issue at a time, because they edit the same files.
+
+1. **Background jobs** (worker file): [#118](https://github.com/u2giants/popcrm-web/issues/118), then [#122](https://github.com/u2giants/popcrm-web/issues/122), then [#123](https://github.com/u2giants/popcrm-web/issues/123).
+2. **Screens** (`queries.ts`, `realtime.ts`, `DataTable.tsx`): [#120](https://github.com/u2giants/popcrm-web/issues/120), then [#119](https://github.com/u2giants/popcrm-web/issues/119), then [#124](https://github.com/u2giants/popcrm-web/issues/124).
+3. **Releases** (`deploy.yml`): [#121](https://github.com/u2giants/popcrm-web/issues/121).
+4. **Database**: [popcre/shared-db#8236](https://github.com/popcre/shared-db/issues/8236), claimed there first.
+
+**Other reviews filed overlapping plans the same day.** Before each issue, check whether another session is already working on its partner:
+
+| Ours | Theirs | What to do |
+|---|---|---|
+| [#120](https://github.com/u2giants/popcrm-web/issues/120) | [#105](https://github.com/u2giants/popcrm-web/issues/105) | Same contact downloads. One session reads both, does the work once, records it on both. |
+| [#121](https://github.com/u2giants/popcrm-web/issues/121) | [#101](https://github.com/u2giants/popcrm-web/issues/101), [#135](https://github.com/u2giants/popcrm-web/issues/135) | [#101](https://github.com/u2giants/popcrm-web/issues/101) is the same release filter: do it once. [#135](https://github.com/u2giants/popcrm-web/issues/135) edits the same file for a different fault. Read the comment on [#121](https://github.com/u2giants/popcrm-web/issues/121) about where the build label should come from. |
+| [#119](https://github.com/u2giants/popcrm-web/issues/119) | [#103](https://github.com/u2giants/popcrm-web/issues/103), [#104](https://github.com/u2giants/popcrm-web/issues/104), [#113](https://github.com/u2giants/popcrm-web/issues/113), [#115](https://github.com/u2giants/popcrm-web/issues/115) | Same refresh rules, save hooks and bulk paths. Agree one refresh helper. |
+| [#118](https://github.com/u2giants/popcrm-web/issues/118) | [#99](https://github.com/u2giants/popcrm-web/issues/99), [#112](https://github.com/u2giants/popcrm-web/issues/112), [#133](https://github.com/u2giants/popcrm-web/issues/133), [#106](https://github.com/u2giants/popcrm-web/issues/106) | Same worker file; never edit at the same time. [#106](https://github.com/u2giants/popcrm-web/issues/106) splits that file, so it goes after ours. |
+| [#122](https://github.com/u2giants/popcrm-web/issues/122) | [#143](https://github.com/u2giants/popcrm-web/issues/143) | [#143](https://github.com/u2giants/popcrm-web/issues/143) investigates copies of one message with different ids. [#122](https://github.com/u2giants/popcrm-web/issues/122) removes only the redundant check and does not settle that. |
+| [#120](https://github.com/u2giants/popcrm-web/issues/120), [#119](https://github.com/u2giants/popcrm-web/issues/119) | [#142](https://github.com/u2giants/popcrm-web/issues/142) | Same query functions, for cancelling old requests. |
 
 ## 7. Constraints and gotchas in force
 
