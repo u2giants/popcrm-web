@@ -2,7 +2,7 @@
 
 The complete document index is [`docs/INDEX.md`](docs/INDEX.md), generated from document headers. Read it (or search it for your topic's keywords) before opening or searching any other document. Open a document only when its summary matches your task.
 
-This file is a router: it routes, it does not contain. Detail moved out of here lives in [`docs/agents-reference.md`](docs/agents-reference.md) (same section names — nothing was dropped). `shared-db/` is an auto-synced, read-only copy of the canonical `popcre/shared-db` repository; never edit it here.
+This file is a router: it routes, it does not contain. Detail moved out of here lives in [`docs/agents-reference.md`](docs/agents-reference.md) (same section names — nothing was dropped). `shared-db/` is an auto-synced, read-only copy of the canonical `popcre/shared-db` repository; never edit it here. It holds part of that repository (rules, guides, migrations, types); see popcre/shared-db for the rest.
 
 **Ask staff only in a shared group chat (owner rule, 2026-12-22).** An AI never messages a staff member privately. It asks in the Teams group with that person, Albert and Albert's Claude, named `<Name>+Claude+Albert`. This grants no permission to send. [Full rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/company-operations-and-systems-of-record.md#ops-10-ai-asks-staff-only-in-a-shared-group-chat).
 
