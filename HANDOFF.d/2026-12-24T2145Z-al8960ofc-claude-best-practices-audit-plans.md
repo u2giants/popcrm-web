@@ -1,7 +1,7 @@
 ---
 issue: none        # eleven issues carry this work; done when #126, #127, #129, #133, #135, #137, #138, #140, #142, #146 and #149 are all closed with live proof
 status: OPEN
-owner: next implementing session (written by claude/elated-bartik-bb6d10)
+owner: next coordinator session (written by claude/elated-bartik-bb6d10)
 ---
 
 # Handoff: best-practices audit of POP CRM, eleven planned fixes, none started
@@ -11,6 +11,7 @@ owner: next implementing session (written by claude/elated-bartik-bb6d10)
 None. Nothing here needs the owner before work starts.
 
 Already settled, do not re-ask:
+- 2026-12-24, Albert: use "a new session to act as coordinator and have individual nested opus 5.6 low subsessions fix each".
 - 2026-10-30, Albert: only checks that stop data damage or secret leaks may block a merge. The new pull-request checks (issue 137) are therefore advisory.
 - 2026-10-27, Albert: an email domain belongs to a customer only when it equals that customer's domain or is a subdomain of it, and exactly one customer matches ([customer lifecycle](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#customer-lifecycle)). Used by issue 99, not by the plans here.
 
@@ -76,11 +77,12 @@ Findings of this audit that other reviews of the same day also found, and that a
 
 ## 6. Exact next steps
 
-1. Do issue 126 first, then 149: both are small, affect everyone who signs in, and depend on nothing.
-2. Then 133 and 129. Do 134 directly before or after 129, because both change the same function.
-3. Do step 1 of issue 127 soon even if the rest waits: it finds out which keys are in use and starts the shared card.
-4. Issues 101, 121, 135 and 137 all edit the release workflow. Do them one at a time, 101 first.
-5. Do 140 after 107, and 146 after 97. The rest are independent.
+1. Start the coordinator with the prompt at the end of this file. *Worked when* it has listed every session, branch and pull request already working on this repository.
+2. Website lane, one at a time: 126, 149, 138, 142. The first two are small and affect everyone who signs in.
+3. Background-job lane, one at a time: 133, then 129, then 134 (another review's issue; it changes the same function as 129). 138 also edits the worker file, so it takes a turn here. All of these come before 106, which splits that file.
+4. Release-file lane, one at a time: 101 (another review's issue), 137, 135. Issue 121, step 2 of 149, step 3 of 127 and step 5 of 114 also edit that file.
+5. Issue 127: do step 1 now. It is read-only, finds out which keys are in use, and starts the shared card.
+6. Last: 140 after 107, and 146 after 97.
 
 You will know a step worked when that issue's own "You'll know it worked when" line is met and its STATUS table cites the evidence.
 
@@ -88,6 +90,7 @@ You will know a step worked when that issue's own "You'll know it worked when" l
 
 - Each issue is self-contained. Read its STATUS table first and do not re-plan.
 - Worker changes reach production only after the host folder is updated and the container restarted ([quirks](https://github.com/u2giants/popcrm-web/blob/main/docs/quirks.md)).
+- Six reviews of the same day filed issues 96 to 150, and each may get its own coordinator. The other handoffs dated 2026-12-24 in https://github.com/u2giants/popcrm-web/tree/main/HANDOFF.d list their order.
 - Several sessions may work here at once. Check for an open branch or pull request on the same file first.
 - This repository is public: no customer names, addresses or secrets.
 
@@ -102,3 +105,33 @@ You will know a step worked when that issue's own "You'll know it worked when" l
 - What kind of key the host uses today, and which Node version it runs, were not checked. Issues 127 and 146 start with that.
 - How often staff meet the fault in issue 126 is unknown, because nothing records browser errors (issue 138).
 - Whether Fireflies resends a webhook after a refusal is unverified. The plan in issue 129 is safe either way.
+
+## Coordinator prompt
+
+```text
+You are the coordinator for eleven planned fixes to POP CRM, repository https://github.com/u2giants/popcrm-web (public, branch main). You do not write the fixes. Albert's instruction (2026-12-24): "a new session to act as coordinator and have individual nested opus 5.6 low subsessions fix each".
+
+GOAL: issues 126, 127, 129, 133, 135, 137, 138, 140, 142, 146 and 149 are each fixed, live, proven on the live app, and closed.
+
+DONE SO FAR: the review and all eleven plans. No fix is started. Each issue is a complete plan: do not re-plan.
+
+READ FIRST: https://github.com/u2giants/popcrm-web/blob/main/AGENTS.md, then https://github.com/u2giants/popcrm-web/blob/main/HANDOFF.d/2026-12-24T2145Z-al8960ofc-claude-best-practices-audit-plans.md (section 6 has the order and file turns).
+
+FIRST ACTION: list open sessions, branches and pull requests on this repository. Five other reviews from the same day filed issues 96 to 150 and may have coordinators running. Agree file turns with any that are. Never let two sessions edit the same file at once.
+
+HOW:
+- Start one nested session per issue: model Opus 5.6, effort low, its own worktree and branch, one pull request. This is already approved; start without asking. At most three at a time, one per lane.
+- Brief each one: "Implement https://github.com/u2giants/popcrm-web/issues/<number>. Read its STATUS table first and follow the plan; the goal wins over a step. You are the lead that the plan names. Check that the code still matches the plan. Edit only this issue's files. Open one pull request, run the plan's tests, and record evidence in the STATUS table. Do not merge or release. Report only when finished, blocked, or needing a decision."
+- Lane 1, website: 126, 149, 138, 142.
+- Lane 2, background jobs: 133, then 129. Issue 134 (another review) goes directly after 129. 138 also edits the worker file, so it takes a turn here. All worker fixes come before 106.
+- Lane 3, release file: 101 (another review) first, then 137, 135. Step 2 of 149 and step 3 of 127 also edit that file, so they take turns.
+- 127: run step 1 (read-only) at once. Its other steps are the coordinator's to schedule. Old keys stay on until every sibling app has moved.
+- Last: 140 after 107, and 146 after 97.
+- You check each diff against its plan, run the tests, merge, confirm the release, and do the live proof. Do not take a nested session's word for it. Close an issue only with live proof recorded on it.
+
+RULES: worker changes reach production only after the host folder is updated and the container restarted. Checks are advisory except those that stop data damage or secret leaks. Database structure changes go through popcre/shared-db. No customer names, addresses or secrets in this public repository. Ask Albert only business questions.
+
+VERIFY: for 126, one failed profile check no longer removes access. For 149, the main download is about 345 kB instead of 719 kB. For the rest, use each plan's "You'll know it worked when" lines.
+
+FINISHED WHEN all eleven issues are closed with live proof. Then delete that handoff file in the last pull request.
+```
