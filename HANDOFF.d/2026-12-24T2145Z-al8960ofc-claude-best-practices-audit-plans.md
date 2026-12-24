@@ -1,10 +1,10 @@
 ---
-issue: none        # ten issues carry this work; done when #126, #127, #129, #133, #135, #137, #138, #140, #142 and #146 are all closed with live proof
+issue: none        # eleven issues carry this work; done when #126, #127, #129, #133, #135, #137, #138, #140, #142, #146 and #149 are all closed with live proof
 status: OPEN
 owner: next implementing session (written by claude/elated-bartik-bb6d10)
 ---
 
-# Handoff: best-practices audit of POP CRM, ten planned fixes, none started
+# Handoff: best-practices audit of POP CRM, eleven planned fixes, none started
 
 ## 0. BUSINESS DECISIONS ONLY THE OWNER CAN MAKE
 
@@ -29,7 +29,7 @@ Albert asked for a review against current best practice and idiomatic patterns (
 ## 3. Current state
 
 - Review complete at commit [`b5db990d`](https://github.com/u2giants/popcrm-web/commit/b5db990dc8d9856304f9b34ecff7d98dd024cd7e). Later commits seen were documents and automatic shared-db copies.
-- Ten plans are filed, all labelled `audit-2026-12`. **No fix has been started**: no code, setting, data or database object was changed.
+- Eleven plans are filed, all labelled `audit-2026-12`. **No fix has been started**: no code, setting, data or database object was changed.
 - At that commit lint was clean, the build passed, and 510 tests passed.
 
 | Issue | Severity | Priority | Subject |
@@ -40,6 +40,7 @@ Albert asked for a review against current best practice and idiomatic patterns (
 | https://github.com/u2giants/popcrm-web/issues/133 | Medium | P2 | One unreadable email stops the re-filing job |
 | https://github.com/u2giants/popcrm-web/issues/137 | Medium | P2 | Checks do not run on pull requests |
 | https://github.com/u2giants/popcrm-web/issues/138 | Medium | P2 | Failures in the browser are invisible |
+| https://github.com/u2giants/popcrm-web/issues/149 | Medium | P2 | A developer test page doubles the first download |
 | https://github.com/u2giants/popcrm-web/issues/140 | Medium | P3 | Stricter lint and type checks |
 | https://github.com/u2giants/popcrm-web/issues/135 | Low | P3 | Releases can be cut off or hang |
 | https://github.com/u2giants/popcrm-web/issues/142 | Low | P3 | Old searches keep running |
@@ -75,7 +76,7 @@ Findings of this audit that other reviews of the same day also found, and that a
 
 ## 6. Exact next steps
 
-1. Do issue 126 first: it is small, affects everyone who signs in, and depends on nothing.
+1. Do issue 126 first, then 149: both are small, affect everyone who signs in, and depend on nothing.
 2. Then 133 and 129. Do 134 directly before or after 129, because both change the same function.
 3. Do step 1 of issue 127 soon even if the rest waits: it finds out which keys are in use and starts the shared card.
 4. Issues 101, 121, 135 and 137 all edit the release workflow. Do them one at a time, 101 first.
