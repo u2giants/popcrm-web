@@ -343,3 +343,80 @@ No ad-hoc hex or Tailwind palette colors in project-owned code.
 ## Density toggle
 
 `.density-compact` on `<html>`, toggled via `AppHeader` and persisted to `localStorage`. Compact mode tightens padding/font-size via Tailwind variants.
+
+## Admin impersonation
+
+Looks like:
+Impersonation might run queries under the target user's Supabase session so RLS
+returns their rows.
+
+Actually:
+It is a **frontend identity overlay**. `src/auth/auth.tsx` keeps the real
+signed-in account (`realUser`) and, when an admin impersonates, an
+`impersonating` `AppUser`; `useAuth().user` returns `impersonating ?? realUser`.
+The Supabase session never changes — the admin's own JWT still authorizes every
+request. This is correct here because CRM `api.crm_*` list views gate on **app
+access**, not per-user row ownership: every crm-access user sees the same shared
+rows. The only things that vary per user are the rendered identity and
+role-gated UI (e.g. Email Routing's `canSeeAll = /admin/`), and those read
+`useAuth().user`, so the overlay reproduces them faithfully. Impersonation is
+admin-only (`isAdmin` from `realUser.roles`), persisted per tab in
+`sessionStorage` (`popcrm_impersonate`), and cleared on stop/logout.
+
+The user list comes from the admin-gated `api.crm_admin_user_list()` RPC in
+canonical `/worksp/shared-db` (migration
+`20260715184500_crm_admin_user_list.sql`) — the browser cannot read the `app`
+schema directly, so identity listing must go through an `api` function. A
+follow-up migration `20260715223108_crm_admin_user_list_exclude_service_accounts.sql`
+filters service/test accounts (`%@example.com`, `svc@%`, `codex%`, `%e2e%`) out
+of that RPC so the picker lists only real people; extend the denylist there
+(server-side), not in the frontend.
+
+Do not change because:
+Adding a real per-user session switch (service-role or minted JWTs) would be a
+large, security-sensitive backend build that returns identical rows anyway,
+since the data is shared. If per-user row scoping is ever added to the CRM
+views, revisit whether the overlay still reflects reality.
+
+Admin emails:
+`app.handle_new_auth_user()` auto-grants the `administrator` role to
+`u2giants@gmail.com` and `albert@popcre.com` on first SSO login (same migration
+also backfilled albert's existing profile). Impersonation and any other
+administrator-gated capability follow the DB role, not a frontend allowlist.
+
+## Customer logos
+
+Looks like:
+Logos might have been migrated from Twenty as uploaded files.
+
+Actually:
+Twenty's `company` table has **no logo/avatar/image column** — Twenty rendered
+logos live from each company's domain via its `twenty-favicon` service. There was
+nothing to migrate from Twenty. Compact token logos prefer the stored
+`logo_url` when one exists (an upload is an explicit human override) and
+otherwise come from `img.logo.dev` keyed on `retailer.domain` (token
+`VITE_LOGODEV_TOKEN`); a stored logo is `object-fit: contain` inside the round
+mark so wordmarks are not cropped. Until 2026-08-26 the round mark ignored
+`logo_url` entirely, so brands logo.dev does not know (Ross / `ros.com`) kept
+showing the initials placeholder after a successful upload. Full-width
+logos come from `api.crm_customer_list.logo_url`, which prefers the CRM manual
+override stored at `core.customer.metadata.crm_logo_url` and falls back to the
+PLM-imported `plm.customer_import.logo_url`. The Data Admin → Logos tab can
+upload full logos to the `crm-customer-logos` Supabase Storage bucket, save a
+full logo URL, clear the override, or update the token-logo domain. Since
+2026-08-25 the same upload / URL / remove actions also live in the customer
+drawer (`CustomerLogoField`), so a logo can be changed from any customer record
+without going through Data Admin.
+The publishable logo.dev token is stored in 1Password at
+`op://vibe_coding/logo.dev publishable token - popcrm-web/password` and mirrored
+to the GitHub Actions secret `LOGODEV_TOKEN`.
+
+Why:
+The user's "uploaded" Twenty logos never existed as stored files; domain-derivation
+is the same mechanism Twenty used.
+
+Do not change because:
+Don't go looking for legacy Twenty logo files — there weren't any. Preserve the
+two-layer contract: token domain on `core.customer.domain`; full logo URL from
+CRM override first, then PLM import. Do not write CRM uploads back into
+`plm.customer_import`.

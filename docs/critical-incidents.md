@@ -198,3 +198,54 @@ Rule added to prevent recurrence:
 Production deploys go through the workflow only; the old raw-container runbook is
 now break-glass only (see `docs/deployment.md`).
 
+### 2026-06-22 Supabase profile links control whether signed-in users see CRM rows
+
+What changed:
+During the 2026-06-22 contacts incident, the imported data was present but a
+signed-in user with no linked `app.profile.auth_user_id` saw empty CRM lists.
+Linking the existing `app.profile` row to the Supabase Auth user and confirming
+`app.app_access` for `crm` restored access. On 2026-07-03, Microsoft SSO for
+some users failed before the app rendered with Supabase Auth's
+`Database error saving new user` callback error because pre-seeded
+`app.profile` rows had unique emails but no `auth_user_id`. A follow-up case for
+`adweck@popcre.com` had the same callback error because the CRM profile email was
+linked to an older Google Auth user with a different email.
+
+Why:
+RLS and API views are app-access gated. Supabase Auth can authenticate a browser
+session while the CRM profile/app-access mapping is still missing or stale. The
+first-login auth trigger must link imported profiles by email before inserting a
+new profile, otherwise `app.profile.email` can collide and abort `auth.users`
+creation. It must also relink same-email CRM profiles when their existing
+`auth_user_id` points at an Auth user whose email does not match the CRM profile
+email.
+
+Future sessions should:
+If one user sees zero records while service-role counts are nonzero, verify
+`auth.users.id -> app.profile.auth_user_id` and the user's `app.app_access` row
+for `crm` before debugging frontend filters or rerunning imports. If Microsoft
+SSO redirects back with `error_description=Database error saving new user`, check
+the shared-db migration `20260703172500_fix_crm_auth_profile_email_link.sql`,
+follow-up migration `20260703220000_fix_crm_auth_profile_mismatched_email_relink.sql`,
+the `app.handle_new_auth_user()` trigger function, and whether the user's
+`app.profile.email` is unlinked or linked to an Auth user with a different email.
+
+### 2026-06-30 DataTable horizontal scroll can be caused by header resize handles
+
+What changed:
+On 2026-06-30, Data Admin's department table showed a horizontal scrollbar even
+when there was visible empty page space. Two causes overlapped: the page body was
+capped at `max-w-6xl`, and `DataTable` rendered as `w-max` with resize handles
+positioned `right-[-4px]`, making the last header cell overflow by 4px.
+
+Why:
+The table was being squeezed inside an artificially narrow centered wrapper; the
+off-cell resize handle then created a scrollbar even when the table otherwise
+fit.
+
+Future sessions should:
+Keep wide table pages full-width unless there is a deliberate readability reason
+to cap them. If a table scrollbar looks unnecessary, verify with Playwright by
+comparing the table wrapper's `clientWidth` and `scrollWidth`; do not trust the
+visual screenshot alone. Current intended behavior is `DataTable` tables use
+`min-w-full`, and resize handles stay inside header cells (`right-0`).

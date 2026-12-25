@@ -1370,7 +1370,7 @@ The final CI gate must visibly run tests before building the image.
 cd /worksp/popcrm-web
 npm ci
 export VITE_SUPABASE_URL=https://qsllyeztdwjgirsysgai.supabase.co
-export VITE_SUPABASE_ANON_KEY="$(op read 'op://vibe_coding/sgk6fhcjdluqvnbsekjzdkftpa/SUPABASE_ANON_KEY')"
+export VITE_SUPABASE_ANON_KEY="$(op read 'op://vibe_coding/3hhxwrljnaq2tykxi7hplq5ryi/SUPABASE_ANON_KEY')"
 npm run dev -- --host 0.0.0.0
 ```
 

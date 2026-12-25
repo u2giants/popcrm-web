@@ -14,6 +14,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/critical-incidents.md](critical-incidents.md) | current | Incident write-ups with impact, root cause and rules added: select-all bulk overwrite, timeout remediations, auth and deploy failures. | investigating a regression, blank page, deploy failure, or data-access gate |
 | [docs/knowledge-map.md](knowledge-map.md) | current | Decision sources and workflow boundaries for this project. | Starting work or recovering a decision |
 | [docs/quirks.md](quirks.md) | current | Intentional quirks and do-not-fix notes: bootstrap failure tolerance, email-routing windows, deprecated account contracts, and more. | a screen, filter, worker, or import path behaves surprisingly or looks wrong |
+| [evals/bakeoffs/README.md](../evals/bakeoffs/README.md) | current | Register of model/tool bake-offs run in popcrm-web: one record per comparison, newest first | comparing models or tools, or recording a new bake-off |
 
 ## ops
 
