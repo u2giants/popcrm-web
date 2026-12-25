@@ -106,31 +106,12 @@ export const CHAIN_HUE: Record<string, number> = {
 
 export const MATCH_TYPES = ['CONTAINS', 'STARTS_WITH', 'EXACT'] as const
 
-export const AI_MODELS = [
-  'GPT_6_LUNA',
-  'GPT_5_4',
-  'GPT_5_4_MINI',
-  'GPT_5_4_NANO',
-  'GEMINI_3_1_PRO',
-  'GEMINI_3_FLASH',
-  'GEMINI_3_1_FLASH_LITE',
-  'GEMINI_3_1_FLASH_IMAGE',
-  'GEMINI_2_FLASH',
-  'CLAUDE_SONNET_4_6',
-  'CLAUDE_HAIKU_4_5',
-] as const
-
 export const AI_MODEL_FIELDS = [
   'email_routing_model',
   'fireflies_routing_model',
   'transcript_split_model',
   'opportunity_summary_model',
 ] as const
-
-// A message still needs human routing unless it is fully ROUTED or SKIPPED.
-export function needsRouting(status: string | null | undefined) {
-  return !!status && status !== 'ROUTED' && status !== 'SKIPPED'
-}
 
 // Map a pipeline stage to the token-backed stage-chip palette (see index.css).
 export function stageChipClass(stage: string | null | undefined): string {

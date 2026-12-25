@@ -1,6 +1,6 @@
 import path from "path"
 import { execSync } from "child_process"
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -21,13 +21,23 @@ function git(args: string): string {
 const commitHash = process.env.COMMIT_HASH || git('rev-parse --short HEAD')
 const commitDate = process.env.COMMIT_DATE || git('log -1 --format=%cI') // ISO 8601 with offset
 
+// The label goes into index.html, never into the code (`define`): a commit number
+// inside a bundle renames that file and every file importing it on each release,
+// so browsers re-download an unchanged app (issue #121). Read by
+// src/components/app/buildLabel.ts; guarded by scripts/check-build-file-names.mjs.
+function buildLabelMeta(): Plugin {
+  return {
+    name: 'build-label-meta',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { name: 'build-commit', content: commitHash }, injectTo: 'head' },
+      { tag: 'meta', attrs: { name: 'build-date', content: commitDate }, injectTo: 'head' },
+    ],
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  define: {
-    __COMMIT_HASH__: JSON.stringify(commitHash),
-    __COMMIT_DATE__: JSON.stringify(commitDate),
-  },
+  plugins: [react(), tailwindcss(), buildLabelMeta()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

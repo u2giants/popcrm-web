@@ -41,6 +41,8 @@ The Docker build context excludes `.git` (`.dockerignore`), so git is unavailabl
 Why:
 The app header shows the deployed commit + NYC time; without build args the stamp would be empty in CI builds.
 
+The stamp is written into `index.html` as `build-commit` / `build-date` meta tags, never into the code with `define`. A commit number inside a bundle renamed that file and every file importing it on each release, so browsers re-downloaded an unchanged app (issue #121). It is not read from `/version.json`, which describes the server and may be newer than an open tab. `scripts/check-build-file-names.mjs` fails if file names change with the commit number.
+
 Do not change because:
 Removing the env path silently blanks the build stamp in production.
 
@@ -385,10 +387,9 @@ limits `crm.email_message` first, then joins labels; the count RPC computes full
 tab badges server-side.
 
 Future sessions should:
-Keep Email Routing's table on `useEmailsQuery(EMAIL_ROUTE_LIMIT)` with a
-positive limit, and keep tab badges on `useEmailSegmentCountsQuery`. Do not
-restore `useEmailsQuery(-1)` for Email Routing or use full queue paging to
-compute counts. Small explicit-limit global search against
+Keep Email Routing's table on `useEmailStagePageQuery` with a positive limit,
+and keep tab badges on `useEmailStageCountsQuery`. Do not load every email for
+Email Routing or use full queue paging to compute counts. Small explicit-limit global search against
 `api.crm_email_routing_queue` is still acceptable.
 
 ### Email Routing starts with domain routing (2026-10-28)
@@ -689,7 +690,10 @@ Fixing the cap made the batch jobs much bigger, and two things had to follow.
 `routeEmail` re-read the ignore rules and the whole customer list *per message*,
 which was invisible at 1k messages and dominant at 12.8k, so reference reads go
 through `cachedReference` with a 60-second TTL. When changing a job's coverage,
-re-check its unit timeout and its per-row query count. Never reintroduce a bare high `.limit()` as a way to
+re-check its unit timeout and its per-row query count. The customer lists used
+to match a subject alias or company name, the customers offered to the AI
+fallback, and the ignore rules page the same way (issue #112); the arrays behind
+`cachedReference` are shared, so copy one before sorting it. Never reintroduce a bare high `.limit()` as a way to
 "get everything". After a change, run one-shot `systemctl start popcrm-<job>` and
 check the job's own counter line in `journalctl` against a `count(*)` in the
 database — a suspiciously round or small evaluated count means the cap is back.

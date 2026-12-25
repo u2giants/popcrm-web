@@ -48,7 +48,7 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/crm/queries')>()
   return {
     ...actual,
-    useIngestedContactsQuery: vi.fn(() => ({ data: [], isPending: false })),
+    useAllContactsQuery: vi.fn(() => ({ data: [], isPending: false })),
     useDepartmentsQuery: vi.fn(() => ({ data: departments, isPending: false })),
     useOpportunitiesQuery: vi.fn(() => ({ data: opportunities, isPending: false })),
     useCustomerPickerQuery: vi.fn(() => ({ data: [], isPending: false })),

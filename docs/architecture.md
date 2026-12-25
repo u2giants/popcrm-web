@@ -141,6 +141,17 @@ database fix is
 preserves `api.crm_contact_list`, adds the explicit `app.has_app_access('crm')`
 guard, and exposes the server-computed segment/count contracts.
 
+One full copy of the contact list exists in the browser at most (#120):
+`useAllContactsQuery`, shared by the Contacts All tab and every contact picker.
+It is about 9,000 people in ten requests, so use it only where any contact may be
+chosen, and never hold a page back for it: Meetings shows its table first and its
+contact picker says it is loading. When the address, customer or department is
+known, use `useContactsByEmailQuery`, `useContactsForCustomerQuery` or
+`useContactsForDepartmentQuery`. The email lookup is plain equality on the
+lowercased address, because every contact write stores addresses lowercase.
+`api.crm_contact_segment_list` is `api.crm_contact_list` plus a group column with
+no extra filter, so both return the same people.
+
 ## Data model: customer vs. company vs. ingested domain
 
 The CRM works with three different things that are easy to conflate. They are
@@ -242,7 +253,7 @@ Each drawer is a `DetailDrawer` with domain-specific sections. All support deep-
 
 | Drawer | Key features |
 |---|---|
-| `OpportunityModal` | Full-screen-capable dialog; board card click; Ask AI scroll, Share clipboard, Expand toggle; composer calls `createNote` |
+| `OpportunityModal` | The only program window, on the shared `Dialog`; full-screen-capable; opened from a Pipeline card or Programs row; Related activity counts (dash when unreadable); Ask AI scroll, Share clipboard, Expand toggle; composer calls `createNote` |
 | `CustomerDrawer` | Logo avatar (`CustomerLogo`) in header, colored status/chain chips, contact list, opportunity list, close button footer |
 | `ContactDrawer` | Related customer, opportunity list |
 | `DepartmentDrawer` | Department detail panel with core fields, all contacts assigned to that department, and all programs assigned to that department |
