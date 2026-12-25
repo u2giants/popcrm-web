@@ -201,3 +201,54 @@ it does not retry when no answer comes within 30 seconds
 As verified on 2026-07-27, `FIREFLIES_WEBHOOK_SECRET` is present in the named
 1Password item, `/home/ai/.crm-worker.env`, and the Fireflies Webhooks V2
 integration. The production dashboard test delivery returned HTTP 200.
+
+The webhook settings are at https://app.fireflies.ai/integrations/api/webhook. The
+dashboard's "Send Test Event" shows no result, and missing proxy log lines are not
+evidence of a missing delivery: known deliveries were absent there too (2026-11-04).
+
+ScaleDown receives whole email bodies. The pages read on 2026-11-04 state no
+data-retention terms. Production uses the 1Password item
+`scaledown.ai API key for testing`; no CRM-specific key exists (issue #22).
+
+## Adding a salesperson: three separate grants
+
+Looks like:
+Adding a person to the CRM is one action.
+
+Actually:
+Three unrelated systems have to agree, and missing one fails quietly:
+
+1. **Sign-in** — Microsoft SSO. The person must exist in the Azure tenant; no
+   app-side signup exists.
+2. **App access** — rows in the shared database: `app.profile` for the person,
+   `app.user_role` for what they can do, and `app.app_access` granting `crm`.
+   Without the `app_access` row every CRM RPC raises `crm: not authorized`,
+   because they all check `app.has_app_access('crm')`. Administrators manage
+   roles, app access, active/inactive status and per-department salesperson
+   assignment (salespeople own departments at a customer, not whole customers)
+   in Settings → People & permissions / Salesperson assignments
+   (`src/features/admin/`, backed by the admin-gated `api.crm_admin_*`
+   functions). The person must have signed in once before they appear there.
+   Roles/apps are shared across CRM, PIM, DAM and PLM.
+3. **Their mail** — `OUTLOOK_MAILBOXES` in `/home/ai/.crm-worker.env`, a
+   comma-separated list read by `resolveOutlookMailboxes` (live since
+   2026-08-25: `adweck@popcre.com,jsafdieh@popcre.com`). Each mailbox keeps
+   its own Graph delta cursor and is ingested independently, so one failing
+   mailbox neither blocks nor rewinds another. Graph also has to allow the app
+   registration to read that mailbox. `OUTLOOK_MAILBOX` (singular) still works
+   for the original single-mailbox setup.
+
+Ingesting a second mailbox multiplies the routing work: every message is routed
+once, so watch the reroute runtime after adding one.
+
+`OUTLOOK_GATED=true` keeps purely internal mail out: a message is stored only if
+at least one participant is outside `popcre.com`. **That switch is an interim
+stand-in, not the business rule.** The settled rule is in shared-db's business
+rule library, `docs/business-rules/email-capture-and-program-linkage.md`: once a
+message can be linked to a program (e.g. by subject-line data), that linkage
+decides capture and *overrides* the external-participant test — internal-only
+mail belonging to a program is valuable and must be ingested. When that is
+built, evaluate program linkage FIRST; filtering on external participants first
+would discard program-linked internal mail before linkage is ever considered.
+Do not read `OUTLOOK_GATED` as a decision that internal email does not belong in
+the CRM.

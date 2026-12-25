@@ -1,7 +1,7 @@
 ---
 summary: "Register of model/tool bake-offs run in popcrm-web: one record per comparison, newest first"
-kind: index
-status: active
+kind: living
+status: current
 read-when: comparing models or tools, or recording a new bake-off
 ---
 
