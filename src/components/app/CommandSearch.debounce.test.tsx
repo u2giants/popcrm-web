@@ -56,6 +56,6 @@ describe('CommandSearch debounce', () => {
 
     // One pause-worth of typing produced exactly one call, with the full term.
     await vi.waitFor(() => expect(searchCrm).toHaveBeenCalledTimes(1))
-    expect(searchCrm).toHaveBeenCalledWith('abcde', 10)
+    expect(searchCrm).toHaveBeenCalledWith('abcde', 10, expect.any(AbortSignal))
   })
 })
