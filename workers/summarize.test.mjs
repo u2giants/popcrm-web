@@ -88,14 +88,14 @@ describe('summarize is incremental (#65 step 2)', () => {
     })
     const fetchImpl = vi.fn(async () => openRouterResponse())
     const logs = []
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(line))
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(JSON.parse(line)))
     try {
       await main(['node', 'worker', 'summarize'], BASE_ENV, { supabaseClient: fake, fetch: fetchImpl })
     } finally {
       logSpy.mockRestore()
     }
     expect(fetchImpl).not.toHaveBeenCalled()
-    expect(logs.at(-1)).toBe('summarize: 0/0 opportunities refreshed')
+    expect(logs.at(-1).message).toBe('summarize: 0/0 opportunities refreshed')
   })
 
   it('skips a program with no emails at all', async () => {
@@ -171,13 +171,13 @@ describe('summarize is incremental (#65 step 2)', () => {
     })
     const fetchImpl = vi.fn(async () => openRouterResponse())
     const logs = []
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(line))
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(JSON.parse(line)))
     try {
       await main(['node', 'worker', 'summarize'], BASE_ENV, { supabaseClient: fake, fetch: fetchImpl })
     } finally {
       logSpy.mockRestore()
     }
     expect(fetchImpl).toHaveBeenCalledTimes(1)
-    expect(logs.at(-1)).toBe('summarize: 1/1 opportunities refreshed')
+    expect(logs.at(-1).message).toBe('summarize: 1/1 opportunities refreshed')
   })
 })

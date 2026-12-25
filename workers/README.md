@@ -87,6 +87,15 @@ longer than that. A meeting it could not finish stays saved for a timer run.
 `GET /health` and each command's first log line name the commit the image was
 built from (`unknown` when run straight from a checkout).
 
+Every log line is one JSON object with `level`, `job`, `event` and counts, written
+by `log` in `workers/lib/log.mjs` to standard output (issue #138). ESLint refuses
+`console` in any other worker file. Summary lines also carry a readable `message`,
+for example `reroute: 40 messages evaluated, 2 improved, 0 changed underneath`.
+Never log an address, a subject or a name: use record ids, counts or the domain,
+and pass an error through `errorFields`, which cleans its text with the rules in
+`shared/crm-rules/error-report.mjs`. An Outlook line names a mailbox by its place
+in `OUTLOOK_MAILBOXES`. A failed run ends with a `job_failed` line and exit code 1.
+
 The Opportunity Chat and Fireflies routes stop buffering at a configurable raw-byte ceiling:
 
 - Opportunity Chat: `OPPORTUNITY_CHAT_MAX_BODY_BYTES` (default `65536`)

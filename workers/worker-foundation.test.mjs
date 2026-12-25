@@ -105,6 +105,11 @@ async function updateRowThrough(table, row, patch) {
   return data.length
 }
 
+// Sorts what a job logs into information and trouble, without the format.
+const record = (logs, warnings = []) => (level, event, fields) => {
+  (level === 'info' ? logs : warnings).push({ event, ...fields })
+}
+
 describe('reroute compare-and-set writes', () => {
   const staleRow = {
     id: 'email-1',
@@ -131,7 +136,7 @@ describe('reroute compare-and-set writes', () => {
       fetchRows: () => [staleRow],
       routeMessage: () => improvingRoute,
       updateRow: (row) => updateRowThrough(table, row, { routing_status: improvingRoute.routing_status }),
-      log: (line) => logs.push(line),
+      log: record(logs),
     })
     expect(result).toEqual({ evaluated: 1, updated: 0, changedUnderneath: 1, failed: 0 })
     expect(table.recorded.patch).toEqual({ routing_status: 'COMPANY_DEPT' })
@@ -142,7 +147,10 @@ describe('reroute compare-and-set writes', () => {
       ['eq', 'company_id', 'customer-a'],
     ])
     expect(table.recorded.selected).toBe('id')
-    expect(logs.at(-1)).toBe('reroute: 1 messages evaluated, 0 improved, 1 changed underneath')
+    expect(logs.at(-1)).toEqual({
+      event: 'reroute_done', evaluated: 1, improved: 0, changedUnderneath: 1, failed: 0,
+      message: 'reroute: 1 messages evaluated, 0 improved, 1 changed underneath',
+    })
   })
 
   it('counts a matched write as improved', async () => {
@@ -152,10 +160,10 @@ describe('reroute compare-and-set writes', () => {
       fetchRows: () => [staleRow],
       routeMessage: () => improvingRoute,
       updateRow: (row) => updateRowThrough(table, row, { routing_status: improvingRoute.routing_status }),
-      log: (line) => logs.push(line),
+      log: record(logs),
     })
     expect(result).toEqual({ evaluated: 1, updated: 1, changedUnderneath: 0, failed: 0 })
-    expect(logs.at(-1)).toBe('reroute: 1 messages evaluated, 1 improved, 0 changed underneath')
+    expect(logs.at(-1).message).toBe('reroute: 1 messages evaluated, 1 improved, 0 changed underneath')
   })
 
   it('gates a row without a company on company_id being null', async () => {
@@ -196,11 +204,10 @@ describe('reroute compare-and-set writes', () => {
         if (row.id === 'email-1') throw new Error('row violates a policy')
         return 1
       },
-      log: (line) => logs.push(line),
-      warn: (line) => warnings.push(line),
+      log: record(logs, warnings),
     })).rejects.toThrow('reroute: 1 of 2 messages failed')
-    expect(warnings).toEqual(['reroute skipped email-1: row violates a policy'])
-    expect(logs.at(-1)).toBe('reroute: 2 messages evaluated, 1 improved, 0 changed underneath, 1 failed')
+    expect(warnings).toEqual([{ event: 'reroute_message_failed', emailId: 'email-1', name: 'Error', reason: 'row violates a policy' }])
+    expect(logs.at(-1).message).toBe('reroute: 2 messages evaluated, 1 improved, 0 changed underneath, 1 failed')
   })
 
   // Runs the loop over `count` rows; routing the nth row (from 1) fails where fails(n).
@@ -218,8 +225,7 @@ describe('reroute compare-and-set writes', () => {
       },
       updateRow: async () => 1,
       refreshSummary,
-      log: (line) => logs.push(line),
-      warn: (line) => warnings.push(line),
+      log: record(logs, warnings),
     }).catch((error) => error)
     return { outcome, seen, logs, warnings, refreshSummary }
   }
@@ -229,13 +235,13 @@ describe('reroute compare-and-set writes', () => {
     expect(run.seen).toEqual(['email-1', 'email-2'])
     expect(run.outcome.message).toBe('reroute: 1 of 2 messages failed')
     // The id and the reason only: no subject, no address.
-    expect(run.warnings).toEqual(['reroute skipped email-1: read timed out'])
-    expect(run.logs).toEqual(['reroute: 2 messages evaluated, 1 improved, 0 changed underneath, 1 failed'])
+    expect(run.warnings).toEqual([{ event: 'reroute_message_failed', emailId: 'email-1', name: 'Error', reason: 'read timed out' }])
+    expect(run.logs.map((line) => line.message)).toEqual(['reroute: 2 messages evaluated, 1 improved, 0 changed underneath, 1 failed'])
   })
 
   it('logs progress even when the 500th message fails', async () => {
     const run = await runWithFailures(501, (n) => n === 500)
-    expect(run.logs[0]).toBe('reroute: 500/501 evaluated, 499 improved')
+    expect(run.logs[0]).toEqual({ event: 'reroute_progress', evaluated: 500, total: 501, improved: 499 })
   })
 
   it('stops after 25 failures in a row', async () => {
@@ -264,7 +270,6 @@ describe('reroute compare-and-set writes', () => {
       },
       refreshSummary,
       log: () => {},
-      warn: () => {},
     })).rejects.toThrow('reroute: 1 of 3 messages failed')
     // Once per program, not once per message.
     expect(refreshSummary.mock.calls).toEqual([['program-1']])
@@ -285,13 +290,12 @@ describe('reroute compare-and-set writes', () => {
         refreshed.push(programId)
         if (programId === 'program-email-2') throw new Error('summary refused')
       },
-      log: () => {},
-      warn: (line) => warnings.push(line),
+      log: record([], warnings),
     })).rejects.toThrow('reroute: 1 of 3 messages failed')
     expect(refreshed).toEqual(['program-email-2', 'program-email-3'])
     expect(warnings).toEqual([
-      'reroute skipped email-1: row violates a policy',
-      'summary skipped for program-email-2: summary refused',
+      { event: 'reroute_message_failed', emailId: 'email-1', name: 'Error', reason: 'row violates a policy' },
+      { event: 'summary_skipped', opportunityId: 'program-email-2', name: 'Error', reason: 'summary refused' },
     ])
   })
 
@@ -299,8 +303,7 @@ describe('reroute compare-and-set writes', () => {
   // customer yet, so each message reads its own subject history. The first
   // query that `failOn` picks fails.
   async function runJobWithFailure(failOn) {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const message = (id) => ({
       ...staleRow,
       id,
@@ -343,7 +346,7 @@ describe('reroute compare-and-set writes', () => {
     const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key' }
     const error = await main(['node', 'worker', 'reroute'], env, { supabaseClient }).catch((caught) => caught)
     const historyReads = fake.calls.filter((call) => call.filters.some(([kind]) => kind === 'ilike')).length
-    return { error, historyReads, skipped: warn.mock.calls.map(([line]) => line).filter((line) => line.startsWith('reroute skipped')) }
+    return { error, historyReads, skipped: logSpy.mock.calls.map(([line]) => JSON.parse(line)).filter((line) => line.event === 'reroute_message_failed') }
   }
 
   it('stops the job when a shared lookup table cannot be loaded', async () => {
@@ -357,7 +360,7 @@ describe('reroute compare-and-set writes', () => {
     const run = await runJobWithFailure((table, step) => table === 'email_message' && step === 'ilike')
     expect(run.error.message).toBe('reroute: 1 of 2 messages failed')
     expect(run.historyReads).toBe(2)
-    expect(run.skipped).toEqual(['reroute skipped email-1: injected failure'])
+    expect(run.skipped).toEqual([expect.objectContaining({ level: 'warn', job: 'reroute', emailId: 'email-1', reason: 'injected failure' })])
   })
 })
 
@@ -605,9 +608,7 @@ describe('failed writes fail the run (#64)', () => {
 
   it('one failed reroute write rejects main (process exit code 1) and the log shows counts', async () => {
     const logs = []
-    const warnings = []
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(line))
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation((line) => warnings.push(line))
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(JSON.parse(line)))
     const fake = createFakeSupabase({
       tables: {
         'crm.email_message': [{
@@ -632,17 +633,14 @@ describe('failed writes fail the run (#64)', () => {
     fake.failNext('crm', 'email_message', 'row violates a policy', { op: 'update' })
     await expect(main(['node', 'worker', 'reroute'], baseEnv, { supabaseClient: fake }))
       .rejects.toThrow('reroute: 1 of 1 messages failed')
-    expect(warnings).toContain('reroute skipped email-1: row violates a policy')
-    expect(logs.at(-1)).toBe('reroute: 1 messages evaluated, 0 improved, 0 changed underneath, 1 failed')
+    expect(logs).toContainEqual({ level: 'warn', job: 'reroute', event: 'reroute_message_failed', emailId: 'email-1', name: 'Error', reason: 'row violates a policy' })
+    expect(logs.at(-1).message).toBe('reroute: 1 messages evaluated, 0 improved, 0 changed underneath, 1 failed')
     logSpy.mockRestore()
-    warnSpy.mockRestore()
   })
 
   it('counts a failing opportunity summary, logs the upstream status code, and fails the run', async () => {
     const logs = []
-    const warnings = []
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(line))
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation((line) => warnings.push(line))
+    const logSpy = vi.spyOn(console, 'log').mockImplementation((line) => logs.push(JSON.parse(line)))
     const fake = createFakeSupabase({
       rpc: (name) => ({ data: name === 'get_app_ai_runtime_config' ? { provider_rules: [] } : null, error: null }),
       tables: {
@@ -673,10 +671,9 @@ describe('failed writes fail the run (#64)', () => {
       supabaseClient: fake,
       fetch: fetchImpl,
     })).rejects.toThrow('summarize: 1/1 opportunities failed')
-    expect(warnings.some((line) => line.includes('HTTP 503'))).toBe(true)
-    expect(logs.at(-1)).toBe('summarize: 0/1 opportunities refreshed, 1 failed')
+    expect(logs.some((line) => line.event === 'summary_failed' && line.reason.includes('HTTP 503'))).toBe(true)
+    expect(logs.at(-1).message).toBe('summarize: 0/1 opportunities refreshed, 1 failed')
     logSpy.mockRestore()
-    warnSpy.mockRestore()
   })
 })
 

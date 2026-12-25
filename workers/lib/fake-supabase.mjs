@@ -123,7 +123,7 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
       if (queued !== undefined && (queued.op === undefined || queued.op === record.op)) {
         queuedFailures.delete(key)
         record.injectedFailure = queued.message
-        return { data: null, error: { message: queued.message } }
+        return { data: null, error: { message: queued.message, ...(queued.code && { code: queued.code }) } }
       }
       // An op-scoped failure stays queued until its operation runs.
       if (!rows.has(key)) rows.set(key, [])
@@ -270,8 +270,8 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
     // Queue an error result for the next query executed against `schema.table`.
     // Pass { op: 'update' } (or 'insert'/'upsert'/'select'/'rpc') to fail only
     // that kind of query.
-    failNext(schema, table, message = 'injected failure', { op } = {}) {
-      queuedFailures.set(`${schema}.${table}`, op === undefined ? { message } : { message, op })
+    failNext(schema, table, message = 'injected failure', { op, code } = {}) {
+      queuedFailures.set(`${schema}.${table}`, { message, ...(op && { op }), ...(code && { code }) })
     },
     schema(name) {
       return {
