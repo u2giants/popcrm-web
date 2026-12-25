@@ -68,9 +68,14 @@ this repo.
 
 Profile provisioning is automatic. A shared-db trigger
 (`app.handle_new_auth_user` on `auth.users` insert, migration
-`20260621162220_crm_auth_provision.sql`) creates `app.profile` and grants
-`app.app_access('crm')` on a user's **first** SSO login; the owner email also
-receives the `administrator` role. Migration
+`20260621162220_crm_auth_provision.sql`, current body
+`20261226164808_align_crm_access_on_signup.sql`) creates `app.profile` on a
+user's **first** login and grants `app.app_access('crm')` to `popcre.com`
+addresses only; the owner email also receives the `administrator` role. An
+administrator lets in anyone else by hand at
+[admin.designflow.app/users](https://admin.designflow.app/users). Rule:
+[Who gets CRM access automatically](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#who-gets-crm-access-automatically).
+Migration
 `20260703172500_fix_crm_auth_profile_email_link.sql` also makes that trigger
 link an existing pre-seeded `app.profile` by email before inserting a new
 profile, avoiding `app.profile.email` uniqueness failures for imported staff
