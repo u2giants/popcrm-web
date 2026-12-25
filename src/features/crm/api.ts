@@ -1143,19 +1143,6 @@ export async function createDepartment(values: Partial<CrmDepartment>) {
   return insertReturning('department', mapValues(values as Row, DEPT_MAP, DEPT_RELS), 'crm_department_list', toDepartment)
 }
 
-// Guarded department delete (issue #35): every table whose department_id
-// foreign key silently goes `on delete set null` must be counted first, so a
-// referenced department is never deleted. Counts come from the browser-safe
-// api.crm_* views (server-side exact head counts, not client-side lists).
-const DEPARTMENT_REFERENCE_VIEWS = {
-  contacts: 'crm_contact_list',
-  programs: 'crm_opportunity_list',
-  emails: 'crm_email_routing_queue',
-  meetings: 'crm_meeting_list',
-  notes: 'crm_note_list',
-  tasks: 'crm_task_list',
-} as const
-
 const DEPARTMENT_REFERENCE_LABELS = {
   contacts: 'contact',
   programs: 'program',
@@ -1165,7 +1152,7 @@ const DEPARTMENT_REFERENCE_LABELS = {
   tasks: 'task',
 } as const
 
-export type DepartmentReferenceCounts = Record<keyof typeof DEPARTMENT_REFERENCE_VIEWS, number>
+export type DepartmentReferenceCounts = Record<keyof typeof DEPARTMENT_REFERENCE_LABELS, number>
 
 /** Thrown by deleteDepartment when the department is still referenced; carries the exact counts. */
 export class DepartmentInUseError extends Error {
@@ -1179,7 +1166,7 @@ export class DepartmentInUseError extends Error {
 
 /** Human sentence listing the non-zero counts, e.g. "3 emails and 1 contact". */
 export function departmentUseSummary(counts: DepartmentReferenceCounts): string {
-  const parts = (Object.keys(DEPARTMENT_REFERENCE_VIEWS) as (keyof DepartmentReferenceCounts)[])
+  const parts = (Object.keys(DEPARTMENT_REFERENCE_LABELS) as (keyof DepartmentReferenceCounts)[])
     .filter((key) => counts[key] > 0)
     .map((key) => `${counts[key].toLocaleString()} ${DEPARTMENT_REFERENCE_LABELS[key]}${counts[key] === 1 ? '' : 's'}`)
   if (!parts.length) return 'This department is still in use.'
@@ -1187,22 +1174,32 @@ export function departmentUseSummary(counts: DepartmentReferenceCounts): string 
   return `Still referenced by ${list}. Reassign those records to another department first.`
 }
 
+/** The counts the database sends with its refusal, or null when they cannot be read. */
+function departmentCounts(details: string): DepartmentReferenceCounts | null {
+  try {
+    const raw = JSON.parse(details) as Row
+    const keys = Object.keys(DEPARTMENT_REFERENCE_LABELS) as (keyof DepartmentReferenceCounts)[]
+    return Object.fromEntries(keys.map((key) => [key, count(raw[key])])) as DepartmentReferenceCounts
+  } catch {
+    return null
+  }
+}
+
+// The database checks for use and deletes in one step (issue #104), so a record
+// filed under the department meanwhile can never lose it silently.
 export async function deleteDepartment(id: string) {
-  const entries = await Promise.all(
-    (Object.keys(DEPARTMENT_REFERENCE_VIEWS) as (keyof DepartmentReferenceCounts)[]).map(async (key) => {
-      const { count, error } = await supabase
-        .schema('api')
-        .from(DEPARTMENT_REFERENCE_VIEWS[key])
-        .select('id', { count: 'exact', head: true })
-        .eq('department_id', id)
-      // Fail closed: if any count cannot be read, refuse the delete.
-      if (error) throw error
-      return [key, count ?? 0] as const
-    }),
-  )
-  const counts = Object.fromEntries(entries) as DepartmentReferenceCounts
-  if (Object.values(counts).some((c) => c > 0)) throw new DepartmentInUseError(counts)
-  await deleteRow('department', id)
+  const { error } = await supabase.schema('api').rpc('crm_delete_department', { p_department_id: id })
+  if (!error) return
+  const counts = error.code === '23503' ? departmentCounts(error.details) : null
+  throw counts ? new DepartmentInUseError(counts) : error
+}
+
+/** Renames a division on every department and program, archived ones included: all or none (issue #104). */
+export async function renameDivision(from: string, to: string): Promise<{ departments: number; programs: number }> {
+  const { data, error } = await supabase.schema('api').rpc('crm_rename_division', { p_from: from, p_to: to })
+  if (error) throw error
+  const changed = data as Row
+  return { departments: count(changed.departments), programs: count(changed.programs) }
 }
 
 // ---------------------------------------------------------------------------
@@ -1290,36 +1287,15 @@ export async function fetchEmailsFor(filter: EmailsForFilter, limit: number, off
   return { rows: ((page.data ?? []) as Row[]).map(toEmail), total: count(counted.data) }
 }
 
-// Keyed search against api.crm_email_routing_queue (small-search use): every
-// message of one sender at one customer that still needs its department, on any
-// server page — a manual assignment sweeps the sender's whole history, not just
-// the 250 rows currently loaded. Mirrors the needs-department stage rule.
-// Paged by id: the server caps one response at 1,000 rows, so the old single
-// .limit(2000) request silently truncated above that (issue #43).
-export async function fetchSenderDepartmentBacklog(companyId: string, sender: string): Promise<string[]> {
-  const pattern = sender.replace(/[\\%_]/g, (c) => `\\${c}`)
-  const PAGE = 1000
-  const out: string[] = []
-  let from = 0
-  for (;;) {
-    const { data, error } = await supabase
-      .schema('api')
-      .from('crm_email_routing_queue')
-      .select('id')
-      .eq('company_id', companyId)
-      .ilike('sender', pattern)
-      .is('department_id', null)
-      .is('opportunity_id', null)
-      .or('routing_status.is.null,routing_status.neq.SKIPPED')
-      .order('id')
-      .range(from, from + PAGE - 1)
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
-    for (const r of rows) out.push(r.id as string)
-    if (rows.length < PAGE) break
-    from += PAGE
-  }
-  return out
+// Files one message under a department together with its sender's other messages
+// for that customer that still need one: all or none (issue #104).
+export async function routeSenderBacklog(messageId: string, departmentId: string): Promise<{ message: number; others: number }> {
+  const { data, error } = await supabase
+    .schema('api')
+    .rpc('crm_route_sender_backlog', { p_message_id: messageId, p_department_id: departmentId })
+  if (error) throw error
+  const routed = data as Row
+  return { message: count(routed.message), others: count(routed.others) }
 }
 
 // ---------------------------------------------------------------------------

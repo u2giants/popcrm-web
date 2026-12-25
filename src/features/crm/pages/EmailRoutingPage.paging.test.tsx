@@ -44,6 +44,7 @@ vi.mock('@/features/crm/queries', () => ({
   useOpportunitiesQuery: () => ({ data: [] }),
   useRetailersQuery: () => ({ data: state.customers }),
   useFirefliesHealth: () => ({ data: true }),
+  useRouteSenderBacklogMutation: () => ({ mutateAsync: vi.fn() }),
   useUpdateEmailMutation: () => ({ mutateAsync: vi.fn() }),
 }))
 

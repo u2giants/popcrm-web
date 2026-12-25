@@ -21,7 +21,7 @@ import { healthLabel, healthTone } from '@/features/crm/health'
 import { customerEditOptions, withCurrentCustomer, buildRetailerById, domainOfAddress } from '@/features/crm/pages/_shared'
 import { useAuth } from '@/auth/auth'
 import { Button } from '@/components/ui/button'
-import { fetchSenderDepartmentBacklog, type EmailStage } from '@/features/crm/api'
+import { type EmailStage } from '@/features/crm/api'
 import {
   listData,
   useDepartmentsQuery,
@@ -30,6 +30,7 @@ import {
   useFirefliesHealth,
   useCustomerPickerQuery,
   useOpportunitiesQuery,
+  useRouteSenderBacklogMutation,
   useUpdateEmailMutation,
   useCustomerDisplayName,
   useRetailersQuery,
@@ -74,6 +75,7 @@ export function EmailRoutingPage() {
   const fireflies = useFirefliesHealth()
   const unroutedDomains = useUnroutedCustomerDomains()
   const updateEmailMutation = useUpdateEmailMutation()
+  const routeSenderBacklogMutation = useRouteSenderBacklogMutation()
   const emails = listData(emailsQuery.data)
   const retailers = listData(retailersQuery.data)
   const departments = listData(departmentsQuery.data)
@@ -149,50 +151,21 @@ export function EmailRoutingPage() {
       values = { [key]: v } as Partial<CrmEmailMessage>
     }
     try {
-      await updateEmailMutation.mutateAsync({ id: row.id, values })
       // One person's mail for one customer belongs to one department: a manual
       // assignment carries over to that sender's whole unassigned history for
       // the customer — across every server page, not just the rows loaded here
-      // — so they move to Needs program without being set one by one. A bulk
-      // edit already covers exactly the rows the user picked, so it never sweeps.
-      if (key === 'department' && v && !edit?.bulk) {
-        const company = idOf(row.retailer)
-        const sender = row.sender ?? ''
-        if (company && sender) {
-          let targets: string[] = []
-          try {
-            targets = (await fetchSenderDepartmentBacklog(company, sender)).filter((id) => id !== row.id)
-          } catch (searchError) {
-            toast.error('Could not find this sender’s other messages', {
-              description: logError('EmailRoutingPage.editCell.backlog', searchError),
-            })
-          }
-          if (targets.length) {
-            const loadingId =
-              targets.length > 50 ? toast.loading(`Routing ${targets.length} messages from this sender…`) : undefined
-            let failed = 0
-            await runBatch(async () => {
-              for (let i = 0; i < targets.length; i += 25) {
-                const results = await Promise.allSettled(
-                  targets.slice(i, i + 25).map((id) => updateEmailMutation.mutateAsync({ id, values })),
-                )
-                failed += results.filter((r) => r.status === 'rejected').length
-              }
-            })
-            const done = targets.length - failed
-            if (done > 0) {
-              toast.success(`Routed ${done} more ${done === 1 ? 'message' : 'messages'} from this sender`, {
-                id: loadingId,
-                description: 'Moved on to Needs program, across every page.',
-              })
-            }
-            if (failed > 0) {
-              toast.error(`${failed} ${failed === 1 ? 'message' : 'messages'} could not be routed`, {
-                description: 'Set the department again or assign them individually.',
-              })
-            }
-          }
+      // — so they move to Needs program without being set one by one. One
+      // command files them all or none. A bulk edit already covers exactly the
+      // rows the user picked, so it never sweeps.
+      if (key === 'department' && v && !edit?.bulk && idOf(row.retailer)) {
+        const { others } = await routeSenderBacklogMutation.mutateAsync({ id: row.id, departmentId: v, values })
+        if (others > 0) {
+          toast.success(`Routed ${others.toLocaleString()} more ${others === 1 ? 'message' : 'messages'} from this sender`, {
+            description: 'Moved on to Needs program, across every page.',
+          })
         }
+      } else {
+        await updateEmailMutation.mutateAsync({ id: row.id, values })
       }
     } catch (error) {
       // A bulk edit reports failures once, as a summary, so let the table count them.

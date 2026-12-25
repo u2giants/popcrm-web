@@ -22,15 +22,9 @@ vi.mock('@/features/crm/components/DomainRoutingPanel', () => ({
 const mocks = vi.hoisted(() => ({
   emails: [] as CrmEmailMessage[],
   updated: [] as string[],
-  sweptSenders: [] as string[],
+  swept: [] as string[],
 }))
 
-vi.mock('@/features/crm/api', () => ({
-  fetchSenderDepartmentBacklog: async (_customer: string, sender: string) => {
-    mocks.sweptSenders.push(sender)
-    return [`other-mail-from-${sender}`]
-  },
-}))
 vi.mock('@/features/crm/queries', () => {
   const customers = [{ id: 'c1', name: 'Acme', domain: 'acme.example', routing_aliases: null }]
   const departments = [{ id: 'd1', name: 'Toys', retailer: 'c1' }]
@@ -45,6 +39,12 @@ vi.mock('@/features/crm/queries', () => {
     useOpportunitiesQuery: () => ({ data: [] }),
     useRetailersQuery: () => ({ data: customers }),
     useFirefliesHealth: () => ({ data: true }),
+    useRouteSenderBacklogMutation: () => ({
+      mutateAsync: async ({ id, departmentId }: { id: string; departmentId: string }) => {
+        mocks.swept.push(`${id}:${departmentId}`)
+        return { message: 1, others: 1 }
+      },
+    }),
     useUpdateEmailMutation: () => ({
       mutateAsync: async ({ id }: { id: string }) => {
         mocks.updated.push(id)
@@ -94,7 +94,7 @@ describe('Email Routing drag-copy of departments (issue #115)', () => {
     cleanup()
     vi.restoreAllMocks()
     mocks.updated.length = 0
-    mocks.sweptSenders.length = 0
+    mocks.swept.length = 0
   })
 
   it('a drag-copy of departments does not sweep each sender', async () => {
@@ -102,12 +102,12 @@ describe('Email Routing drag-copy of departments (issue #115)', () => {
     await waitFor(() => expect(mocks.updated).toContain('e3'))
     await settle()
     expect(mocks.updated).toEqual(['e2', 'e3'])
-    expect(mocks.sweptSenders).toEqual([])
+    expect(mocks.swept).toEqual([])
   })
 
   it('copying a department to one message still carries over to its sender', async () => {
     dragDepartmentTo(1)
-    await waitFor(() => expect(mocks.updated).toEqual(['e2', 'other-mail-from-buyer2@acme.example']))
-    expect(mocks.sweptSenders).toEqual(['buyer2@acme.example'])
+    await waitFor(() => expect(mocks.swept).toEqual(['e2:d1']))
+    expect(mocks.updated).toEqual([])
   })
 })
