@@ -1,6 +1,6 @@
 import { EventEmitter, once } from 'node:events'
 import { createServer } from 'node:http'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createWorkerHttpHandler,
   drainFirefliesRetries,
@@ -381,9 +381,10 @@ describe('Fireflies webhook saves before answering (#129)', () => {
     expect(meetingNotes(fake)).toHaveLength(0)
     expect(parkedRetries(fake)).toHaveLength(1)
 
-    // A row that was already retried is not held back.
+    // The ten minutes are only for a first try: a row that was already retried
+    // is due again after its own, shorter delay (#134).
     parkedRetries(fake)[0].attempts = 1
-    expect(await drainFirefliesRetries()).toEqual({ drained: 1, recovered: 1, requeued: 0 })
+    expect(await drainFirefliesRetries({ now: Date.now() + 6 * 60_000 })).toEqual({ drained: 1, recovered: 1, requeued: 0 })
   })
 
   it('finishes work in progress before exit', async () => {
@@ -422,6 +423,111 @@ describe('Fireflies webhook saves before answering (#129)', () => {
 
     expect(await shutdownServer({ server, inFlight: new Set(work), deadlineMs: 50 })).toBe(false)
     expect(parkedRetries(fake)).toHaveLength(1)
+  })
+})
+
+describe('Fireflies retry order, delay and reporting (#134)', () => {
+  const MINUTE = 60_000
+  const NOW = Date.parse('2026-12-20T12:00:00.000Z')
+  const minutesBefore = (minutes) => new Date(NOW - minutes * MINUTE).toISOString()
+  // A meeting that always fails: its payload cannot be read.
+  const saved = (id, minutesAgo, attempts = 0, payload = webhookPayload(id)) => (
+    { meeting_id: id, payload, attempts, last_error: null, updated_at: minutesBefore(minutesAgo) }
+  )
+  const failing = (id, minutesAgo, attempts) => saved(id, minutesAgo, attempts, { unreadable: true })
+  let logSpy
+  beforeEach(() => { logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) })
+  afterEach(() => vi.restoreAllMocks())
+
+  function setup(rows) {
+    const fake = createFakeSupabase({ tables: { 'crm.fireflies_retry': rows } })
+    initializeRuntime(ENV, { supabaseClient: fake })
+    return fake
+  }
+  const row = (fake, id) => parkedRetries(fake).find((r) => r.meeting_id === id)
+  const logged = (event) => logSpy.mock.calls.map(([line]) => JSON.parse(line)).filter((line) => line.event === event)
+
+  it('a failing batch does not block later meetings', async () => {
+    const fake = setup([
+      ...Array.from({ length: 10 }, (_, i) => failing(`bad-${i}`, 120 - i, 5)),
+      saved('good', 60),
+    ])
+
+    expect(await drainFirefliesRetries({ now: NOW })).toEqual({ drained: 10, recovered: 0, requeued: 10 })
+    expect(await drainFirefliesRetries({ now: NOW + 15 * MINUTE })).toEqual({ drained: 1, recovered: 1, requeued: 0 })
+
+    expect(meetingNotes(fake).map((note) => note.fireflies_transcript_id)).toEqual(['good'])
+    expect(parkedRetries(fake)).toHaveLength(10)
+  })
+
+  it('finds a due meeting behind more waiting ones than one batch', async () => {
+    const fake = setup([
+      ...Array.from({ length: 30 }, (_, i) => failing(`waiting-${i}`, 25, 9)),
+      saved('good', 11),
+    ])
+    expect(await drainFirefliesRetries({ now: NOW })).toEqual({ drained: 1, recovered: 1, requeued: 0 })
+    expect(meetingNotes(fake)).toHaveLength(1)
+  })
+
+  it('does not retry a row before it is due', async () => {
+    const fake = setup([failing(MEETING, 60)])
+    const drainedAfter = async (minutes) => (await drainFirefliesRetries({ now: NOW + minutes * MINUTE })).drained
+
+    expect(await drainedAfter(0)).toBe(1)
+    expect(Date.parse(row(fake, MEETING).updated_at)).toBeGreaterThanOrEqual(NOW)
+    expect(await drainedAfter(4)).toBe(0)
+    expect(await drainedAfter(6)).toBe(1)
+    expect(await drainedAfter(15)).toBe(0)
+    expect(await drainedAfter(17)).toBe(1)
+    expect(row(fake, MEETING).attempts).toBe(3)
+  })
+
+  it('never waits longer than 30 minutes', async () => {
+    const fake = setup([failing('due', 30, 500), failing('not-due', 29, 500)])
+    expect((await drainFirefliesRetries({ now: NOW })).drained).toBe(1)
+    expect(row(fake, 'due').attempts).toBe(501)
+    expect(row(fake, 'not-due').attempts).toBe(500)
+  })
+
+  it('keeps an unreadable payload and moves on', async () => {
+    const fake = setup([saved('unreadable', 90, 0, null), saved('good', 60)])
+    expect(await drainFirefliesRetries({ now: NOW })).toEqual({ drained: 2, recovered: 1, requeued: 1 })
+    expect(parkedRetries(fake)).toHaveLength(1)
+    expect(row(fake, 'unreadable')).toMatchObject({ payload: null, attempts: 1, last_error: 'invalid_payload' })
+  })
+
+  it('records the try before it starts, so a try that kills the job cannot block the queue', async () => {
+    const fake = setup([saved(MEETING, 60)])
+    let duringTry
+    const schema = fake.schema
+    fake.schema = (name) => {
+      const client = schema(name)
+      return {
+        ...client,
+        from: (table) => {
+          if (table === 'meeting_note') duringTry ??= { ...row(fake, MEETING) }
+          return client.from(table)
+        },
+      }
+    }
+    await drainFirefliesRetries({ now: NOW })
+    expect(duringTry.attempts).toBe(1)
+    expect(Date.parse(duringTry.updated_at)).toBeGreaterThanOrEqual(NOW)
+  })
+
+  it('reports a meeting that keeps failing', async () => {
+    const fake = setup([
+      saved('stuck-1', 5, 20, { title: 'Line review' }), failing('stuck-2', 60, 31), failing('young', 60, 19),
+    ])
+    await drainFirefliesRetries({ now: NOW })
+
+    const reports = logged('fireflies_retry_keeps_failing')
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatchObject({ level: 'error', count: 2, meetingIds: ['stuck-1', 'stuck-2'] })
+    expect(JSON.stringify(reports)).not.toContain('Line review')
+    // Still kept, and still tried when due.
+    expect(row(fake, 'stuck-1').attempts).toBe(20)
+    expect(row(fake, 'stuck-2').attempts).toBe(32)
   })
 })
 
