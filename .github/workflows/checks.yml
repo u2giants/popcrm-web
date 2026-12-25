@@ -1,0 +1,58 @@
+name: Checks
+
+# The one definition of the code checks (#137). deploy.yml calls it before every
+# release, and every pull request runs it, so a mistake shows before it is merged.
+#
+# On a pull request it is advisory: do not make it required to merge (owner ruling
+# 2026-10-30). It gets no secrets and a read-only token, because this repository is
+# public and a pull request can run anyone's code. Never use pull_request_target.
+#
+# No `concurrency:` here: a release calling this file could share the group.
+
+on:
+  workflow_call:
+  pull_request:
+    # Same list as deploy.yml: these files never ship a build.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.claudeignore'
+      - '.cursorignore'
+      - '.copilotignore'
+      - 'shared-db/**'
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: 'npm'
+      - run: npm ci
+      # Catches an unmatched fi/done inside any run: block. Bash parses lazily,
+      # so a broken tail can sit in a workflow for months without a red run.
+      - name: Validate workflow shell blocks
+        run: ./scripts/check-workflow-shell.sh
+      - name: Prove the live-version check (matching passes, deliberately stale fails)
+        run: bash scripts/test-verify-live-version.sh
+      - name: Check that copied shared-db files stay out of releases
+        run: bash scripts/test-release-paths.sh
+      - name: Lint
+        run: npm run lint
+      # The suite must run here, not just on a developer's machine. A Vitest
+      # major once landed on main with no CI test execution at all because this
+      # job only linted and built.
+      - name: Test
+        run: npm test
+      - name: Typecheck and build
+        run: npm run build
+      # A commit number compiled into the code renames unchanged files, so every
+      # browser downloads them again after each release (#121).
+      - name: Check that file names do not depend on the commit number
+        run: node scripts/check-build-file-names.mjs
