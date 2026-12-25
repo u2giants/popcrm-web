@@ -68,6 +68,25 @@ jobs:
       - name: Check that file names do not depend on the commit number
         run: node scripts/check-build-file-names.mjs
 
+  # Advisory numbers in the run summary (#114): coverage, complexity, lint
+  # warnings, unused exports. It must never stop or hold a release (owner ruling
+  # 2026-10-30), so no job may list it under `needs:` and it may fail freely.
+  quality-report:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: 'npm'
+      - run: npm ci
+      - name: Write the quality report
+        run: npm run report:quality
+
   build-and-push:
     needs: verify
     # Only the main line may be released (#72). A manual workflow_dispatch from
