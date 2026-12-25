@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { initializeRuntime, main, routeEmail } from './crm-worker-supabase.mjs'
+import { initializeRuntime, main, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #118: routing results, pinned before the per-message lookups (customer order
@@ -231,7 +231,48 @@ function withCitextEmail(fake) {
 const show = (...fields) => fields.map((value) => value ?? '-').join(' ')
 const showRoute = (route) => show(route.routing_status, route.routing_method, route.retailer, route.department, route.opportunity)
 
-const runReroute = (fake) => main(['node', 'worker', 'reroute'], BASE_ENV, { supabaseClient: withCitextEmail(fake) })
+const runReroute = (fake, env = {}, overrides = {}) =>
+  main(['node', 'worker', 'reroute'], { ...BASE_ENV, ...env }, { supabaseClient: withCitextEmail(fake), ...overrides })
+
+const mail = (id, address) => ({
+  id,
+  subject: `Case ${id}`,
+  body: { content: 'See REF-8181 and PO-818181' },
+  from: { emailAddress: { address } },
+})
+
+async function importMail(fake, messages) {
+  const stateDir = mkdtempSync(join(tmpdir(), 'routing-lookups-'))
+  const page = { value: messages, '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/delta' }
+  try {
+    await main(['node', 'worker', 'outlook-ingest'], {
+      ...BASE_ENV,
+      AZURE_TENANT_ID: 'tenant',
+      AZURE_CLIENT_ID: 'client',
+      AZURE_CLIENT_SECRET: 'test-only-secret',
+      OUTLOOK_MAILBOXES: 'mailbox@popcre.com',
+      OUTLOOK_QUARANTINE_FILE: join(stateDir, 'quarantine.json'),
+    }, {
+      supabaseClient: withCitextEmail(fake),
+      fetch: async (url) => new Response(JSON.stringify(
+        String(url).includes('/oauth2/') ? { access_token: 'test-only-token' } : page)),
+      graphCursorStore: { load: async () => null, save: async () => 1 },
+    })
+  } finally {
+    rmSync(stateDir, { recursive: true, force: true })
+  }
+}
+
+// Requests per table, leaving out the messages themselves.
+function lookupRequests(fake) {
+  const counts = {}
+  for (const call of fake.calls) {
+    if (call.op !== 'select' || call.table === 'email_message') continue
+    const key = `${call.schema}.${call.table}`
+    counts[key] = (counts[key] || 0) + 1
+  }
+  return counts
+}
 
 async function storedRoutes(messages) {
   const fake = fakeWith(messages)
@@ -477,40 +518,63 @@ describe('routing lookups (#118)', () => {
   })
 
   it('records order numbers with the customer pattern on Outlook import', async () => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'routing-lookups-'))
-    try {
-      const mail = (id, address) => ({
-        id,
-        subject: `Case ${id}`,
-        body: { content: 'See REF-8181 and PO-818181' },
-        from: { emailAddress: { address } },
+    const fake = fakeWith()
+    await importMail(fake, [mail('one', PLAIN), mail('two', 'x@bolt.example')])
+    const created = fake.rows.get('crm.email_message').filter((row) => row.external_source === 'outlook')
+    expect(created.map((row) => [row.company_id, row.detected_so_numbers, row.detected_po_numbers])).toEqual([
+      ['acme', '8181', '818181, 8181'],
+      ['bolt', '', '818181'],
+    ])
+  })
+
+  it('finds a contact past the first batch of contact ids', async () => {
+    const extra = Array.from({ length: 250 }, (_, index) => `extra-${String(index).padStart(3, '0')}`)
+    const fake = createFakeSupabase({
+      tables: {
+        ...TABLES,
+        'core.contact': extra.map((id) => contact(id, `${id}@acme.example`)),
+        'core.contact_company': extra.map((id) => link(id, 'acme', id === 'extra-249' ? 'acme-toys' : 'acme-bath')),
+      },
+    })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail({ subject: 'Case late', bodyText: '', addresses: ['extra-249@acme.example'] })
+    expect(showRoute(route)).toBe('COMPANY_DEPT EMAIL_DOMAIN acme acme-toys -')
+    const batches = fake.calls.filter((call) => call.table === 'contact').map((call) => call.filters[0][2].length)
+    expect(batches).toEqual([100, 100, 50])
+  })
+
+  it('does not treat a program without a stage as open', async () => {
+    const fake = createFakeSupabase({
+      tables: { 'crm.opportunity': [program('no-stage', { stage: null, sales_order_number: '606060', production_po_number: '616161' })] },
+    })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const match = (searchText) => matchOpportunity({ retailer: null, department: null, searchText })
+    expect(await match('SO-606060')).toBeNull()
+    expect(await match('PO-616161')).toMatchObject({ method: 'PO_NUMBER', row: { id: 'no-stage' } })
+  })
+
+  it('request count does not grow with message count', async () => {
+    // Twenty messages of every kind, then the same twenty ten times over.
+    const twenty = MESSAGES.filter((_, index) => index % 5 === 0 || index % 5 === 2)
+    expect(twenty).toHaveLength(20)
+    const reroute = async (messages) => {
+      const fake = fakeWith(messages)
+      await runReroute(fake, { CRM_REROUTE_AI: 'true', SCALEDOWN_API_KEY: 'test-only-scaledown-key' }, {
+        fetch: async () => new Response(JSON.stringify({ answers: {} })),
       })
-      const page = {
-        value: [mail('one', PLAIN), mail('two', 'x@bolt.example')],
-        '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/delta',
-      }
-      const fetchImpl = async (url) => new Response(JSON.stringify(
-        String(url).includes('/oauth2/') ? { access_token: 'test-only-token' } : page))
-      const fake = fakeWith()
-      await main(['node', 'worker', 'outlook-ingest'], {
-        ...BASE_ENV,
-        AZURE_TENANT_ID: 'tenant',
-        AZURE_CLIENT_ID: 'client',
-        AZURE_CLIENT_SECRET: 'test-only-secret',
-        OUTLOOK_MAILBOXES: 'mailbox@popcre.com',
-        OUTLOOK_QUARANTINE_FILE: join(stateDir, 'quarantine.json'),
-      }, {
-        supabaseClient: withCitextEmail(fake),
-        fetch: fetchImpl,
-        graphCursorStore: { load: async () => null, save: async () => 1 },
-      })
-      const created = fake.rows.get('crm.email_message').filter((row) => row.external_source === 'outlook')
-      expect(created.map((row) => [row.company_id, row.detected_so_numbers, row.detected_po_numbers])).toEqual([
-        ['acme', '8181', '818181, 8181'],
-        ['bolt', '', '818181'],
-      ])
-    } finally {
-      rmSync(stateDir, { recursive: true, force: true })
+      return lookupRequests(fake)
     }
+    const few = await reroute(twenty)
+    expect(Object.keys(few)).toEqual(expect.arrayContaining(
+      ['core.customer', 'core.contact', 'core.contact_company', 'crm.department', 'crm.opportunity']))
+    expect(await reroute(Array(10).fill(twenty).flat())).toEqual(few)
+
+    const imported = async (count) => {
+      const fake = fakeWith()
+      await importMail(fake, Array.from({ length: count }, (_, index) => mail(`mail-${index}`, BATH)))
+      expect(fake.rows.get('crm.email_message')).toHaveLength(count + 1)
+      return lookupRequests(fake)
+    }
+    expect(await imported(200)).toEqual(await imported(20))
   })
 })
