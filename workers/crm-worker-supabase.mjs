@@ -1848,8 +1848,12 @@ export async function handleFirefliesPayload(payload) {
 // updated_at and keeps the attempt count.
 const FIREFLIES_RETRY_LAST_ERROR_MAX = 500
 const FIREFLIES_RETRY_BATCH = 10
-// A row nobody has retried yet belongs to the service for this long.
-const FIREFLIES_IN_PROGRESS_MS = 10 * 60_000
+// How long a row waits after its last try, by number of retries so far (#134).
+// The first is for a row nobody has retried yet: the service may still be
+// processing it (#129). Every later count waits as long as the last one.
+const FIREFLIES_RETRY_DELAY_MINUTES = [10, 5, 10, 20, 30]
+// From this many failed retries on, every run reports the row as an error.
+const FIREFLIES_RETRY_REPORT_ATTEMPTS = 20
 // Fireflies resends after a 503 but not after its own 30-second response
 // timeout, so a hanging save must turn into a 503 well before that.
 const FIREFLIES_SAVE_TIMEOUT_MS = 10_000
@@ -1902,32 +1906,59 @@ export async function receiveFirefliesDelivery(payload, { handle = handleFirefli
   return { finished: processSavedFirefliesDelivery(meetingId, payload, handle) }
 }
 
-// Drains saved Fireflies deliveries at the start of a timer run: bounded batch,
-// oldest first. A retried meeting that succeeds (or lands as a duplicate of a
-// redelivery) is deleted; a failure is re-parked with attempts+1 and
-// last_error, keeping the failure visible without failing the host command.
+const firefliesRetryAttempts = (row) => Number(row.attempts || 0)
+
+function firefliesRetryDue(row, now) {
+  const last = FIREFLIES_RETRY_DELAY_MINUTES.length - 1
+  const delayMs = FIREFLIES_RETRY_DELAY_MINUTES[Math.min(firefliesRetryAttempts(row), last)] * 60_000
+  return !(Date.parse(row.updated_at) > now - delayMs)
+}
+
+// Drains saved Fireflies deliveries at the start of a timer run: at most
+// `limit` due rows, the longest untried first. A retried meeting that succeeds
+// (or lands as a duplicate of a redelivery) is deleted; a failure stays with
+// attempts+1 and last_error, goes to the back of the queue and is never given
+// up, so it stays visible without failing the host command or blocking another.
 export async function drainFirefliesRetries({ limit = FIREFLIES_RETRY_BATCH, now = Date.now() } = {}) {
   // Without an API key a V2 retry (no inline transcript) can only fail again.
   if (!runtimeEnv.FIREFLIES_API_KEY?.trim()) return { drained: 0, recovered: 0, requeued: 0 }
-  const saved = must(await crm('fireflies_retry').select('meeting_id,payload,attempts,updated_at').order('updated_at').limit(limit))
-  // Skip what the service may still be processing. The batch is oldest first,
-  // so these fresh rows never take the place of an older one.
-  const rows = saved.filter((row) => (
-    Number(row.attempts || 0) > 0 || !(Date.parse(row.updated_at) > now - FIREFLIES_IN_PROGRESS_MS)
-  ))
+  const startedAt = Date.now()
+  // The whole queue, without the payloads: they can be large.
+  const saved = await fetchAllRows(() => crm('fireflies_retry').select('meeting_id,attempts,updated_at'), { keyColumn: 'meeting_id' })
+  const stuck = saved.filter((row) => firefliesRetryAttempts(row) >= FIREFLIES_RETRY_REPORT_ATTEMPTS)
+  if (stuck.length) {
+    log('error', 'fireflies_retry_keeps_failing', {
+      count: stuck.length,
+      meetingIds: stuck.map((row) => row.meeting_id),
+      message: `${stuck.length} Fireflies meetings are still not saved after ${FIREFLIES_RETRY_REPORT_ATTEMPTS} or more tries`,
+    })
+  }
+  const rows = saved
+    .filter((row) => firefliesRetryDue(row, now))
+    .sort((a, b) => (Date.parse(a.updated_at) || 0) - (Date.parse(b.updated_at) || 0))
+    .slice(0, limit)
   let recovered = 0
   let requeued = 0
   for (const row of rows) {
+    const attempt = {
+      attempts: firefliesRetryAttempts(row) + 1,
+      updated_at: new Date(now + Date.now() - startedAt).toISOString(),
+    }
+    // Before the try, so that one that kills the job still loses its turn.
+    await recordFirefliesRetry(row, attempt)
     try {
-      const result = await handleFirefliesPayload(row.payload)
+      const { payload } = must(await crm('fireflies_retry').select('payload').eq('meeting_id', row.meeting_id).single())
+      const result = await handleFirefliesPayload(payload)
       if (result?.success) {
         must(await crm('fireflies_retry').delete().eq('meeting_id', row.meeting_id))
         recovered += 1
       } else {
-        requeued += await requeueFirefliesRetry(row, Array.isArray(result?.errors) ? result.errors.join('; ') : 'processing failed')
+        requeued += 1
+        await recordFirefliesRetry(row, { ...attempt, last_error: retryErrorMessage(result?.errors?.join('; ') || 'processing failed') })
       }
     } catch (error) {
-      requeued += await requeueFirefliesRetry(row, retryErrorMessage(error))
+      requeued += 1
+      await recordFirefliesRetry(row, { ...attempt, last_error: retryErrorMessage(error) })
     }
   }
   if (rows.length) {
@@ -1947,16 +1978,12 @@ async function firefliesImport(meetingId) {
   log('info', 'fireflies_import_done', { meetingId: result.meetingId, alreadySaved: result.skipped === 'duplicate' })
 }
 
-async function requeueFirefliesRetry(row, message) {
+async function recordFirefliesRetry(row, patch) {
   try {
-    must(await crm('fireflies_retry').update({
-      attempts: Number(row.attempts || 0) + 1,
-      last_error: String(message).slice(0, FIREFLIES_RETRY_LAST_ERROR_MAX),
-    }).eq('meeting_id', row.meeting_id))
+    must(await crm('fireflies_retry').update(patch).eq('meeting_id', row.meeting_id))
   } catch (error) {
     log('warn', 'fireflies_requeue_failed', { meetingId: row.meeting_id, ...errorFields(error) })
   }
-  return 1
 }
 
 async function verifySupabaseUser(token) {
