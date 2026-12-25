@@ -22,7 +22,7 @@ let profileRoles: string[] = ['sales']
 const rpc = vi.fn(() => {
   if (profileMode === 'immediate') {
     return Promise.resolve({
-      data: { id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: profileRoles, crm_access: true },
+      data: { id: 'profile-a', auth_user_id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: profileRoles, crm_access: true },
       error: null,
     })
   }
@@ -84,7 +84,7 @@ describe('AuthProvider', () => {
     // The regression this guards: the first simulated unmount disposed the
     // refresh gate, and because the ref survives the remount every later
     // refresh was rejected and this stayed on "user:none" forever.
-    await waitFor(() => expect(screen.getByText('user:user-a')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('user:profile-a')).toBeTruthy())
   })
 
   it('does not restore the signed-out user when a slow profile response lands after sign-out', async () => {
@@ -105,7 +105,7 @@ describe('AuthProvider', () => {
 
     // The stale response now arrives, carrying the signed-out user's profile.
     profileResolvers[0]({
-      data: { id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: ['sales'], crm_access: true },
+      data: { id: 'profile-a', auth_user_id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: ['sales'], crm_access: true },
       error: null,
     })
 
@@ -132,7 +132,7 @@ describe('AuthProvider', () => {
     // Roles survive the blip (this is what keeps impersonation alive too),
     // and the delayed retry recovers the real profile.
     expect(screen.getByText('admin:yes')).toBeTruthy()
-    expect(screen.getByText('user:user-a')).toBeTruthy()
+    expect(screen.getByText('user:profile-a')).toBeTruthy()
     profileMode = 'immediate'
     await waitFor(() => expect(rpc.mock.calls.length).toBeGreaterThanOrEqual(4), { timeout: 5000 })
     expect(screen.getByText('admin:yes')).toBeTruthy()
