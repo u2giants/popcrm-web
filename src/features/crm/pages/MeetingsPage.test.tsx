@@ -55,6 +55,7 @@ const meetings: CrmMeetingNote[] = [
 ]
 
 const buyers: CrmContact[] = []
+let contactsQuery: { data?: CrmContact[]; isPending: boolean; isError?: boolean } = { data: buyers, isPending: false }
 
 const mutateAsync = vi.fn()
 
@@ -66,7 +67,7 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
     useMeetingsQuery: vi.fn(() => ({ data: meetings, isPending: false, isError: false, refetch: vi.fn() })),
     useCustomerPickerQuery: vi.fn(() => ({ data: [acme, globex], isPending: false })),
     useDepartmentsQuery: vi.fn(() => ({ data: departments, isPending: false })),
-    useIngestedContactsQuery: vi.fn(() => ({ data: buyers, isPending: false })),
+    useAllContactsQuery: vi.fn(() => contactsQuery),
     useUpdateMeetingMutation: vi.fn(() => ({ mutateAsync })),
     useCustomerDisplayName: vi.fn(() => (value: unknown) =>
       value && typeof value === 'object' ? ((value as { name?: string }).name ?? '') : ''),
@@ -94,6 +95,8 @@ function openCellEditor(rowText: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  contactsQuery = { data: buyers, isPending: false }
+  meetings[0].contact = null
 })
 
 afterEach(cleanup)
@@ -130,5 +133,41 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
     const row = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
     expect((row?.retailer as Retailer).id).toBe('c1')
     expect((row?.department as CrmDepartment).id).toBe('d1')
+  })
+})
+
+describe('Meetings never waits for the contact list (issue #120)', () => {
+  const holly = { id: 'b1', name: 'Holly Price' } as CrmContact
+
+  it('shows meetings while contacts are still loading', () => {
+    contactsQuery = { data: undefined, isPending: true }
+    meetings[0].contact = holly
+    renderPage()
+    expect(screen.getByText('Line review')).toBeTruthy()
+    // The cell shows the linked person's name, never a raw id.
+    openCellEditor('Holly Price')
+    expect(screen.queryByText('b1')).toBeNull()
+    // The picker says it is loading, offers no empty choice, and saves nothing.
+    expect(screen.queryByRole('button', { name: 'Unassigned' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Loading contacts…' }))
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('says so when contacts could not be loaded, and saves nothing', () => {
+    contactsQuery = { data: undefined, isPending: false, isError: true }
+    meetings[0].contact = holly
+    renderPage()
+    openCellEditor('Holly Price')
+    fireEvent.click(screen.getByRole('button', { name: 'Contacts could not be loaded' }))
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('offers every contact once they have arrived', async () => {
+    contactsQuery = { data: [holly, { ...holly, id: 'b2', name: 'Cara Voss' }], isPending: false }
+    meetings[0].contact = holly
+    renderPage()
+    openCellEditor('Holly Price')
+    fireEvent.click(screen.getByRole('button', { name: 'Cara Voss' }))
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { contact: 'b2' } }))
   })
 })

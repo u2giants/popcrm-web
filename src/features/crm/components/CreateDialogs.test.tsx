@@ -24,6 +24,7 @@ vi.mock('@/features/crm/queries', () => ({
     data: [{ id: 'dept-1', name: 'Boys', retailer: { id: 'cust-1', name: 'Acme' } }],
   })),
   useAllContactsQuery: vi.fn(() => ({ data: [] })),
+  useContactsForCustomerQuery: vi.fn(() => ({ data: undefined })),
   useCreateContactMutation: vi.fn(() => ({ mutateAsync: contactCreate, isPending: false })),
   useCreateOpportunityMutation: vi.fn(() => ({ mutateAsync: programCreate, isPending: false })),
   useCreateTaskMutation: vi.fn(() => ({ mutateAsync: taskCreate, isPending: false })),

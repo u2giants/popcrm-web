@@ -42,7 +42,8 @@ export function MergeContactsDialog({
   onClose: () => void
   onMerged: () => void
 }) {
-  const allContacts = listData(useAllContactsQuery(-1, !!keep).data)
+  const contactsQuery = useAllContactsQuery(-1, !!keep)
+  const allContacts = listData(contactsQuery.data)
   const merge = useMergeContactsMutation()
   const [query, setQuery] = useState('')
   const [dropId, setDropId] = useState<string | null>(null)
@@ -130,7 +131,9 @@ export function MergeContactsDialog({
                 </button>
               ))
             ) : (
-              <p className="px-[11px] py-[9px] text-[12px] text-muted-foreground">No other contact matches.</p>
+              <p className="px-[11px] py-[9px] text-[12px] text-muted-foreground">
+                {contactsQuery.isLoading ? 'Loading contacts…' : 'No other contact matches.'}
+              </p>
             )}
           </div>
 

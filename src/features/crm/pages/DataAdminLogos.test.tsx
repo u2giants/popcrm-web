@@ -39,7 +39,7 @@ vi.mock('@/features/crm/queries', () => ({
   crmKeys: { all: ['crm'] },
   listData: <T,>(data: T[] | undefined): T[] => data ?? [],
   useDepartmentsQuery: () => queryStub([]),
-  useIngestedContactsQuery: () => queryStub([]),
+  useAllContactsQuery: () => queryStub([]),
   useOpportunitiesQuery: () => queryStub([]),
   useCustomerPickerQuery: () => queryStub(pickerRows),
   useCustomerBrandsQuery: () => queryStub(brandRows),

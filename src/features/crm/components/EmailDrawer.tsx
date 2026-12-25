@@ -29,7 +29,7 @@ import {
   useCreateIgnoreRuleMutation,
   useDepartmentsQuery,
   useCustomerPickerQuery,
-  useAllContactsQuery,
+  useContactsByEmailQuery,
   useOpportunitiesQuery,
   useUpdateEmailMutation,
 } from '@/features/crm/queries'
@@ -115,7 +115,9 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   const updateEmailMutation = useUpdateEmailMutation()
   const createIgnoreRuleMutation = useCreateIgnoreRuleMutation()
   const retailers = listData(retailersQuery.data)
-  const contacts = listData(useAllContactsQuery(-1).data)
+  // Only the sender's own contact is needed, never the whole list (#120).
+  const senderQuery = useContactsByEmailQuery(senderAddress(row.sender))
+  const senderContacts = listData(senderQuery.data)
   const opportunities = listData(opportunitiesQuery.data)
   const departments = listData(departmentsQuery.data)
   const [status, setStatus] = useState(row.routing_status || 'UNROUTED')
@@ -180,11 +182,6 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
       ),
     [opportunities, opportunity, opportunityById],
   )
-  const senderContacts = useMemo(() => {
-    const address = senderAddress(row.sender)
-    if (!address) return []
-    return contacts.filter((c) => (c.email || '').toLowerCase() === address)
-  }, [contacts, row.sender])
 
   function copySenderAddress() {
     const address = senderAddress(row.sender)
@@ -293,7 +290,11 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
                   ))
                 ) : (
                   <ContextMenuLabel className="text-xs font-normal text-muted-foreground">
-                    No contact saved for this address
+                    {senderQuery.isError
+                      ? 'Could not look up this address'
+                      : senderQuery.isLoading
+                        ? 'Looking up this address…'
+                        : 'No contact saved for this address'}
                   </ContextMenuLabel>
                 )}
                 <ContextMenuSeparator />

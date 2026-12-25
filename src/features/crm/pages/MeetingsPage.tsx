@@ -17,7 +17,7 @@ import {
   crmKeys,
   listData,
   useDepartmentsQuery,
-  useIngestedContactsQuery,
+  useAllContactsQuery,
   useCustomerPickerQuery,
   useMeetingsQuery,
   useUpdateMeetingMutation,
@@ -42,7 +42,7 @@ export function MeetingsPage() {
   const meetingsQuery = useMeetingsQuery(-1)
   const retailersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
-  const buyersQuery = useIngestedContactsQuery(-1)
+  const buyersQuery = useAllContactsQuery(-1)
   const updateMeetingMutation = useUpdateMeetingMutation()
   const meetings = listData(meetingsQuery.data)
   const retailers = listData(retailersQuery.data)
@@ -76,10 +76,19 @@ export function MeetingsPage() {
     },
     [departments],
   )
-  const contactOptions = useMemo<EditOption[]>(
+  const allContactOptions = useMemo<EditOption[]>(
     () => [{ value: '', label: 'Unassigned' }, ...buyers.map((b) => ({ value: b.id, label: b.name }))],
     [buyers],
   )
+  // The table never waits for contacts (#120). Until they arrive the picker's
+  // only entry is a notice carrying the row's current value, which the table
+  // treats as no change, so nothing can be saved or cleared by mistake.
+  const contactNotice = buyersQuery.data
+    ? null
+    : buyersQuery.isError ? 'Contacts could not be loaded' : 'Loading contacts…'
+  const contactOptions = contactNotice
+    ? (m: CrmMeetingNote): EditOption[] => [{ value: idOf(m.contact), label: contactNotice }]
+    : allContactOptions
   const sourceOptions = useMemo<EditOption[]>(
     () => [
       { value: '', label: 'Unspecified' },
@@ -265,7 +274,7 @@ export function MeetingsPage() {
           onRowClick={(m) => select(m)}
           onCellEdit={editCell}
           selectable
-          loading={meetingsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending || buyersQuery.isPending}
+          loading={meetingsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending}
           emptyIcon={<CalendarDays className="size-5" />}
           emptyTitle={segment === 'triage' ? 'Triage queue is clear' : 'No meetings match'}
           emptyDescription={
