@@ -39,6 +39,12 @@ Evidence: docs/quirks.md
 
 <!-- kb-decision {"id":"popcrm-web.ci-build-arg-commit-stamp-commit-stamp-comes-from-build-args-not-git-in-ci","kind":"incident","scope":"ci-build-arg-commit-stamp","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#commit-stamp-comes-from-build-args-not-git-in-ci","terms":["ci build arg commit stamp","Commit stamp comes from build args, not git, in CI"],"bindings":["vite.config.ts"],"includes":["vite.config.ts reads COMMIT_HASH and COMMIT_DATE build args before falling back to git because Docker excludes .git."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
+The header build label is written into index.html as meta tags, never compiled into the code with define, because a commit number inside a bundle renames unchanged files on every release.
+
+Evidence: scripts/check-build-file-names.mjs
+
+<!-- kb-decision {"id":"popcrm-web.build-label-in-index-html-build-label-lives-in-index-html","kind":"incident","scope":"build-label-in-index-html","authority":"application","date":"2026-12-25","status":"settled","source":"docs/quirks.md#commit-stamp-comes-from-build-args-not-git-in-ci","terms":["build label","commit stamp","file names","browser cache"],"bindings":[],"includes":["The header build label is written into index.html as meta tags, never compiled into the code with define, because a commit number inside a bundle renames unchanged files on every release."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### `crm_licensor_approval_thread.stage` is free-form
 
 Looks like:
