@@ -390,6 +390,15 @@ and keep tab badges on `useEmailStageCountsQuery`. Do not load every email for
 Email Routing or use full queue paging to compute counts. Small explicit-limit global search against
 `api.crm_email_routing_queue` is still acceptable.
 
+Live email changes refresh the list and counts at most once every 10 seconds, even
+during a long import (#124). `SUBSCRIBED` means only that the live channel connected;
+the slow poll waits for its separate `system` message with status `ok`. Do not slow
+it on `SUBSCRIBED` alone, or staff could see old counts with nothing to correct them.
+When a background tab's sign-in expires, the service closes the channel (`CLOSED`) and
+the client never retries, so `realtime.ts` opens a new one after 30 seconds. Do not
+call `removeChannel` on the closed one: the client removes by name, so it would drop
+the new channel too.
+
 ### Email Routing starts with domain routing (2026-10-28)
 
 What changed:
