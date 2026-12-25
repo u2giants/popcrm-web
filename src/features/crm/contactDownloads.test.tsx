@@ -169,6 +169,17 @@ describe('shared contact picker list', () => {
     expect(requests).toHaveLength(1)
   })
 
+  it('the merge list says when it is not showing everyone', async () => {
+    contacts = Array.from({ length: 30 }, (_, i) => contact(`p${i}`))
+    const keep = { id: 'p0', name: 'Person p0' } as unknown as CrmContact
+    render(<MergeContactsDialog keep={keep} onClose={vi.fn()} onMerged={vi.fn()} />, { wrapper: wrapper() })
+    expect(await screen.findByText('Showing 25 of 29 — refine your search')).toBeTruthy()
+    // A contact past the limit is found by searching, and the notice goes away.
+    fireEvent.change(screen.getByLabelText('Find the duplicate'), { target: { value: 'Person p29' } })
+    expect(screen.getByText('Person p29')).toBeTruthy()
+    expect(screen.queryByText(/refine your search/)).toBeNull()
+  })
+
   it('a new task asks only for the chosen customer\'s contacts', async () => {
     contacts = [contact('a'), contact('b', { company_id: 'cust-1', company_name: 'Acme' })]
     render(<CreateTaskDialog open onClose={vi.fn()} />, { wrapper: wrapper() })

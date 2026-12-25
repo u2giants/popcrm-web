@@ -11,6 +11,9 @@ import { customerLabel, textOf } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
 import type { Retailer } from '@/lib/types'
 
+// The list draws this many matches; the rest are reached by refining the search.
+const MAX_SHOWN = 25
+
 const contactName = (b: CrmContact | null) => b?.name || '—'
 
 // Customer label for a relation that may be an id string, object or null.
@@ -48,13 +51,13 @@ export function MergeContactsDialog({
   const [query, setQuery] = useState('')
   const [dropId, setDropId] = useState<string | null>(null)
 
-  const candidates = useMemo(() => {
+  const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     return allContacts
       .filter((c) => c.id !== keep?.id)
       .filter((c) => !q || textOf(c.name, c.email, c.job_title, relationCustomerName(c.retailer)).includes(q))
-      .slice(0, 25)
   }, [allContacts, keep, query])
+  const candidates = matches.slice(0, MAX_SHOWN)
 
   const drop = dropId ? allContacts.find((c) => c.id === dropId) ?? null : null
 
@@ -135,6 +138,11 @@ export function MergeContactsDialog({
                 {contactsQuery.isLoading ? 'Loading contacts…' : 'No other contact matches.'}
               </p>
             )}
+            {matches.length > candidates.length ? (
+              <p className="px-[11px] py-[7px] text-center text-[11px] text-muted-foreground">
+                Showing {candidates.length} of {matches.length.toLocaleString()} — refine your search
+              </p>
+            ) : null}
           </div>
 
           {preview ? (

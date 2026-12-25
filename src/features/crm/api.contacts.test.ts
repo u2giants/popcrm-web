@@ -8,14 +8,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const rpc = vi.fn()
 
+// Records each contact read as [view, column, value].
+const reads: unknown[][] = []
+let found: Record<string, unknown>[] = []
+const from = vi.fn((view: string) => {
+  const builder: Record<string, unknown> = {}
+  for (const name of ['select', 'range', 'order']) builder[name] = () => builder
+  builder.eq = (column: string, value: unknown) => { reads.push([view, column, value]); return builder }
+  builder.then = (resolve: (r: unknown) => unknown) => resolve({ data: found, error: null })
+  return builder
+})
+
 vi.mock('@/lib/supabase', () => ({
-  supabase: { schema: () => ({ rpc }) },
+  supabase: { schema: () => ({ rpc, from }) },
 }))
 
 const api = await import('./api')
 
 beforeEach(() => {
   rpc.mockReset()
+  from.mockClear()
+  reads.length = 0
+  found = []
 })
 
 // What PostgREST returns for a named argument the deployed function lacks.
@@ -82,5 +96,33 @@ describe('updateContact clear flags (#39)', () => {
     expect(args.p_full_name).toBe('Holly Price')
     expect(args.p_clear_phone).toBe(true)
     expect(args.p_clear_crm_department).toBe(true)
+  })
+})
+
+// Issues #105 and #120: the email drawer's sender lookup.
+describe('fetchContactsByEmail', () => {
+  it('matches ignoring case', async () => {
+    found = [{ id: 'c1', name: 'Holly Price', email: 'holly@acme.example' }]
+    const rows = await api.fetchContactsByEmail(' Holly@Acme.Example ')
+    // Stored addresses are lowercase, so the input is what gets lowercased.
+    expect(reads).toEqual([['crm_contact_list', 'email', 'holly@acme.example']])
+    expect(rows.map((r) => r.id)).toEqual(['c1'])
+  })
+
+  it('escapes wildcards', async () => {
+    // Equality has no wildcards, so the address is sent exactly as written.
+    await api.fetchContactsByEmail('a_b%c@acme.example')
+    expect(reads).toEqual([['crm_contact_list', 'email', 'a_b%c@acme.example']])
+  })
+
+  it('makes no request', async () => {
+    expect(await api.fetchContactsByEmail('')).toEqual([])
+    expect(await api.fetchContactsByEmail('   ')).toEqual([])
+    expect(from).not.toHaveBeenCalled()
+  })
+
+  it('returns every contact on a shared address', async () => {
+    found = [{ id: 'c1', name: 'One' }, { id: 'c2', name: 'Two' }]
+    expect(await api.fetchContactsByEmail('team@acme.example')).toHaveLength(2)
   })
 })
