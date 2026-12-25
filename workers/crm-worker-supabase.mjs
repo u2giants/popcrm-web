@@ -1762,58 +1762,81 @@ export async function handleFirefliesPayload(payload) {
   return { success: true, meetingId, noteIds: [note.id], actionItemsCount: Array.isArray(summary.action_items) ? summary.action_items.length : 0 }
 }
 
-// --- Fireflies retry parking (#68) --------------------------------------------
-// The webhook answers 202 before processing; a failure after that used to be
-// logged and lost. crm.fireflies_retry (shared-db 20261223010103, worker-private)
-// parks the raw payload so the next timer run can retry it. One row per
-// meeting_id: a redelivery that fails again refreshes payload/last_error and
-// keeps the attempt count.
+// --- Fireflies saved deliveries (#68, #129) ------------------------------------
+// Every webhook is saved in crm.fireflies_retry (shared-db 20261223010103,
+// worker-private) before it is answered 202, and the row is deleted once the
+// meeting is in the CRM. A crash or restart in between leaves the row for a
+// later timer run. One row per meeting_id: a redelivery refreshes payload and
+// updated_at and keeps the attempt count.
 const FIREFLIES_RETRY_LAST_ERROR_MAX = 500
 const FIREFLIES_RETRY_BATCH = 10
+// A row nobody has retried yet belongs to the service for this long.
+const FIREFLIES_IN_PROGRESS_MS = 10 * 60_000
+// Fireflies resends after a 503 but not after its own 30-second response
+// timeout, so a hanging save must turn into a 503 well before that.
+const FIREFLIES_SAVE_TIMEOUT_MS = 10_000
 
 function retryErrorMessage(error) {
   const message = error?.message ? String(error.message) : String(error || 'unknown error')
   return message.slice(0, FIREFLIES_RETRY_LAST_ERROR_MAX)
 }
 
-async function parkFirefliesRetry(payload, error) {
+async function saveFirefliesDelivery(meetingId, payload) {
   try {
-    const normalized = normalizeFirefliesWebhookPayload(payload)
-    if (normalized.error || !normalized.meetingId) return
     must(await crm('fireflies_retry').upsert({
-      meeting_id: normalized.meetingId,
+      meeting_id: meetingId,
       payload,
-      last_error: retryErrorMessage(error),
-    }, { onConflict: 'meeting_id' }))
-    console.warn(`fireflies retry parked: meeting ${normalized.meetingId} (${retryErrorMessage(error)})`)
-  } catch (parkError) {
-    // Parking must never mask the original failure; visibility is the log only.
-    console.warn(`fireflies retry parking failed: ${parkError.message}`)
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'meeting_id' }).abortSignal(AbortSignal.timeout(FIREFLIES_SAVE_TIMEOUT_MS)))
+  } catch (error) {
+    throw Object.assign(new Error(retryErrorMessage(error)), { code: 'fireflies_save_failed', meetingId })
+  }
+}
+
+async function processSavedFirefliesDelivery(meetingId, payload, handle) {
+  try {
+    const result = await handle(payload)
+    if (!result?.success) throw new Error(result?.errors?.join('; ') || 'processing failed')
+  } catch (error) {
+    try {
+      must(await crm('fireflies_retry').update({ last_error: retryErrorMessage(error) }).eq('meeting_id', meetingId))
+    } catch (recordError) {
+      console.warn(`fireflies failure reason not recorded for meeting ${meetingId}: ${retryErrorMessage(recordError)}`)
+    }
+    throw error
+  }
+  try {
+    must(await crm('fireflies_retry').delete().eq('meeting_id', meetingId))
+  } catch (error) {
+    // The meeting is stored; a later timer run finds it and removes the row.
+    console.warn(`fireflies saved copy not removed for meeting ${meetingId}: ${retryErrorMessage(error)}`)
   }
 }
 
 /**
- * The webhook's processFireflies: the real handler, plus retry parking on any
- * failure after the 202. The error is re-thrown so the HTTP layer logs it as
- * before; the parked copy is what makes it recoverable.
+ * The webhook's processFireflies. Resolves once the delivery is saved, so the
+ * caller may answer 202; rejects when it could not be saved (answered 503).
+ * `finished` settles when the meeting is processed.
  */
-export async function processFirefliesWithRetryParking(payload) {
-  try {
-    return await handleFirefliesPayload(payload)
-  } catch (error) {
-    await parkFirefliesRetry(payload, error)
-    throw error
-  }
+export async function receiveFirefliesDelivery(payload, { handle = handleFirefliesPayload } = {}) {
+  const { meetingId } = normalizeFirefliesWebhookPayload(payload)
+  await saveFirefliesDelivery(meetingId, payload)
+  return { finished: processSavedFirefliesDelivery(meetingId, payload, handle) }
 }
 
-// Drains parked Fireflies retries at the start of a timer run: bounded batch,
+// Drains saved Fireflies deliveries at the start of a timer run: bounded batch,
 // oldest first. A retried meeting that succeeds (or lands as a duplicate of a
 // redelivery) is deleted; a failure is re-parked with attempts+1 and
 // last_error, keeping the failure visible without failing the host command.
-export async function drainFirefliesRetries({ limit = FIREFLIES_RETRY_BATCH } = {}) {
+export async function drainFirefliesRetries({ limit = FIREFLIES_RETRY_BATCH, now = Date.now() } = {}) {
   // Without an API key a V2 retry (no inline transcript) can only fail again.
   if (!runtimeEnv.FIREFLIES_API_KEY?.trim()) return { drained: 0, recovered: 0, requeued: 0 }
-  const rows = must(await crm('fireflies_retry').select('meeting_id,payload,attempts').order('updated_at').limit(limit))
+  const saved = must(await crm('fireflies_retry').select('meeting_id,payload,attempts,updated_at').order('updated_at').limit(limit))
+  // Skip what the service may still be processing. The batch is oldest first,
+  // so these fresh rows never take the place of an older one.
+  const rows = saved.filter((row) => (
+    Number(row.attempts || 0) > 0 || !(Date.parse(row.updated_at) > now - FIREFLIES_IN_PROGRESS_MS)
+  ))
   let recovered = 0
   let requeued = 0
   for (const row of rows) {
@@ -1881,7 +1904,8 @@ export function createWorkerHttpHandler({
   loadProfile = resolveCrmProfile,
   checkHealth = verifyDatabaseHealth,
   chat = chatOpportunity,
-  processFireflies = processFirefliesWithRetryParking,
+  processFireflies = receiveFirefliesDelivery,
+  trackWork = () => {},
   logWarn = console.warn,
   logError = console.error,
 } = {}) {
@@ -1953,16 +1977,19 @@ export function createWorkerHttpHandler({
         return
       }
 
-      res.writeHead(202, jsonHeaders)
-      res.end(JSON.stringify({ success: true, accepted: true, meetingId: normalized.meetingId }))
-      void processFireflies(payload).catch((error) => {
+      // Save first, answer second (#129): nothing is confirmed that a restart
+      // could still lose.
+      const { finished } = await processFireflies(payload)
+      trackWork(Promise.resolve(finished).catch((error) => {
         logError('fireflies webhook processing failed', {
           meetingId: normalized.meetingId,
           name: typeof error?.name === 'string' ? error.name : 'Error',
           code: typeof error?.code === 'string' ? error.code : undefined,
           status: Number.isInteger(error?.status) ? error.status : undefined,
         })
-      })
+      }))
+      res.writeHead(202, jsonHeaders)
+      res.end(JSON.stringify({ success: true, accepted: true, meetingId: normalized.meetingId }))
     } catch (error) {
       if (error?.status === 401 && error?.code === 'invalid_signature') {
         res.writeHead(401, jsonHeaders)
@@ -1972,6 +1999,12 @@ export function createWorkerHttpHandler({
       if (error?.status === 400 || error?.status === 413) {
         res.writeHead(error.status, jsonHeaders)
         res.end(JSON.stringify({ error: error.code }))
+        return
+      }
+      if (error?.code === 'fireflies_save_failed') {
+        logError('fireflies webhook not saved', { meetingId: error.meetingId, reason: error.message })
+        res.writeHead(503, jsonHeaders)
+        res.end(JSON.stringify({ success: false, errors: ['not_saved'] }))
         return
       }
       logError('worker request failed', {
@@ -1986,16 +2019,58 @@ export function createWorkerHttpHandler({
   }
 }
 
+const SHUTDOWN_DEADLINE_MS = 20_000
+
+/**
+ * Stops accepting connections, then waits for open requests and the meetings
+ * they started. Returns false when the deadline came first; unfinished
+ * meetings stay saved for a later timer run.
+ */
+export async function shutdownServer({ server, inFlight, deadlineMs = SHUTDOWN_DEADLINE_MS }) {
+  let timer
+  const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve(false), deadlineMs) })
+  const finished = (async () => {
+    await new Promise((resolve) => server.close(resolve))
+    await Promise.allSettled(inFlight)
+    return true
+  })()
+  try {
+    return await Promise.race([finished, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function installShutdownHandlers({ server, inFlight, proc = process, deadlineMs }) {
+  let stopping = false
+  const stop = async (signal) => {
+    if (stopping) return
+    stopping = true
+    console.log(`fireflies-server stopping on ${signal}`)
+    const clean = await shutdownServer({ server, inFlight, deadlineMs })
+    console.log(clean ? 'fireflies-server stopped' : `fireflies-server stopped at the deadline, ${inFlight.size} meeting(s) left saved`)
+    proc.exit(0)
+  }
+  proc.on('SIGTERM', stop)
+  proc.on('SIGINT', stop)
+}
+
 async function firefliesServer() {
   const { createServer } = await import('node:http')
   const port = Number(runtimeEnv.PORT || 8787)
   httpBodyLimits = resolveHttpBodyLimits(runtimeEnv)
-  const server = createServer(createWorkerHttpHandler())
+  const inFlight = new Set()
+  const trackWork = (work) => {
+    inFlight.add(work)
+    void work.finally(() => inFlight.delete(work))
+  }
+  const server = createServer(createWorkerHttpHandler({ trackWork }))
+  installShutdownHandlers({ server, inFlight })
   server.listen(port, '0.0.0.0', () => console.log(`fireflies-server (supabase) listening on ${port}`))
 }
 
-// Timer-run commands (systemd popcrm-*.timer units). The Fireflies retry
-// parking (#68) drains at the start of each of these, whichever fires first.
+// Timer-run commands (systemd popcrm-*.timer units). Saved Fireflies
+// deliveries (#68, #129) drain at the start of each of these, whichever fires first.
 const TIMER_COMMANDS = new Set(['outlook-ingest', 'reroute', 'contact-sync', 'summarize', 'apply-ignore-rules'])
 
 export async function main(argv = process.argv, env = process.env, overrides = {}) {
