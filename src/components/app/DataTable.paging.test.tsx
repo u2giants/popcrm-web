@@ -10,6 +10,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DataTable, type Column } from './DataTable'
+import { itemAt } from '@/test/itemAt'
 
 type Row = { id: string; name: string }
 
@@ -82,7 +83,7 @@ describe('DataTable filter value comparison (issue #45 step 2)', () => {
 
     const bodyRows = document.querySelectorAll('tbody tr')
     expect(bodyRows.length).toBe(1)
-    expect(bodyRows[0].textContent).toContain('Acme')
+    expect(itemAt(bodyRows, 0).textContent).toContain('Acme')
   })
 })
 

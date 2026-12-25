@@ -11,6 +11,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrmContact } from '@/features/crm/contact'
 import type { CrmEmailMessage } from '@/lib/types'
+import { itemAt } from '@/test/itemAt'
 
 type Row = Record<string, unknown>
 type ContactRequest = { view: string; eq: [string, unknown][]; from: number }
@@ -126,7 +127,7 @@ describe('email drawer sender lookup', () => {
     await waitFor(() => expect(requests).toHaveLength(1))
     await settle()
     // Sent as a plain equality value, not a pattern or a filter string.
-    expect(requests[0].eq).toEqual([['email', 'a_b%c@example.com']])
+    expect(itemAt(requests, 0).eq).toEqual([['email', 'a_b%c@example.com']])
     fireEvent.click(senderButton())
     expect(screen.getByText('card: Exact')).toBeTruthy()
   })
@@ -187,7 +188,7 @@ describe('shared contact picker list', () => {
     fireEvent.click(screen.getByText('Select customer'))
     fireEvent.click(await screen.findByText('Acme'))
     await waitFor(() => expect(requests).toHaveLength(2))
-    expect(requests[1].eq).toEqual([['company_id', 'cust-1']])
+    expect(itemAt(requests, 1).eq).toEqual([['company_id', 'cust-1']])
     fireEvent.click(await screen.findByText('Select contact'))
     expect(screen.getByText('Person b')).toBeTruthy()
     expect(screen.queryByText('Person a')).toBeNull()

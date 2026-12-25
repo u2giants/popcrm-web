@@ -18,6 +18,7 @@ import {
   renderPage,
 } from '@/test/renderPage'
 import { ContactsPage } from './ContactsPage'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/api')
@@ -140,8 +141,8 @@ describe('ContactsPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Contact saved')).toBeTruthy()
-    expect(idOf(vi.mocked(api.updateContact).mock.calls[0][1].retailer)).toBe('c2')
-    expect(vi.mocked(api.updateContact).mock.calls[0][1].department).toBeNull()
+    expect(idOf(itemAt(vi.mocked(api.updateContact).mock.calls, 0)[1].retailer)).toBe('c2')
+    expect(itemAt(vi.mocked(api.updateContact).mock.calls, 0)[1].department).toBeNull()
     expect(within(panel).getByText('Northwind Shops')).toBeTruthy()
     expect(within(panel).getByText('Select department')).toBeTruthy()
   })

@@ -4,6 +4,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { optimisticUpdate } from './optimisticUpdate'
+import { itemAt } from '@/test/itemAt'
 
 interface Row {
   id: string
@@ -73,7 +74,7 @@ describe('optimisticUpdate', () => {
     ['newer first', [2, 1, 0]],
   ])('when every edit to a record fails, its saved values return (%s)', async (_name, order) => {
     const undos = [await edit({ title: 'VP' }), await edit({ customer: harbor }), await edit({ title: 'CEO' })]
-    order.forEach((n) => undos[n]())
+    order.forEach((n) => itemAt(undos, n)())
     expect(rowIn(triage)).toEqual(first)
   })
 

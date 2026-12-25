@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { startReporting } from '@/lib/report'
 
 import { failedSearchGroups, rowsOrReport } from './searchResults'
+import { itemAt } from '@/test/itemAt'
 
 describe('rowsOrReport', () => {
   afterEach(() => vi.restoreAllMocks())
@@ -34,8 +35,8 @@ describe('rowsOrReport', () => {
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
 
       const bodies = send.mock.calls.map(([, init]) => String(init?.body))
-      expect(JSON.parse(bodies[0])).toMatchObject({ area: 'CommandSearch.contacts', code: 'PGRST100' })
-      expect(JSON.parse(bodies[1])).toMatchObject({ area: 'CommandSearch.emails' })
+      expect(JSON.parse(itemAt(bodies, 0))).toMatchObject({ area: 'CommandSearch.contacts', code: 'PGRST100' })
+      expect(JSON.parse(itemAt(bodies, 1))).toMatchObject({ area: 'CommandSearch.emails' })
       expect(bodies.join()).not.toContain('acme')
     } finally {
       startReporting({ url: null, getToken: async () => null })

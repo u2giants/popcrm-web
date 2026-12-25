@@ -10,6 +10,7 @@ import { StrictMode, useEffect } from 'react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { itemAt } from '@/test/itemAt'
 
 type AuthCallback = (event: string, session: { user: { id: string } } | null) => void
 
@@ -146,7 +147,7 @@ describe('AuthProvider', () => {
     expect(screen.getByText('loading')).toBeTruthy()
 
     // The stale response now arrives, carrying the signed-out user's profile.
-    profileResolvers[0]({
+    itemAt(profileResolvers, 0)({
       data: { id: 'profile-a', auth_user_id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: ['sales'], crm_access: true },
       error: null,
     })

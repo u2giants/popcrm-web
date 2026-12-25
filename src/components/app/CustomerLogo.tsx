@@ -18,7 +18,7 @@ export function logoHost(domain: string | null | undefined): string | null {
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '')
     .split(/[/?#]/)[0]
-  return d.includes('.') ? d : null
+  return d?.includes('.') ? d : null
 }
 
 export function logoDevImageUrl(

@@ -105,7 +105,9 @@ export async function exchange(upload?: { file: File, confirmChanges: (count: nu
   const [contacts, departments] = await Promise.all([fetchAllContacts(), fetchDepartments()])
   if (!upload) {
     const output = template(contacts, departments)
-    await output.worksheets[0].protect('', { autoFilter: true })
+    const [sheet] = output.worksheets
+    if (!sheet) throw Error('The Excel file could not be created. Try again.')
+    await sheet.protect('', { autoFilter: true })
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([await output.xlsx.writeBuffer()]))
     link.download = 'Buyer departments.xlsx'

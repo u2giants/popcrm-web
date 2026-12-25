@@ -12,6 +12,7 @@ import { crmFamilies } from '@/features/crm/queryKeys'
 import { fakeCustomer, fakeDepartment, findRow, mockCrmData, renderPage } from '@/test/renderPage'
 import type { CrmEmailMessage } from '@/lib/types'
 import { EmailRoutingPage } from './EmailRoutingPage'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/api')
@@ -45,7 +46,7 @@ async function pickBedding() {
   const row = await findRow('Message 0')
 
   // Editable columns in order: customer, department, program, status.
-  fireEvent.click(row.querySelectorAll('[aria-label="Drag to copy down"]')[1].closest('td')!)
+  fireEvent.click(itemAt(row.querySelectorAll('[aria-label="Drag to copy down"]'), 1).closest('td')!)
   fireEvent.click(screen.getByRole('button', { name: 'Bedding' }))
   return { row, refresh }
 }

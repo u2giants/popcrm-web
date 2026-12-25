@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AFFECTED_BY, refreshAfter, runBatch } from '@/features/crm/cacheMap'
 import { DataTable, type Column } from './DataTable'
+import { itemAt } from '@/test/itemAt'
 
 type Row = { id: string; name: string; status: string }
 
@@ -59,8 +60,8 @@ describe('DataTable selection + bulk edit', () => {
     const onCellEdit = renderTable()
 
     const boxes = rowBoxes()
-    fireEvent.click(boxes[0]) // Alpha (NEW)
-    fireEvent.click(boxes[2]) // Charlie (ACTIVE)
+    fireEvent.click(itemAt(boxes, 0)) // Alpha (NEW)
+    fireEvent.click(itemAt(boxes, 2)) // Charlie (ACTIVE)
 
     expect(screen.getByText('2 selected')).toBeTruthy()
 
@@ -75,8 +76,8 @@ describe('DataTable selection + bulk edit', () => {
     renderTable()
 
     const boxes = rowBoxes()
-    fireEvent.click(boxes[0])
-    fireEvent.click(boxes[3], { shiftKey: true })
+    fireEvent.click(itemAt(boxes, 0))
+    fireEvent.click(itemAt(boxes, 3), { shiftKey: true })
 
     expect(screen.getByText('4 selected')).toBeTruthy()
   })
@@ -208,11 +209,11 @@ describe('DataTable selection + bulk edit', () => {
     )
 
     const boxes = rowBoxes()
-    fireEvent.click(boxes[2]) // Charlie (ACTIVE): alone, RETIRED is offered.
+    fireEvent.click(itemAt(boxes, 2)) // Charlie (ACTIVE): alone, RETIRED is offered.
     fireEvent.change(screen.getByLabelText('Value to apply'), { target: { value: 'RETIRED' } })
     expect((screen.getByLabelText('Value to apply') as HTMLSelectElement).value).toBe('RETIRED')
 
-    fireEvent.click(boxes[0]) // Alpha (NEW): intersection no longer has RETIRED.
+    fireEvent.click(itemAt(boxes, 0)) // Alpha (NEW): intersection no longer has RETIRED.
     expect((screen.getByLabelText('Value to apply') as HTMLSelectElement).value).toBe('')
     expect((screen.getByRole('button', { name: /apply to selected/i }) as HTMLButtonElement).disabled).toBe(true)
   })
