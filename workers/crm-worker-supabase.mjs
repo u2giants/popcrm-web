@@ -67,6 +67,7 @@ import {
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
 import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
+import { errorFields, log, logCrash, setLogJob } from './lib/log.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
@@ -158,7 +159,9 @@ function upstreamFetch(operation, url, init, { timeoutMs, retryTransient = false
   })
 }
 
-const must = (res) => { if (res.error) throw new Error(res.error.message); return res.data }
+// The code stays with the error: the log needs it to know which database
+// messages may hold a customer's name.
+const must = (res) => { if (res.error) throw Object.assign(new Error(res.error.message), { code: res.error.code }); return res.data }
 
 // PostgREST enforces a server-side row ceiling (db-max-rows), so a single
 // .limit(100000) silently returns only the first page and the rest of the
@@ -208,6 +211,7 @@ class SharedTableError extends Error {
   constructor(cause) {
     super(cause.message, { cause })
     this.name = 'SharedTableError'
+    this.code = cause.code
   }
 }
 
@@ -284,12 +288,13 @@ function isNoiseSender(address, isCustomerDomain = false) {
   if (lower.startsWith('info@') && !isCustomerDomain) return true
   return NOISE_SENDER_PATTERNS.some((p) => lower.startsWith(p))
 }
-function compiledRetailerPatterns(patternText) {
+function compiledRetailerPatterns(patternText, customerId) {
   const out = []
-  for (const line of String(patternText || '').split('\n')) {
+  for (const [index, line] of String(patternText || '').split('\n').entries()) {
     const trimmed = line.trim()
     if (!trimmed || trimmed.startsWith('#')) continue
-    try { out.push(new RegExp(trimmed, 'gi')) } catch (error) { console.warn(`Invalid retailer S.O. pattern "${trimmed}": ${error.message}`) }
+    // The pattern itself stays out: it is typed by staff and may hold a name.
+    try { out.push(new RegExp(trimmed, 'gi')) } catch { log('warn', 'order_pattern_invalid', { customerId, patternLine: index + 1 }) }
   }
   return out
 }
@@ -306,8 +311,8 @@ function runNumberPatterns(text, patterns) {
   }
   return [...found]
 }
-function extractOrderNumbers(text, retailerPatterns = '') {
-  const custom = compiledRetailerPatterns(retailerPatterns)
+function extractOrderNumbers(text, retailerPatterns = '', customerId = null) {
+  const custom = compiledRetailerPatterns(retailerPatterns, customerId)
   return {
     soNumbers: runNumberPatterns(text, [...DEFAULT_SO_PATTERNS, ...custom]),
     poNumbers: runNumberPatterns(text, [...DEFAULT_PO_PATTERNS, ...custom]),
@@ -510,7 +515,7 @@ async function findDepartment(retailer, addresses) {
 }
 
 export async function matchOpportunity({ retailer, department, searchText }) {
-  const { soNumbers, poNumbers } = extractOrderNumbers(searchText, await orderPatternsFor(retailer))
+  const { soNumbers, poNumbers } = extractOrderNumbers(searchText, await orderPatternsFor(retailer), retailer)
   // Every program is in play when no customer is known.
   const programs = (await allPrograms()).filter((r) => !retailer || r.company_id === retailer)
   for (const po of poNumbers) {
@@ -571,7 +576,7 @@ async function normalizeRoute(route) {
     if (owner) {
       if (!out.retailer) out.retailer = owner
       if (out.retailer !== owner) {
-        console.warn(`route normalized: dropped department ${out.department} because it belongs to ${owner}, not ${out.retailer}`)
+        log('warn', 'route_department_dropped', { departmentId: out.department, departmentCustomerId: owner, customerId: out.retailer })
         out.department = null
         if (!out.opportunity && out.routing_status === 'COMPANY_DEPT') out.routing_status = out.retailer ? 'COMPANY_ONLY' : 'UNROUTED'
       }
@@ -590,7 +595,7 @@ let scaledownKeyMissingLogged = false
 async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
   const scaledownKey = (sharedAiConfig ? await sharedAiConfig.getKey('scaledown').catch(() => null) : null) || runtimeEnv.SCALEDOWN_API_KEY?.trim()
   if (!scaledownKey) {
-    if (!scaledownKeyMissingLogged) console.warn('email AI routing disabled: SCALEDOWN_API_KEY is not set')
+    if (!scaledownKeyMissingLogged) log('warn', 'email_ai_routing_disabled', { reason: 'SCALEDOWN_API_KEY is not set' })
     scaledownKeyMissingLogged = true
     return null
   }
@@ -605,18 +610,18 @@ async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
       body: JSON.stringify(buildScaledownRoutingRequest({ subject, bodyText, addresses, options })),
     }, { timeoutMs: upstreamSettings.SCALEDOWN_FETCH_TIMEOUT_MS })
   } catch (error) {
-    console.warn(`email AI routing skipped: ${error.message}`)
+    log('warn', 'email_ai_routing_skipped', errorFields(error))
     return null
   }
   if (!res.ok) {
-    console.warn(`email AI routing skipped: ScaleDown HTTP ${res.status}`)
+    log('warn', 'email_ai_routing_skipped', { reason: `ScaleDown HTTP ${res.status}` })
     return null
   }
   let body
   try {
     body = await res.json()
-  } catch (error) {
-    console.warn(`email AI routing skipped: ScaleDown returned invalid JSON (${error.message})`)
+  } catch {
+    log('warn', 'email_ai_routing_skipped', { reason: 'ScaleDown returned invalid JSON' })
     return null
   }
   return pickScaledownRetailer(body, options, scaledownMinConfidence)
@@ -647,7 +652,7 @@ async function centralModelRoutes() {
     if (error) throw new Error(error.message)
     modelRoutesCache = { at: Date.now(), routes: routesFromRpc(data) }
   } catch (error) {
-    console.warn(`central AI model routes unavailable; keeping last routes: ${error.message}`)
+    log('warn', 'ai_routes_unavailable', { ...errorFields(error), kept: 'last routes' })
     modelRoutesCache = { ...modelRoutesCache, at: Date.now() - MODEL_ROUTES_TTL_MS + 60_000 }
   }
   return modelRoutesCache.routes
@@ -683,7 +688,7 @@ export async function chatCompletion(label, title, model, payload) {
     const target = targets[index]
     const next = targets[index + 1]
     if (!target.key && next?.key) {
-      console.warn(JSON.stringify({ event: 'ai-missing-key-fallback', label, model: target.model, from: target.endpoint, to: next.endpoint }))
+      log('warn', 'ai-missing-key-fallback', { label, model: target.model, from: target.endpoint, to: next.endpoint })
       continue
     }
     try {
@@ -691,7 +696,7 @@ export async function chatCompletion(label, title, model, payload) {
     } catch (error) {
       if (!next || !isCreditExhausted(error.message)) throw error
       if (!next.key) throw new Error(`${error.message}; ${next.provider} fallback skipped: ${next.keyName} is not set`, { cause: error })
-      console.warn(JSON.stringify({ event: 'ai-credit-fallback', label, model: target.model, from: target.endpoint, to: next.endpoint }))
+      log('warn', 'ai-credit-fallback', { label, model: target.model, from: target.endpoint, to: next.endpoint })
     }
   }
   throw new Error(`${label} skipped: no AI endpoint for ${model}`)
@@ -712,8 +717,8 @@ async function chatCompletionOnce(label, title, target, payload) {
   if (target.provider === 'OpenRouter') {
     body = await applyProviderRegistryForTarget(target, body)
     if (body.provider?.ignore?.length || body.provider?.order?.length) {
-      console.info(JSON.stringify({ event: 'openrouter-provider-routing', model: target.model,
-        ignore: body.provider.ignore ?? [], order: body.provider.order ?? [] }))
+      log('info', 'openrouter-provider-routing', { model: target.model,
+        ignore: body.provider.ignore ?? [], order: body.provider.order ?? [] })
     }
   }
   let res
@@ -732,7 +737,7 @@ async function chatCompletionOnce(label, title, target, payload) {
     throw new Error(`${target.provider} ${label} failed: HTTP ${res.status}${reason}`)
   }
   const json = await res.json()
-  console.info(JSON.stringify({ event: 'ai-call', label, endpoint: target.endpoint, model: target.model }))
+  log('info', 'ai-call', { label, endpoint: target.endpoint, model: target.model })
   return json.choices?.[0]?.message?.content
 }
 
@@ -828,7 +833,7 @@ async function updateOpportunitySummary(opportunityId) {
   // Batch mode: the summarize job picks the program up as due (its newest
   // email is now later than its summary) and refreshes it in the next batch.
   if (String(runtimeEnv.SUMMARY_MODE || 'batch').trim().toLowerCase() !== 'live') return
-  try { await summarizeOpportunity(opportunityId) } catch (error) { console.warn(`summary skipped for ${opportunityId}: ${error.message}`) }
+  try { await summarizeOpportunity(opportunityId) } catch (error) { log('warn', 'summary_skipped', { opportunityId, ...errorFields(error) }) }
 }
 
 export async function routeEmail({ subject, bodyText, addresses, displayNames = {}, task = 'email_routing_model', allowAi = true }) {
@@ -1028,7 +1033,7 @@ async function processOutlookMessage(message, { gated }) {
   if (gated && !addresses.some((addr) => !addr.endsWith(`@${INTERNAL_DOMAIN}`))) return 'gated'
   const bodyText = message.body?.content || message.bodyPreview || ''
   const route = await normalizeRoute(await routeEmail({ subject: message.subject || '', bodyText, addresses, displayNames: displayNameMap(message) }))
-  const detected = extractOrderNumbers(bodyText, await orderPatternsFor(route.retailer))
+  const detected = extractOrderNumbers(bodyText, await orderPatternsFor(route.retailer), route.retailer)
   must(await crm('email_message').insert({
     subject: message.subject || '(no subject)',
     sender: message.from?.emailAddress?.address || '',
@@ -1125,7 +1130,7 @@ export async function runOutlookDeltaSync({
   failureStore = null,
   maxExpiredTokenResyncs = 1,
   maxConcurrencyRetries = OUTLOOK_CURSOR_CONCURRENCY_RETRY_MAX,
-  warn = console.warn,
+  warn = (event, fields) => log('warn', event, fields),
 }) {
   let url = validateGraphDeltaLink(cursor?.delta_link || initialDeltaUrl(mailbox))
   let expectedVersion = cursor?.version || null
@@ -1150,7 +1155,7 @@ export async function runOutlookDeltaSync({
       const attempts = await failureStore.recordFailure({ messageId, mailbox, error: description })
       if (attempts < OUTLOOK_MESSAGE_FAILURE_LIMIT) throw error
       await failureStore.quarantine({ messageId, mailbox, error: description })
-      warn(`outlook-ingest: ${mailbox}: message ${messageId} failed ${attempts} times and is quarantined (skipped so the cursor can advance): ${description}`)
+      warn('outlook_message_quarantined', { messageId, attempts, ...errorFields(error) })
       return 'quarantined'
     }
     if (failureStore && message?.id) await failureStore.clear(String(message.id))
@@ -1173,7 +1178,7 @@ export async function runOutlookDeltaSync({
   }
   const replayFromReloadedCursor = async () => {
     concurrencyRetries += 1
-    warn(`outlook-ingest: another worker advanced the cursor; safely replaying from current state (${concurrencyRetries}/${maxConcurrencyRetries})`)
+    warn('outlook_cursor_moved_replaying', { retry: concurrencyRetries, maxRetries: maxConcurrencyRetries })
     const current = await reloadCursor()
     url = validateGraphDeltaLink(current?.delta_link || initialDeltaUrl(mailbox))
     expectedVersion = current?.version || null
@@ -1187,7 +1192,7 @@ export async function runOutlookDeltaSync({
     } catch (error) {
       if (!error?.expiredDeltaToken || expiredResyncs >= maxExpiredTokenResyncs) throw error
       expiredResyncs += 1
-      warn(`outlook-ingest: saved Microsoft Graph cursor expired; starting bounded full inbox delta rebuild (${expiredResyncs}/${maxExpiredTokenResyncs})`)
+      warn('outlook_cursor_expired_rebuilding', { rebuild: expiredResyncs, maxRebuilds: maxExpiredTokenResyncs })
       url = initialDeltaUrl(mailbox)
       counts = freshOutlookCounts()
       continue
@@ -1215,7 +1220,7 @@ export async function runOutlookDeltaSync({
         continue
       }
       expectedVersion = checkpoint.saved?.version || expectedVersion
-      if (checkpoint.saved?.advanced !== true) warn('outlook-ingest: cursor save succeeded without forward progress')
+      if (checkpoint.saved?.advanced !== true) warn('outlook_cursor_no_progress')
       continue
     }
     if (!page['@odata.deltaLink']) throw new Error('Microsoft Graph delta response ended without a delta link')
@@ -1226,7 +1231,7 @@ export async function runOutlookDeltaSync({
       continue
     }
     const saved = outcome.saved
-    if (saved?.advanced !== true) warn('outlook-ingest: cursor save succeeded without forward progress')
+    if (saved?.advanced !== true) warn('outlook_cursor_no_progress')
     return { ...counts, cursorAdvanced: saved?.advanced === true, cursorVersion: saved?.version || null }
   }
 }
@@ -1250,18 +1255,20 @@ export function resolveOutlookMailboxes(env = {}) {
 async function outlookIngest() {
   const mailboxes = resolveOutlookMailboxes(runtimeEnv)
   let failures = 0
-  for (const mailbox of mailboxes) {
+  for (const [index, mailbox] of mailboxes.entries()) {
+    // The log names a mailbox by its place in OUTLOOK_MAILBOXES, never by address.
+    const place = { mailbox: index + 1, mailboxes: mailboxes.length }
     try {
-      await outlookIngestMailbox(mailbox)
+      await outlookIngestMailbox(mailbox, place)
     } catch (error) {
       failures += 1
-      console.error(`outlook-ingest: ${mailbox} failed: ${error.message}`)
+      log('error', 'outlook_mailbox_failed', { ...place, ...errorFields(error) })
     }
   }
   if (failures) throw new Error(`outlook-ingest: ${failures}/${mailboxes.length} mailboxes failed`)
 }
 
-async function outlookIngestMailbox(mailbox) {
+async function outlookIngestMailbox(mailbox, place) {
   const gated = runtimeEnv.OUTLOOK_GATED === 'true'
   const { maxExpiredTokenResyncs } = resolveOutlookDeltaSettings(runtimeEnv)
   const failureStore = createOutlookFailureStore({ file: runtimeEnv.OUTLOOK_QUARANTINE_FILE?.trim() || DEFAULT_OUTLOOK_QUARANTINE_FILE })
@@ -1278,8 +1285,13 @@ async function outlookIngestMailbox(mailbox) {
     reloadCursor: () => loadOutlookCursor(cursorKey),
     failureStore,
     maxExpiredTokenResyncs,
+    warn: (event, fields) => log('warn', event, { ...place, ...fields }),
   })
-  console.log(`outlook-ingest: ${mailbox}: ${result.created} created, ${result.duplicate} duplicates, ${result.tombstone} tombstones, ${result.gated} gated, ${result.quarantined} quarantined, ${result.fetched} fetched across ${result.pages} pages; cursor saved`)
+  const { created, duplicate, tombstone, gated: held, quarantined, fetched, pages } = result
+  log('info', 'outlook_mailbox_done', {
+    ...place, created, duplicate, tombstone, gated: held, quarantined, fetched, pages,
+    message: `outlook-ingest: mailbox ${place.mailbox} of ${place.mailboxes}: ${created} created, ${duplicate} duplicates, ${tombstone} tombstones, ${held} gated, ${quarantined} quarantined, ${fetched} fetched across ${pages} pages; cursor saved`,
+  })
 }
 
 // One reroute write, as a compare-and-set: it only lands while the row still
@@ -1295,7 +1307,7 @@ export function buildRerouteWrite(updateBuilder, row) {
 // single messages are bad: stop instead of failing through thousands of rows.
 const REROUTE_FAILURE_STREAK_LIMIT = 25
 
-export async function runReroute({ fetchRows, routeMessage, updateRow, refreshSummary, log = console.log, warn = console.warn }) {
+export async function runReroute({ fetchRows, routeMessage, updateRow, refreshSummary, log: write = log }) {
   const rows = await fetchRows()
   let updated = 0
   let changedUnderneath = 0
@@ -1329,18 +1341,21 @@ export async function runReroute({ fetchRows, routeMessage, updateRow, refreshSu
       failed += 1
       failuresInARow += 1
       // Id and reason only: subjects and addresses never enter the log.
-      warn(`reroute skipped ${row.id}: ${error.message}`)
+      write('warn', 'reroute_message_failed', { emailId: row.id, ...errorFields(error) })
       if (failuresInARow >= REROUTE_FAILURE_STREAK_LIMIT) {
         throw new Error(`reroute: stopped after ${failuresInARow} failures in a row, ${evaluated} of ${rows.length} messages evaluated`, { cause: error })
       }
     }
-    if (evaluated % 500 === 0) log(`reroute: ${evaluated}/${rows.length} evaluated, ${updated} improved`)
+    if (evaluated % 500 === 0) write('info', 'reroute_progress', { evaluated, total: rows.length, improved: updated })
   }
-  log(`reroute: ${evaluated} messages evaluated, ${updated} improved, ${changedUnderneath} changed underneath${failed ? `, ${failed} failed` : ''}`)
+  write('info', 'reroute_done', {
+    evaluated, improved: updated, changedUnderneath, failed,
+    message: `reroute: ${evaluated} messages evaluated, ${updated} improved, ${changedUnderneath} changed underneath${failed ? `, ${failed} failed` : ''}`,
+  })
   // Before the failures are reported, so a failed message never costs an
   // improved program its summary. A stopped run does not get here.
   for (const programId of improvedPrograms) {
-    try { await refreshSummary(programId) } catch (error) { warn(`summary skipped for ${programId}: ${error.message}`) }
+    try { await refreshSummary(programId) } catch (error) { write('warn', 'summary_skipped', { opportunityId: programId, ...errorFields(error) }) }
   }
   // The run finishes the remaining rows first, then reports the failures by
   // exiting non-zero: a job that could not handle a message must show as failed.
@@ -1397,7 +1412,7 @@ async function customerForDomain(domain) {
   const ownDomain = (r) => [r.domain]
   const holder = soleOwner(domain, owners, ownDomain, isExactDomain) || soleOwner(domain, owners, ownDomain)
   if (holder) return holder.id
-  console.warn(`contact-sync: ${domain} matches ${owners.length} customers and no single one has it as its domain (${owners.map((r) => r.name).join(', ')}); leaving its contacts alone`)
+  log('warn', 'contact_sync_domain_ambiguous', { domain, customers: owners.length, customerIds: owners.map((r) => r.id) })
   return AMBIGUOUS_DOMAIN
 }
 
@@ -1474,10 +1489,13 @@ async function contactSync() {
       }, { onConflict: 'contact_id,company_id,relationship_type', ignoreDuplicates: true }))
     } catch (error) {
       failures += 1
-      console.error(`contact-sync: ${address} failed: ${error.message}`)
+      log('error', 'contact_sync_address_failed', { domain: domainOf(address), ...errorFields(error) })
     }
   }
-  console.log(`contact-sync: ${retailersCreated} ingested domains recorded, ${buyersCreated} customer contacts created, ${addresses.length} addresses evaluated${failures ? `, ${failures} failed` : ''}`)
+  log('info', 'contact_sync_done', {
+    domainsRecorded: retailersCreated, contactsCreated: buyersCreated, evaluated: addresses.length, failed: failures,
+    message: `contact-sync: ${retailersCreated} ingested domains recorded, ${buyersCreated} customer contacts created, ${addresses.length} addresses evaluated${failures ? `, ${failures} failed` : ''}`,
+  })
   if (failures) throw new Error(`contact-sync: ${failures} address syncs failed`)
 }
 
@@ -1551,7 +1569,7 @@ async function summarize() {
       applyResult: writeOpportunitySummary,
       extraBody: client.provider === 'openai-direct' && isGpt ? { reasoning_effort: effort } : {},
     })
-    console.log(JSON.stringify({ event: 'summarize-batch', provider: client.provider, model: bareModel, due: due.length, ...result }))
+    log('info', 'summarize-batch', { provider: client.provider, model: bareModel, due: due.length, ...result })
     return
   }
   let updated = 0
@@ -1561,10 +1579,13 @@ async function summarize() {
       if (await summarizeOpportunity(id)) updated += 1
     } catch (error) {
       failed += 1
-      console.warn(`summarize: opportunity ${id} failed: ${error.message}`)
+      log('warn', 'summary_failed', { opportunityId: id, ...errorFields(error) })
     }
   }
-  console.log(`summarize: ${updated}/${due.length} opportunities refreshed${failed ? `, ${failed} failed` : ''}`)
+  log('info', 'summarize_done', {
+    refreshed: updated, due: due.length, failed,
+    message: `summarize: ${updated}/${due.length} opportunities refreshed${failed ? `, ${failed} failed` : ''}`,
+  })
   if (failed) throw new Error(`summarize: ${failed}/${due.length} opportunities failed`)
 }
 
@@ -1616,7 +1637,9 @@ export async function applyIgnoreRules() {
   // (it timed out during database-wide load on 2026-11-18 with zero rules).
   const rules = await fetchIgnoreRules()
   if (!rules.some((r) => ruleTypeOf(r) === 'SUBJECT')) {
-    console.log('apply-ignore-rules: 0 emails skipped by 0 rules (no subject rules)')
+    log('info', 'apply_ignore_rules_done', {
+      skipped: 0, rules: 0, failed: 0, message: 'apply-ignore-rules: 0 emails skipped by 0 rules (no subject rules)',
+    })
     return
   }
   const emails = await fetchAllRows(() => crm('email_message').select('id,subject').eq('routing_status', 'UNROUTED'))
@@ -1632,7 +1655,7 @@ export async function applyIgnoreRules() {
       skipped += 1
     } catch (error) {
       failed += 1
-      console.warn(`apply-ignore-rules: email ${email.id} not skipped: ${error.message}`)
+      log('warn', 'ignore_rule_email_not_skipped', { emailId: email.id, ...errorFields(error) })
     }
   }
   for (const rule of rules) {
@@ -1645,10 +1668,13 @@ export async function applyIgnoreRules() {
       must(await sb.schema('crm').rpc('increment_ignore_rule_emails_skipped', { p_rule_id: rule.id, p_n: count }))
     } catch (error) {
       failed += 1
-      console.warn(`apply-ignore-rules: counter for rule ${rule.id} not updated: ${error.message}`)
+      log('warn', 'ignore_rule_counter_not_updated', { ruleId: rule.id, ...errorFields(error) })
     }
   }
-  console.log(`apply-ignore-rules: ${skipped} emails skipped by ${counts.size} rules${failed ? `, ${failed} failed` : ''}`)
+  log('info', 'apply_ignore_rules_done', {
+    skipped, rules: counts.size, failed,
+    message: `apply-ignore-rules: ${skipped} emails skipped by ${counts.size} rules${failed ? `, ${failed} failed` : ''}`,
+  })
   if (failed) throw new Error(`apply-ignore-rules: ${failed} updates failed`)
 }
 
@@ -1803,7 +1829,7 @@ async function saveFirefliesDelivery(meetingId, payload) {
       updated_at: new Date().toISOString(),
     }, { onConflict: 'meeting_id' }).abortSignal(AbortSignal.timeout(FIREFLIES_SAVE_TIMEOUT_MS)))
   } catch (error) {
-    throw Object.assign(new Error(retryErrorMessage(error)), { code: 'fireflies_save_failed', meetingId })
+    throw Object.assign(new Error(retryErrorMessage(error), { cause: error }), { code: 'fireflies_save_failed', meetingId })
   }
 }
 
@@ -1815,7 +1841,7 @@ async function processSavedFirefliesDelivery(meetingId, payload, handle) {
     try {
       must(await crm('fireflies_retry').update({ last_error: retryErrorMessage(error) }).eq('meeting_id', meetingId))
     } catch (recordError) {
-      console.warn(`fireflies failure reason not recorded for meeting ${meetingId}: ${retryErrorMessage(recordError)}`)
+      log('warn', 'fireflies_failure_reason_not_recorded', { meetingId, ...errorFields(recordError) })
     }
     throw error
   }
@@ -1823,7 +1849,7 @@ async function processSavedFirefliesDelivery(meetingId, payload, handle) {
     must(await crm('fireflies_retry').delete().eq('meeting_id', meetingId))
   } catch (error) {
     // The meeting is stored; a later timer run finds it and removes the row.
-    console.warn(`fireflies saved copy not removed for meeting ${meetingId}: ${retryErrorMessage(error)}`)
+    log('warn', 'fireflies_saved_copy_not_removed', { meetingId, ...errorFields(error) })
   }
 }
 
@@ -1866,7 +1892,11 @@ export async function drainFirefliesRetries({ limit = FIREFLIES_RETRY_BATCH, now
       requeued += await requeueFirefliesRetry(row, retryErrorMessage(error))
     }
   }
-  if (rows.length) console.log(`fireflies retry drain: ${recovered} recovered, ${requeued} requeued`)
+  if (rows.length) {
+    log('info', 'fireflies_retry_drain', {
+      recovered, requeued, message: `fireflies retry drain: ${recovered} recovered, ${requeued} requeued`,
+    })
+  }
   return { drained: rows.length, recovered, requeued }
 }
 
@@ -1876,7 +1906,7 @@ async function firefliesImport(meetingId) {
   if (!meetingId?.trim()) throw new Error('fireflies-import needs one Fireflies meeting id')
   const result = await handleFirefliesPayload({ event: 'meeting.transcribed', meeting_id: meetingId })
   if (!result.success) throw new Error(`fireflies-import failed: ${result.errors.join('; ')}`)
-  console.log(`fireflies-import: meeting ${result.meetingId} ${result.skipped === 'duplicate' ? 'was already saved' : 'saved'}`)
+  log('info', 'fireflies_import_done', { meetingId: result.meetingId, alreadySaved: result.skipped === 'duplicate' })
 }
 
 async function requeueFirefliesRetry(row, message) {
@@ -1886,7 +1916,7 @@ async function requeueFirefliesRetry(row, message) {
       last_error: String(message).slice(0, FIREFLIES_RETRY_LAST_ERROR_MAX),
     }).eq('meeting_id', row.meeting_id))
   } catch (error) {
-    console.warn(`fireflies retry requeue failed for meeting ${row.meeting_id}: ${error.message}`)
+    log('warn', 'fireflies_requeue_failed', { meetingId: row.meeting_id, ...errorFields(error) })
   }
   return 1
 }
@@ -1930,10 +1960,9 @@ export function createWorkerHttpHandler({
   processFireflies = receiveFirefliesDelivery,
   trackWork = () => {},
   commit = workerCommit(runtimeEnv),
-  logWarn = console.warn,
-  logError = console.error,
+  log: write = log,
 } = {}) {
-  const receiveClientError = createClientErrorReceiver({ verifyToken, loadProfile, workerCommit: commit })
+  const receiveClientError = createClientErrorReceiver({ verifyToken, loadProfile, workerCommit: commit, log: write })
   return async (req, res) => {
     const origin = req.headers.origin || ''
     const allowedOrigin = /^https:\/\/crm(-dev)?\.designflow\.app$/.test(origin) ? origin : 'https://crm.designflow.app'
@@ -1951,7 +1980,7 @@ export function createWorkerHttpHandler({
           res.writeHead(200, jsonHeaders)
           res.end(JSON.stringify({ ok: true, git_sha: commit }))
         } catch (error) {
-          logError('database health check failed', {
+          write('error', 'database_health_check_failed', {
             name: typeof error?.name === 'string' ? error.name : 'Error',
             code: typeof error?.code === 'string' ? error.code : undefined,
           })
@@ -1970,8 +1999,9 @@ export function createWorkerHttpHandler({
           verifyToken,
           loadProfile,
           chat,
+          log: write,
           logDenied: ({ status, userId }) => {
-            logWarn('opportunity-chat access denied', { status, userId })
+            write('warn', 'opportunity_chat_access_denied', { status, userId })
           },
         })
         return
@@ -2012,7 +2042,7 @@ export function createWorkerHttpHandler({
       // could still lose.
       const { finished } = await processFireflies(payload)
       trackWork(Promise.resolve(finished).catch((error) => {
-        logError('fireflies webhook processing failed', {
+        write('error', 'fireflies_processing_failed', {
           meetingId: normalized.meetingId,
           name: typeof error?.name === 'string' ? error.name : 'Error',
           code: typeof error?.code === 'string' ? error.code : undefined,
@@ -2033,13 +2063,13 @@ export function createWorkerHttpHandler({
         return
       }
       if (error?.code === 'fireflies_save_failed') {
-        logError('fireflies webhook not saved', { meetingId: error.meetingId, reason: error.message })
+        write('error', 'fireflies_not_saved', { meetingId: error.meetingId, ...errorFields(error.cause) })
         res.writeHead(503, jsonHeaders)
         res.end(JSON.stringify({ success: false, errors: ['not_saved'] }))
         return
       }
-      logError('worker request failed', {
-        route: req.url || null,
+      write('error', 'worker_request_failed', {
+        route: req.url?.split('?')[0] || null,
         name: typeof error?.name === 'string' ? error.name : 'Error',
         code: typeof error?.code === 'string' ? error.code : undefined,
         status: Number.isInteger(error?.status) ? error.status : undefined,
@@ -2077,9 +2107,12 @@ export function installShutdownHandlers({ server, inFlight, proc = process, dead
   const stop = async (signal) => {
     if (stopping) return
     stopping = true
-    console.log(`fireflies-server stopping on ${signal}`)
+    log('info', 'service_stopping', { message: `fireflies-server stopping on ${signal}` })
     const clean = await shutdownServer({ server, inFlight, deadlineMs })
-    console.log(clean ? 'fireflies-server stopped' : `fireflies-server stopped at the deadline, ${inFlight.size} meeting(s) left saved`)
+    log(clean ? 'info' : 'warn', 'service_stopped', {
+      clean, meetingsLeftSaved: clean ? 0 : inFlight.size,
+      message: clean ? 'fireflies-server stopped' : `fireflies-server stopped at the deadline, ${inFlight.size} meeting(s) left saved`,
+    })
     proc.exit(0)
   }
   proc.on('SIGTERM', stop)
@@ -2097,7 +2130,7 @@ async function firefliesServer() {
   }
   const server = createServer(createWorkerHttpHandler({ trackWork }))
   installShutdownHandlers({ server, inFlight })
-  server.listen(port, '0.0.0.0', () => console.log(`fireflies-server (supabase) listening on ${port}`))
+  server.listen(port, '0.0.0.0', () => log('info', 'service_listening', { port, message: `fireflies-server (supabase) listening on ${port}` }))
 }
 
 // Timer-run commands (systemd popcrm-*.timer units). Saved Fireflies
@@ -2106,8 +2139,9 @@ const TIMER_COMMANDS = new Set(['outlook-ingest', 'reroute', 'contact-sync', 'su
 
 export async function main(argv = process.argv, env = process.env, overrides = {}) {
   const command = argv[2] || 'help'
+  setLogJob(command)
   loadEnvironmentFile(env)
-  console.log(`crm-worker ${command}: commit ${workerCommit(env)}`)
+  log('info', 'job_started', { commit: workerCommit(env), message: `crm-worker ${command}: commit ${workerCommit(env)}` })
   validateCommandEnvironment(command, env)
   initializeRuntime(env, overrides)
   if (TIMER_COMMANDS.has(command)) {
@@ -2115,7 +2149,7 @@ export async function main(argv = process.argv, env = process.env, overrides = {
       await drainFirefliesRetries()
     } catch (error) {
       // A stuck retry queue must not take the timer command down with it.
-      console.warn(`fireflies retry drain failed: ${error.message}`)
+      log('warn', 'fireflies_retry_drain_failed', errorFields(error))
     }
   }
   if (command === 'outlook-ingest') await outlookIngest()
@@ -2125,9 +2159,12 @@ export async function main(argv = process.argv, env = process.env, overrides = {
   else if (command === 'contact-sync') await contactSync()
   else if (command === 'summarize') await summarize()
   else if (command === 'apply-ignore-rules') await applyIgnoreRules()
-  else console.log('Usage: node workers/crm-worker-supabase.mjs <outlook-ingest|reroute|fireflies-server|fireflies-import <meeting id>|contact-sync|summarize|apply-ignore-rules>')
+  else log('info', 'usage', { message: 'Usage: node workers/crm-worker-supabase.mjs <outlook-ingest|reroute|fireflies-server|fireflies-import <meeting id>|contact-sync|summarize|apply-ignore-rules>' })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main()
+  // Node would print the raw error, which can hold an address or a name.
+  const crash = (error) => { logCrash(error); process.exit(1) }
+  process.on('uncaughtException', crash)
+  await main().catch(crash)
 }

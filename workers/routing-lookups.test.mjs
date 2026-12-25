@@ -289,7 +289,6 @@ const byName = (name) => {
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
   vi.restoreAllMocks()

@@ -6,6 +6,7 @@
  */
 
 import crypto from 'node:crypto'
+import { errorFields, log } from './log.mjs'
 
 const APP_SLUG = 'popcrm'
 export const SHARED_AI_REFRESH_MS = 60 * 60 * 1000
@@ -61,7 +62,7 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
           const val = unsealApiKey(row, secret)
           if (val) keys.set(String(row.provider_id).trim().toLowerCase(), val)
         } catch (err) {
-          console.warn(`shared-ai-config: failed to decrypt PopCRM key for ${row.provider_id}: ${err.message}`)
+          log('warn', 'shared_ai_key_not_decrypted', { provider: row.provider_id, ...errorFields(err) })
         }
       }
     }
@@ -89,7 +90,7 @@ export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.
         nextRefreshAt = Date.now() + (complete ? SHARED_AI_REFRESH_MS : RETRY_ON_ERROR_MS)
         return lastGood
       } catch (err) {
-        console.warn(`shared-ai-config: RPC refresh failed; preserving last-good snapshot: ${err.message}`)
+        log('warn', 'shared_ai_config_refresh_failed', { ...errorFields(err), kept: 'last good settings' })
         nextRefreshAt = Date.now() + RETRY_ON_ERROR_MS
         return lastGood
       } finally {

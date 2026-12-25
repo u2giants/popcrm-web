@@ -190,7 +190,6 @@ describe('Fireflies saved deliveries and drain (#68)', () => {
       },
     })
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       initializeRuntime(ENV, { supabaseClient: fake })
       // apply-ignore-rules with zero rules exits immediately after its own
@@ -201,7 +200,6 @@ describe('Fireflies saved deliveries and drain (#68)', () => {
       expect(parkedRetries(fake)).toHaveLength(0)
     } finally {
       logSpy.mockRestore()
-      warnSpy.mockRestore()
     }
   })
 })
@@ -218,12 +216,12 @@ describe('Fireflies webhook saves before answering (#129)', () => {
 
   async function start(deps = {}) {
     const work = []
-    const logError = vi.fn()
+    const log = vi.fn()
     const server = createServer(createWorkerHttpHandler({
       bodyLimits: { opportunityChat: 65_536, fireflies: 1_048_576 },
       validateSignature: async () => true,
       trackWork: (promise) => work.push(promise),
-      logError,
+      log,
       ...deps,
     }))
     servers.push(server)
@@ -234,7 +232,7 @@ describe('Fireflies webhook saves before answering (#129)', () => {
       headers: { 'x-hub-signature': 'test' },
       body: JSON.stringify(payload),
     })
-    return { server, post, work, logError }
+    return { server, post, work, log }
   }
 
   function setup(tables = {}) {
@@ -283,14 +281,14 @@ describe('Fireflies webhook saves before answering (#129)', () => {
   it('answers 503 when it cannot save', async () => {
     const fake = setup()
     fake.failNext('crm', 'fireflies_retry', 'database unavailable', { op: 'upsert' })
-    const { post, work, logError } = await start()
+    const { post, work, log } = await start()
 
     const response = await post(webhookPayload())
 
     expect(response.status).toBe(503)
     expect(work).toHaveLength(0)
     expect(meetingNotes(fake)).toHaveLength(0)
-    expect(logError).toHaveBeenCalledWith('fireflies webhook not saved', { meetingId: MEETING, reason: 'database unavailable' })
+    expect(log).toHaveBeenCalledWith('error', 'fireflies_not_saved', { meetingId: MEETING, name: 'Error', reason: 'database unavailable' })
   })
 
   it('removes the saved copy after success', async () => {
@@ -319,16 +317,16 @@ describe('Fireflies webhook saves before answering (#129)', () => {
 
   it('records why processing failed without logging meeting content', async () => {
     const fake = setup()
-    const { post, work, logError } = await start()
+    const { post, work, log } = await start()
     fake.failNext('crm', 'meeting_note', 'write failed near Line review', { op: 'upsert' })
 
     expect((await post(webhookPayload())).status).toBe(202)
     await Promise.all(work)
 
     expect(parkedRetries(fake)[0].last_error).toBe('write failed near Line review')
-    expect(logError).toHaveBeenCalledOnce()
-    expect(JSON.stringify(logError.mock.calls)).toContain(MEETING)
-    expect(JSON.stringify(logError.mock.calls)).not.toContain('Line review')
+    expect(log).toHaveBeenCalledOnce()
+    expect(JSON.stringify(log.mock.calls)).toContain(MEETING)
+    expect(JSON.stringify(log.mock.calls)).not.toContain('Line review')
   })
 
   it('two deliveries make one meeting', async () => {
@@ -443,13 +441,13 @@ describe('importing one meeting by id (#102)', () => {
       expect(JSON.parse(fetch.mock.calls[0][1].body).variables).toEqual({ transcriptId: MEETING })
       expect(meetingNotes(fake)).toHaveLength(1)
       expect(meetingNotes(fake)[0].fireflies_transcript_id).toBe(MEETING)
-      expect(logSpy).toHaveBeenCalledWith(`fireflies-import: meeting ${MEETING} saved`)
+      expect(JSON.parse(logSpy.mock.lastCall[0])).toMatchObject({ event: 'fireflies_import_done', meetingId: MEETING, alreadySaved: false })
 
       const again = found()
       await importMeeting(fake, again, MEETING)
       expect(again).not.toHaveBeenCalled()
       expect(meetingNotes(fake)).toHaveLength(1)
-      expect(logSpy).toHaveBeenCalledWith(`fireflies-import: meeting ${MEETING} was already saved`)
+      expect(JSON.parse(logSpy.mock.lastCall[0])).toMatchObject({ event: 'fireflies_import_done', meetingId: MEETING, alreadySaved: true })
     } finally {
       logSpy.mockRestore()
     }

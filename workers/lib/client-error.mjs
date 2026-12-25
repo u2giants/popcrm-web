@@ -5,6 +5,7 @@
 // cheap: a report body is small, few sign-ins are checked at once, and refused
 // reports are not logged.
 import { cleanReport } from '../../shared/crm-rules/error-report.mjs'
+import { log } from './log.mjs'
 import { authorizeCrmUser } from './worker-foundation.mjs'
 
 export const CLIENT_ERROR_MAX_BODY_BYTES = 8_192
@@ -12,13 +13,12 @@ export const CLIENT_ERROR_MAX_BODY_BYTES = 8_192
 const MAX_PER_PERSON_PER_MINUTE = 60
 const MAX_SIGN_IN_CHECKS = 5
 const SIGN_IN_TIMEOUT_MS = 10_000
-const JOB = 'fireflies-server'
 
 export function createClientErrorReceiver({
   verifyToken,
   loadProfile,
   workerCommit,
-  log = (line) => console.log(line),
+  log: write = log,
   now = Date.now,
   timeoutMs = SIGN_IN_TIMEOUT_MS,
 }) {
@@ -64,7 +64,7 @@ export function createClientErrorReceiver({
       if (!window.failureLogged) {
         window.failureLogged = true
         const name = typeof error?.name === 'string' ? error.name : 'Error'
-        log(JSON.stringify({ level: 'warn', job: JOB, event: 'client_error_not_checked', name }))
+        write('warn', 'client_error_not_checked', { name })
       }
       return 503
     }
@@ -77,7 +77,7 @@ export function createClientErrorReceiver({
 
     // The person comes from the verified sign-in, never from the report. `commit`
     // in the report is the website's version; `workerCommit` is this program's.
-    log(JSON.stringify({ level: 'error', job: JOB, event: 'client_error', profileId: access.profileId, workerCommit, ...cleanReport(body) }))
+    write('error', 'client_error', { profileId: access.profileId, workerCommit, ...cleanReport(body) })
     return 204
   }
 }

@@ -124,9 +124,8 @@ describe('Outlook Microsoft Graph delta synchronization', () => {
     expect(result).toMatchObject({ created: 1, quarantined: 1, fetched: 2, cursorAdvanced: true })
     expect(h.saveCursor).toHaveBeenLastCalledWith({ deltaLink: graph('quarantine-delta'), expectedVersion: 'next-version' })
     expect(warn).toHaveBeenCalledOnce()
-    expect(warn.mock.calls[0][0]).toContain('mail@example.com')
-    expect(warn.mock.calls[0][0]).toContain('message 2 failed 3 times')
-    expect(warn.mock.calls[0][0]).toContain('quarantined')
+    // No mailbox address: the job adds the mailbox's place in the list.
+    expect(warn).toHaveBeenCalledWith('outlook_message_quarantined', { messageId: '2', attempts: 3, name: 'Error', reason: 'insert failed' })
     expect(store.quarantined.has('2')).toBe(true)
   })
 
@@ -252,7 +251,7 @@ describe('Outlook Microsoft Graph delta synchronization', () => {
     h.saveCursor.mockResolvedValue({ advanced: false, version: 'v2' })
     const result = await runOutlookDeltaSync({ accessToken: 'secret', mailbox: 'mail@example.com', cursor: h.cursor, fetchPage: h.fetchPage, processMessage: h.process, saveCursor: h.saveCursor, warn })
     expect(result.cursorAdvanced).toBe(false)
-    expect(warn).toHaveBeenCalledWith('outlook-ingest: cursor save succeeded without forward progress')
+    expect(warn).toHaveBeenCalledWith('outlook_cursor_no_progress')
   })
 })
 

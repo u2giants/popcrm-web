@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
+import { log } from './log.mjs'
 
 export const PROVIDER_RULES_UNAVAILABLE = 'provider_rules_unavailable'
 
@@ -487,14 +488,14 @@ export function createUserScopedSupabaseClient({
 export async function respondToOpportunityChatRequest({
   response,
   headers,
-  logError = console.error,
+  log: write = log,
   ...request
 }) {
   let result
   try {
     result = await handleOpportunityChatRequest(request)
   } catch (error) {
-    logError('opportunity-chat request failed', safeWorkerErrorDetails(error))
+    write('error', 'opportunity_chat_request_failed', safeWorkerErrorDetails(error))
     result = error?.code === PROVIDER_RULES_UNAVAILABLE
       ? { status: 503, body: { error: PROVIDER_RULES_UNAVAILABLE } }
       : { status: 500, body: { error: 'internal_error' } }

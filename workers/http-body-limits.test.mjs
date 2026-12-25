@@ -132,8 +132,7 @@ describe('public worker routes', () => {
       chat: vi.fn(async () => 'answer'),
       processFireflies: vi.fn(async () => ({ success: true })),
       commit: 'abc1234',
-      logWarn: vi.fn(),
-      logError: vi.fn(),
+      log: vi.fn(),
       ...overrides,
     }
   }
@@ -169,7 +168,7 @@ describe('public worker routes', () => {
       const response = await fetch(`${local.url}/health`)
       expect(response.status).toBe(503)
       await expect(response.json()).resolves.toEqual({ ok: false, git_sha: 'abc1234' })
-      expect(deps.logError).toHaveBeenCalledWith('database health check failed', {
+      expect(deps.log).toHaveBeenCalledWith('error', 'database_health_check_failed', {
         name: 'Error',
         code: undefined,
       })

@@ -20,6 +20,12 @@ export default defineConfig([
     },
   },
   {
+    // Every worker log line goes through workers/lib/log.mjs (issue #138).
+    files: ['workers/**/*.mjs'],
+    ignores: ['workers/**/*.test.mjs', 'workers/lib/log.mjs'],
+    rules: { 'no-console': 'error' },
+  },
+  {
     files: ['**/*.{ts,tsx}'],
     extends: [
       js.configs.recommended,

@@ -11,6 +11,8 @@
  * provider's batch list is the queue.
  */
 
+import { errorFields, log } from './log.mjs'
+
 const OPENAI = 'https://api.openai.com/v1'
 const ANTHROPIC = 'https://api.anthropic.com/v1'
 export const SUMMARY_BATCH_KIND = 'popcrm-opportunity-summary'
@@ -126,7 +128,7 @@ export async function runSummaryBatchCycle({ client, model, pending, buildReques
     for (const row of await client.results(batch)) {
       const opportunityId = opportunityIdOf(row.customId)
       if (!opportunityId) continue
-      if (!row.content) { failed += 1; console.warn(`summarize: batch ${batch.id} ${opportunityId} failed: ${row.error}`); continue }
+      if (!row.content) { failed += 1; log('warn', 'summary_batch_row_failed', { batchId: batch.id, opportunityId, ...errorFields(row.error) }); continue }
       if (await applyResult(opportunityId, row.content, batch.createdAt)) applied += 1
     }
   }

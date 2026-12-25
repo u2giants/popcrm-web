@@ -152,7 +152,7 @@ describe('Opportunity Chat authorization', () => {
 
   it('returns a retryable 503 when the OpenRouter provider rules are unavailable', async () => {
     const response = { writeHead: vi.fn(), end: vi.fn() }
-    const logError = vi.fn()
+    const log = vi.fn()
     await respondToOpportunityChatRequest({
       response,
       headers: { 'Content-Type': 'application/json' },
@@ -164,7 +164,7 @@ describe('Opportunity Chat authorization', () => {
         roles: [], crm_access: true,
       }),
       chat: async () => { throw Object.assign(new Error('unpublished details'), { code: 'provider_rules_unavailable', status: 503 }) },
-      logError,
+      log,
     })
     expect(response.writeHead).toHaveBeenCalledWith(503, { 'Content-Type': 'application/json' })
     expect(response.end).toHaveBeenCalledWith(JSON.stringify({ error: 'provider_rules_unavailable' }))
@@ -176,7 +176,7 @@ describe('Opportunity Chat authorization', () => {
     ['chat provider', { chat: vi.fn(async () => { throw new Error('private upstream response') }) }],
   ])('writes a generic 500 when %s fails', async (_name, overrides) => {
     const response = { writeHead: vi.fn(), end: vi.fn() }
-    const logError = vi.fn()
+    const log = vi.fn()
     await respondToOpportunityChatRequest({
       response,
       headers: { 'Content-Type': 'application/json' },
@@ -188,14 +188,15 @@ describe('Opportunity Chat authorization', () => {
         roles: [], crm_access: true,
       })),
       chat: vi.fn(async () => 'answer'),
-      logError,
+      log,
       ...overrides,
     })
     expect(response.writeHead).toHaveBeenCalledWith(500, { 'Content-Type': 'application/json' })
     expect(response.end).toHaveBeenCalledWith(JSON.stringify({ error: 'internal_error' }))
     expect(response.end.mock.calls.flat().join(' ')).not.toContain('private')
-    expect(logError).toHaveBeenCalledWith(
-      'opportunity-chat request failed',
+    expect(log).toHaveBeenCalledWith(
+      'error',
+      'opportunity_chat_request_failed',
       { name: 'Error', code: undefined, status: undefined },
     )
   })
