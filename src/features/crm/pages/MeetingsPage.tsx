@@ -9,6 +9,7 @@ import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { MeetingDrawer } from '@/features/crm/components/MeetingDrawer'
+import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { formatDate, idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/pages/_shared'
 import { StatusBadge } from '@/components/app/StatusBadge'
@@ -52,7 +53,6 @@ export function MeetingsPage() {
     () => buildRetailerById(retailers, meetings.map((m) => (typeof m.retailer === 'object' ? m.retailer : null))),
     [retailers, meetings],
   )
-  const departmentById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
   const buyerById = useMemo(() => new Map(buyers.map((b) => [b.id, b])), [buyers])
   const customerOptions = useMemo<EditOption[]>(
     () => customerEditOptions(retailers),
@@ -63,13 +63,7 @@ export function MeetingsPage() {
   // department so triage can still set one.
   const departmentOptionsFor = useMemo(
     () => (m: CrmMeetingNote): EditOption[] => {
-      const customerId = idOf(m.retailer)
-      return [
-        { value: '', label: 'Unassigned' },
-        ...departments
-          .filter((d) => !customerId || idOf(d.retailer) === customerId)
-          .map((d) => ({ value: d.id, label: d.name })),
-      ]
+      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(m.retailer), departments)]
     },
     [departments],
   )
@@ -97,26 +91,17 @@ export function MeetingsPage() {
   )
 
   async function editCell(row: CrmMeetingNote, key: string, value: string, edit?: CellEditContext) {
-    const nextValue = value || null
-    const expanded =
-      key === 'retailer'
-        ? retailerById.get(value) ?? null
-        : key === 'department'
-          ? departmentById.get(value) ?? null
-          : key === 'contact'
-            ? buyerById.get(value) ?? null
-            : nextValue
-    // When the customer changes, drop any department that no longer belongs to it.
-    const clearStaleDepartment =
-      key === 'retailer' &&
-      idOf(row.department) !== '' &&
-      idOf(departmentById.get(idOf(row.department))?.retailer) !== value
-    const patch: Partial<CrmMeetingNote> = clearStaleDepartment
-      ? ({ [key]: nextValue, department: null } as Partial<CrmMeetingNote>)
-      : ({ [key]: nextValue } as Partial<CrmMeetingNote>)
-    const display = { [key]: expanded, ...(clearStaleDepartment ? { department: null } : {}) } as Partial<CrmMeetingNote>
+    let values: Partial<CrmMeetingNote> = { [key]: value || null }
+    let display = values
+    if (key === 'retailer' || key === 'department') {
+      const change = key === 'retailer' ? changeCustomer(row, value, departments) : changeDepartment(row, value, departments)
+      values = change
+      display = changeForDisplay(change, retailerById, departments)
+    } else if (key === 'contact') {
+      display = { contact: buyerById.get(value) ?? null }
+    }
     try {
-      await updateMeetingMutation.mutateAsync({ id: row.id, values: patch, display })
+      await updateMeetingMutation.mutateAsync({ id: row.id, values, display })
     } catch (error) {
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error

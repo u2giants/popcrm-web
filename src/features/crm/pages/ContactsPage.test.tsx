@@ -7,6 +7,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
 import type { CrmContact } from '@/features/crm/contact'
+import { idOf } from '@/features/crm/format'
 import {
   fakeContact,
   fakeCustomer,
@@ -97,6 +98,37 @@ describe('ContactsPage', () => {
     )
     expect(within(row).getByText('Northwind Shops')).toBeTruthy()
     expect(within(row).queryByText('Bedding')).toBeNull()
+  })
+
+  // The database stores a contact's department per customer (docs/quirks.md).
+  it("changing the department sends the contact's current customer with it", async () => {
+    mockContacts()
+    renderPage(<ContactsPage />)
+    const row = await findRow('Dana Reed')
+
+    editCell(row, 'Bedding', 'Unassigned')
+
+    await waitFor(() => expect(api.updateContact).toHaveBeenCalledWith('k1', { department: null, retailer: harbor }))
+  })
+
+  it('the contact panel follows the same customer and department rule', async () => {
+    mockContacts()
+    renderPage(<ContactsPage />)
+    const row = await findRow('Dana Reed')
+    holdRefreshes()
+
+    fireEvent.click(within(row).getByText('Dana Reed'))
+    const panel = await screen.findByRole('dialog', { name: 'Dana Reed' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Edit' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Harbor Goods' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Northwind Shops' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Contact saved')).toBeTruthy()
+    expect(idOf(vi.mocked(api.updateContact).mock.calls[0][1].retailer)).toBe('c2')
+    expect(vi.mocked(api.updateContact).mock.calls[0][1].department).toBeNull()
+    expect(within(panel).getByText('Northwind Shops')).toBeTruthy()
+    expect(within(panel).getByText('Select department')).toBeTruthy()
   })
 
   describe('a failed edit puts the old value back', () => {
