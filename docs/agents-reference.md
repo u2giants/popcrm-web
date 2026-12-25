@@ -196,7 +196,8 @@ No secret values appear here or in the repo.
 | Variable | Purpose | Stored where | Required in dev | Required in prod |
 |---|---|---|---|---|
 | `VITE_SUPABASE_URL` | Supabase project URL (build-time) | `.env` (dev); CI build arg/secret in prod | yes | yes |
-| `VITE_SUPABASE_ANON_KEY` | Supabase public anon key (build-time) | `.env` (dev); CI build arg/secret in prod | yes | yes |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key (build-time), preferred (issue #127) | `.env` (dev); CI build arg/secret in prod | yes, or the old key below | yes |
+| `VITE_SUPABASE_ANON_KEY` | Supabase public anon key (build-time) | `.env` (dev); CI build arg/secret in prod | only when the key above is empty | fallback until #127 is finished |
 | `VITE_LOGODEV_TOKEN` | logo.dev **publishable** token (client-safe) for domain-derived customer logos | optional `.env` (dev); GitHub Actions secret `LOGODEV_TOKEN` → Docker build-arg (prod) | no (falls back to initials) | no (falls back to initials) |
 | `COOLIFY_BASE_URL` | Coolify deploy API base for CI | GitHub Actions secret | n/a | n/a (CI only) |
 | `COOLIFY_API_TOKEN` | Token to trigger Coolify deploy | GitHub Actions secret | n/a | n/a (CI only) |
