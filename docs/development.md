@@ -26,6 +26,30 @@ Lint should pass cleanly; do not add new warnings in changed code. All four run
 in CI's `verify` job, in that order, before any image is built — see
 `docs/deployment.md`.
 
+### Coverage and the quality report
+
+```bash
+npm run test:coverage    # tests plus coverage; open coverage/index.html for detail
+npm run report:quality   # the full report CI writes: about 30 seconds
+```
+
+The `quality-report` job in `deploy.yml` writes the same report to the summary
+page of every build: coverage for the app and the background jobs, functions
+over complexity 20, lint warnings, and unused exports, each beside its value
+when the report was added. It is information only. It must never stop a release
+(owner ruling 2026-10-30), so do not add it to any `needs:` list or set a
+minimum. A red `quality-report` means a number could not be measured or a test
+failed while measuring; the release carries on.
+
+- Coverage leaves out tests, generated types and `src/components/ui`. Files no
+  test loads count as 0%.
+- `knip.json` sets what the unused-code check reads. It leaves out `shared-db/`.
+  Never remove `tailwindcss`, `tw-animate-css`, `@fontsource-variable/geist` or
+  `shadcn` as unused: the stylesheet loads them, so they are listed there as in
+  use. An unused export may still be used inside its own file.
+- `@vitest/coverage-v8` must stay at exactly the installed `vitest` version;
+  upgrade the two together.
+
 Tests default to the Node environment. Anything that needs a DOM opts in per
 file with a `@vitest-environment happy-dom` docblock; `src/auth/auth.test.tsx`
 is the example. happy-dom rather than jsdom on purpose: jsdom 30 needs Node 22

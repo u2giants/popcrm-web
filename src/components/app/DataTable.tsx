@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, ChevronsUpDown, Columns3, GripVertical, ListFil
 import { Button } from '@/components/ui/button'
 import { LoadingState, EmptyState } from '@/components/app/states'
 import { columnDistinctValues } from '@/components/app/columnFilters'
+import { writeRows, type WriteRowsResult } from '@/components/app/writeRows'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { logError } from '@/lib/errors'
@@ -24,7 +25,7 @@ export interface CellEditContext {
   bulk: boolean
 }
 
-/** Rows written at once by a bulk edit: fast, without flooding the API. */
+/** Rows written at once by a bulk edit or drag-copy: fast, without flooding the API. */
 const BULK_CONCURRENCY = 6
 
 export interface EditOption {
@@ -168,6 +169,10 @@ export function DataTable<T>({
   const [fill, setFill] = useState<{ key: string; sourceRowId: string; value: string; throughIndex: number } | null>(null)
   const fillRef = useRef(fill)
   useEffect(() => { fillRef.current = fill }, [fill])
+  // Removes a running drag-copy's window listeners. Also run when the table
+  // closes, so letting go of the mouse afterwards saves nothing (issue #115).
+  const stopFill = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopFill.current?.(), [])
 
   const byKey = useMemo(() => Object.fromEntries(columns.map((c) => [c.key, c])), [columns])
 
@@ -346,41 +351,35 @@ export function DataTable<T>({
     }
     setBulkBusy(true)
     setBulkProgress({ done: 0, total: targets.length })
-    const failed: T[] = []
-    let firstError: unknown = null
-    let done = 0
-    let next = 0
-    async function worker() {
-      while (next < targets.length) {
-        const row = targets[next++]
-        try {
-          await onCellEdit!(row, col.key, value, { bulk: true })
-        } catch (error) {
-          failed.push(row)
-          firstError ??= error
-        }
-        done++
-        setBulkProgress({ done, total: targets.length })
-      }
-    }
+    let result: WriteRowsResult<T>
     try {
-      await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, targets.length) }, worker))
+      result = await writeRows(targets, (row) => onCellEdit(row, col.key, value, { bulk: true }), {
+        concurrency: BULK_CONCURRENCY,
+        onProgress: (done, total) => setBulkProgress({ done, total }),
+      })
     } finally {
       setBulkBusy(false)
       setBulkProgress(null)
     }
-    const saved = targets.length - failed.length
-    if (failed.length === 0) {
-      toast.success(`Set ${saved.toLocaleString()} ${saved === 1 ? 'row' : 'rows'} to ${label}`)
+    reportManyRowSave(result, label, 'DataTable.applyBulkValue')
+    if (result.failed.length === 0) {
       setBulkValue('')
       clearSelection()
-    } else {
-      toast.error(`${failed.length.toLocaleString()} of ${targets.length.toLocaleString()} rows were not saved`, {
-        description: `${saved.toLocaleString()} saved. The failed rows stay selected so you can retry. ${logError('DataTable.applyBulkValue', firstError)}`,
-        duration: 15_000,
-      })
-      setSelectedIds(new Set(failed.map(getRowId)))
     }
+  }
+
+  /** One summary for a many-row save. Failed rows are left selected for a retry. */
+  function reportManyRowSave({ saved, failed, firstError }: WriteRowsResult<T>, label: string, source: string) {
+    if (failed.length === 0) {
+      toast.success(`Set ${saved.length.toLocaleString()} ${saved.length === 1 ? 'row' : 'rows'} to ${label}`)
+      return
+    }
+    const retryHint = selectable ? ' The failed rows stay selected so you can retry.' : ''
+    toast.error(`${failed.length.toLocaleString()} of ${(saved.length + failed.length).toLocaleString()} rows were not saved`, {
+      description: `${saved.length.toLocaleString()} saved.${retryHint} ${logError(source, firstError)}`,
+      duration: 15_000,
+    })
+    if (selectable) setSelectedIds(new Set(failed.map(getRowId)))
   }
 
   const SELECT_KEY = '__select'
@@ -621,10 +620,18 @@ export function DataTable<T>({
     setDropKey(null)
   }
 
+  /** What a copied value is called in the summary; never a raw record id. */
+  function fillLabel(col: Column<T>, sourceRow: T, value: string): string {
+    if (!value) return 'blank'
+    const option = editOptionsFor(col, sourceRow).find((o) => o.value === value)
+    return option?.label ?? (col.allowCustomEditValue ? value : 'the copied value')
+  }
+
   // Spreadsheet-style fill: drag the handle down/up the same column to copy a value.
   function onFillDown(e: React.MouseEvent, key: string, sourceRowId: string, value: string) {
     e.preventDefault()
     e.stopPropagation()
+    stopFill.current?.()
     const startIndex = pageRowIndex.get(sourceRowId) ?? 0
     setFill({ key, sourceRowId, value, throughIndex: startIndex })
     function onMove(ev: MouseEvent) {
@@ -637,21 +644,32 @@ export function DataTable<T>({
       if (!Number.isNaN(idx)) setFill((f) => (f && f.throughIndex !== idx ? { ...f, throughIndex: idx } : f))
     }
     async function onUp() {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
+      stopFill.current?.()
       const f = fillRef.current
       setFill(null)
       if (!f || !onCellEdit) return
       const lo = Math.min(startIndex, f.throughIndex)
       const hi = Math.max(startIndex, f.throughIndex)
-      for (let i = lo; i <= hi; i++) {
-        const row = pageRows[i]
-        if (!row) continue
-        const col = byKey[f.key]
+      const col = byKey[f.key]
+      const targets = pageRows.slice(lo, hi + 1).filter((row) => {
         const current = col?.editValue ? String(col.editValue(row) ?? '') : ''
-        if (current === f.value) continue
-        await onCellEdit(row, f.key, f.value)
+        return current !== f.value
+      })
+      if (targets.length === 0) return
+      // One changed row is an ordinary single edit; the page reports it.
+      if (targets.length === 1) {
+        await onCellEdit(targets[0], f.key, f.value)
+        return
       }
+      const result = await writeRows(targets, (row) => onCellEdit(row, f.key, f.value, { bulk: true }), {
+        concurrency: BULK_CONCURRENCY,
+      })
+      reportManyRowSave(result, fillLabel(col, pageRows[startIndex], f.value), 'DataTable.onFillDown')
+    }
+    stopFill.current = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      stopFill.current = null
     }
     window.addEventListener('mousemove', onMove)
     window.addEventListener('mouseup', onUp)

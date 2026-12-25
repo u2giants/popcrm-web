@@ -913,6 +913,16 @@ visual screenshot alone. Current intended behavior is `DataTable` tables use
 `min-w-full`, and resize handles stay inside header cells (`right-0`).
 
 
+### A drag-copy over several rows is a bulk edit
+
+Changed 2026-12-24 (issue #115).
+
+In DataTable a drag-copy that changes two or more rows saves like a bulk edit: six rows at a time through writeRows, marked bulk, with one summary, failed rows left selected, and no sender sweep on Email Routing. A drag-copy that changes one row stays an ordinary single edit, so a department copied to one message still carries over to that sender's other unassigned mail. Closing the table during a drag saves nothing.
+
+Evidence: src/components/app/DataTable.fill.test.tsx
+
+<!-- kb-decision {"id":"popcrm-web.table-drag-copy-bulk-a-drag-copy-over-several-rows-is-a-bulk-edit","kind":"incident","scope":"table-drag-copy-bulk","authority":"application","date":"2026-12-24","status":"settled","source":"docs/quirks.md#a-drag-copy-over-several-rows-is-a-bulk-edit","terms":["drag-copy","fill handle","bulk edit","writeRows","sender sweep"],"bindings":[],"includes":["In DataTable a drag-copy that changes two or more rows saves like a bulk edit: six rows at a time through writeRows, marked bulk, with one summary, failed rows left selected, and no sender sweep on Email Routing. A drag-copy that changes one row stays an ordinary single edit, so a department copied to one message still carries over to that sender's other unassigned mail. Closing the table during a drag saves nothing."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### "Delete" archives contacts/customers/programs but hard-deletes notes/tasks/meetings
 
 Looks like:

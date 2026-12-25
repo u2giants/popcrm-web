@@ -55,8 +55,14 @@ signed-out or previous user. The gate is a plain object with no React or
 Supabase dependency, so the ordering rules are tested directly in
 `src/auth/refreshGate.test.ts` rather than through a rendered provider.
 
-If `api.current_user_profile()` fails while the session is still valid, the user
-stays signed in on their auth identity alone. That is deliberate, but it is
+If `api.current_user_profile()` fails while the session is still valid, and a
+profile was already loaded for the same sign-in, that profile is kept and one
+retry runs about two seconds later (issue #126). The comparison uses the sign-in
+id (`auth_user_id`), never the CRM profile id, which is a different value. A
+different person, or anyone after a sign-out, never inherits a held profile.
+
+With no profile held, the user stays signed in on their auth identity alone. That
+is deliberate, but it is
 logged rather than swallowed: a degraded profile means role-gated UI disappears
 and RLS returns empty rows, which on screen is indistinguishable from having no
 data. Impersonation is admin-only, and is erased outright when the real account
@@ -102,6 +108,18 @@ Core customer/contact writes use guarded RPCs (`api.crm_update_customer`,
 Write operations use mutation hooks in `queries.ts`, with optimistic query-cache
 updates where the UI already had instant behavior. Related queries are invalidated
 after writes so joined view rows reconcile with Supabase.
+
+Every instant edit goes through `optimisticUpdate`
+(`src/features/crm/optimisticUpdate.ts`), called from the hook's `onMutate`; pages
+never edit cached lists for a save themselves. It pauses running loads, changes
+only lists that have loaded (an unopened list must keep loading, not look empty),
+and returns the undo for `onError`. The undo restores every field the edit
+changed, except a field that has since been edited or refreshed. Contacts and
+Meetings pass the hook an optional `display` patch, so a cell shows a linked
+record's name while only its id is saved. Refreshing stays in `onSettled`, which
+must cover every list prefix passed to the helper, because paused loads start
+again only then. Deletes are never shown before the server confirms them.
+Data Admin still edits its own cached lists (issue #109).
 
 Contact writes have one extra wrinkle: CRM relationship attributes
 (`department`, `contact_type`, `scope`) live on `core.contact_company`, not
