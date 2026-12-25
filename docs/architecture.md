@@ -55,8 +55,14 @@ signed-out or previous user. The gate is a plain object with no React or
 Supabase dependency, so the ordering rules are tested directly in
 `src/auth/refreshGate.test.ts` rather than through a rendered provider.
 
-If `api.current_user_profile()` fails while the session is still valid, the user
-stays signed in on their auth identity alone. That is deliberate, but it is
+If `api.current_user_profile()` fails while the session is still valid, and a
+profile was already loaded for the same sign-in, that profile is kept and one
+retry runs about two seconds later (issue #126). The comparison uses the sign-in
+id (`auth_user_id`), never the CRM profile id, which is a different value. A
+different person, or anyone after a sign-out, never inherits a held profile.
+
+With no profile held, the user stays signed in on their auth identity alone. That
+is deliberate, but it is
 logged rather than swallowed: a degraded profile means role-gated UI disappears
 and RLS returns empty rows, which on screen is indistinguishable from having no
 data. Impersonation is admin-only, and is erased outright when the real account
