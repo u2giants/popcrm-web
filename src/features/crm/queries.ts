@@ -78,6 +78,7 @@ import {
 } from './api'
 import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
+import { optimisticUpdate } from './optimisticUpdate'
 import type {
   CrmDepartment,
   CrmEmailMessage,
@@ -151,17 +152,6 @@ const EMPTY_LIST: never[] = []
 
 export function listData<T>(data: T[] | undefined): T[] {
   return data ?? EMPTY_LIST
-}
-
-function updateMatchingLists<T extends { id: string }>(
-  queryClient: QueryClient,
-  prefix: readonly unknown[],
-  id: string,
-  patch: Partial<T>,
-) {
-  queryClient.setQueriesData<T[]>({ queryKey: prefix }, (rows) =>
-    rows?.map((row) => (row.id === id ? { ...row, ...patch } : row)),
-  )
 }
 
 function prependMatchingLists<T extends { id: string }>(queryClient: QueryClient, prefix: readonly unknown[], row: T) {
@@ -284,15 +274,8 @@ export function useUpdateIngestedDomainMutation() {
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmIngestedDomain> }) =>
       updateIngestedDomain(id, values),
-    onMutate: async ({ id, values }) => {
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'ingestedDomains'] })
-      const previous = queryClient.getQueriesData<CrmIngestedDomain[]>({ queryKey: [...crmKeys.all, 'ingestedDomains'] })
-      updateMatchingLists<CrmIngestedDomain>(queryClient, [...crmKeys.all, 'ingestedDomains'], id, values)
-      return { previous }
-    },
-    onError: (_error, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
+    onMutate: ({ id, values }) => optimisticUpdate<CrmIngestedDomain>(queryClient, [[...crmKeys.all, 'ingestedDomains']], id, values),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedDomains'] }),
   })
 }
@@ -511,15 +494,8 @@ export function useUpdateTaskMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmTask> }) => updateTask(id, values),
-    onMutate: async ({ id, values }) => {
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'tasks'] })
-      const previous = queryClient.getQueriesData<CrmTask[]>({ queryKey: [...crmKeys.all, 'tasks'] })
-      updateMatchingLists<CrmTask>(queryClient, [...crmKeys.all, 'tasks'], id, values)
-      return { previous }
-    },
-    onError: (_error, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
+    onMutate: ({ id, values }) => optimisticUpdate<CrmTask>(queryClient, [[...crmKeys.all, 'tasks']], id, values),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'tasks'] })
       void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
@@ -531,15 +507,8 @@ export function useUpdateEmailMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmEmailMessage> }) => updateEmailMessage(id, values),
-    onMutate: async ({ id, values }) => {
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'emails'] })
-      const previous = queryClient.getQueriesData<CrmEmailMessage[]>({ queryKey: [...crmKeys.all, 'emails'] })
-      updateMatchingLists<CrmEmailMessage>(queryClient, [...crmKeys.all, 'emails'], id, values)
-      return { previous }
-    },
-    onError: (_error, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
+    onMutate: ({ id, values }) => optimisticUpdate<CrmEmailMessage>(queryClient, [[...crmKeys.all, 'emails']], id, values),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'emails'] })
       void queryClient.invalidateQueries({ queryKey: crmKeys.emailStageCounts() })
@@ -600,19 +569,9 @@ export function useUpdateCustomerMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<Retailer> }) => updateRetailer(id, values),
-    onMutate: async ({ id, values }) => {
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'customerSegment'] })
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'retailers'] })
-      const previousSegments = queryClient.getQueriesData<Retailer[]>({ queryKey: [...crmKeys.all, 'customerSegment'] })
-      const previousRetailers = queryClient.getQueriesData<Retailer[]>({ queryKey: [...crmKeys.all, 'retailers'] })
-      updateMatchingLists<Retailer>(queryClient, [...crmKeys.all, 'retailers'], id, values)
-      updateMatchingLists<Retailer>(queryClient, [...crmKeys.all, 'customerSegment'], id, values)
-      return { previousSegments, previousRetailers }
-    },
-    onError: (_error, _vars, context) => {
-      context?.previousSegments.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      context?.previousRetailers.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
+    onMutate: ({ id, values }) =>
+      optimisticUpdate<Retailer>(queryClient, [[...crmKeys.all, 'retailers'], [...crmKeys.all, 'customerSegment']], id, values),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'retailers'] })
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerSegment'] })
@@ -627,10 +586,29 @@ export function useUpdateCustomerMutation() {
   })
 }
 
+/**
+ * `values` is what is saved. `display`, when given, is what lists show until
+ * the refresh: linked records in full, so a cell reads a name and not an id (#113).
+ */
+interface EditWithDisplay<T> {
+  id: string
+  values: Partial<T>
+  display?: Partial<T>
+}
+
 export function useUpdateContactMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<CrmContact> }) => updateContact(id, values),
+    mutationFn: ({ id, values }: EditWithDisplay<CrmContact>) => updateContact(id, values),
+    onMutate: async ({ id, display }) =>
+      display &&
+      optimisticUpdate<CrmContact>(
+        queryClient,
+        [[...crmKeys.all, 'contactSegment'], [...crmKeys.all, 'allContacts'], [...crmKeys.all, 'ingestedContacts']],
+        id,
+        display,
+      ),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedContacts'] })
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'buyers'] })
@@ -763,15 +741,8 @@ export function useSetOpportunityStageMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => setOpportunityStage(id, stage),
-    onMutate: async ({ id, stage }) => {
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'opportunities'] })
-      const previous = queryClient.getQueriesData<CrmOpportunity[]>({ queryKey: [...crmKeys.all, 'opportunities'] })
-      updateMatchingLists<CrmOpportunity>(queryClient, [...crmKeys.all, 'opportunities'], id, { stage })
-      return { previous }
-    },
-    onError: (_error, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
+    onMutate: ({ id, stage }) => optimisticUpdate<CrmOpportunity>(queryClient, [[...crmKeys.all, 'opportunities']], id, { stage }),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'opportunities'] })
       void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
@@ -783,15 +754,8 @@ export function useUpdateNoteMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmNote> }) => updateNote(id, values),
-    onMutate: async ({ id, values }) => {
-      await queryClient.cancelQueries({ queryKey: [...crmKeys.all, 'notes'] })
-      const previous = queryClient.getQueriesData<CrmNote[]>({ queryKey: [...crmKeys.all, 'notes'] })
-      updateMatchingLists<CrmNote>(queryClient, [...crmKeys.all, 'notes'], id, values)
-      return { previous }
-    },
-    onError: (_error, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data))
-    },
+    onMutate: ({ id, values }) => optimisticUpdate<CrmNote>(queryClient, [[...crmKeys.all, 'notes']], id, values),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'notes'] }),
   })
 }
@@ -852,7 +816,10 @@ export function useCreateDepartmentMutation() {
 export function useUpdateMeetingMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<CrmMeetingNote> }) => updateMeetingNote(id, values),
+    mutationFn: ({ id, values }: EditWithDisplay<CrmMeetingNote>) => updateMeetingNote(id, values),
+    onMutate: async ({ id, display }) =>
+      display && optimisticUpdate<CrmMeetingNote>(queryClient, [[...crmKeys.all, 'meetings']], id, display),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'meetings'] }),
   })
 }

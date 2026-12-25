@@ -6,8 +6,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
+import type { CrmContact } from '@/features/crm/contact'
 import {
-  expectKnownFault,
   fakeContact,
   fakeCustomer,
   fakeDepartment,
@@ -133,8 +133,7 @@ describe('ContactsPage', () => {
       expect(within(row).getByText('Bedding')).toBeTruthy()
     })
 
-    // Issue #113 fixes the rest: the customer that was filled in stays behind.
-    it('for a department (known fault: not the customer it filled in)', async () => {
+    it('for a department, together with the customer it filled in', async () => {
       mockContacts()
       vi.mocked(api.updateContact).mockRejectedValue(new Error('connection lost'))
       renderPage(<ContactsPage />)
@@ -149,8 +148,27 @@ describe('ContactsPage', () => {
 
       expect(await screen.findByText('Could not save change')).toBeTruthy()
       expect(within(row).queryByText('Bedding')).toBeNull()
-      expectKnownFault('issue #113', () => expect(within(row).queryByText('Harbor Goods')).toBeNull())
+      expect(within(row).queryByText('Harbor Goods')).toBeNull()
     })
+  })
+
+  // Issue #113: the page knows the All list from the start, but loads it only when its tab opens.
+  it('editing on one tab does not empty another tab', async () => {
+    mockContacts()
+    renderPage(<ContactsPage />)
+    const row = await findRow('Dana Reed')
+    let finishLoading: (contacts: CrmContact[]) => void = () => {}
+    vi.mocked(api.fetchAllContacts).mockImplementation(() => new Promise((resolve) => { finishLoading = resolve }))
+
+    editCell(row, 'BUYER', 'DMM')
+    await waitFor(() => expect(api.updateContact).toHaveBeenCalledWith('k1', { job_title: 'DMM' }))
+
+    openTab(/All/)
+    await waitFor(() => expect(api.fetchAllContacts).toHaveBeenCalled())
+    expect(screen.queryByText('No contacts match')).toBeNull()
+
+    finishLoading([dana, lee, sam])
+    expect(await findRow('Sam Fox')).toBeTruthy()
   })
 
   it('Hide defunct removes only defunct contacts', async () => {

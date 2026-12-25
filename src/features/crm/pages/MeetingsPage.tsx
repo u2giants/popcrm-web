@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { useQueryClient } from '@tanstack/react-query'
 import { CalendarDays } from 'lucide-react'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
@@ -14,7 +13,6 @@ import { formatDate, idOf, label, relatedName, textOf } from '@/features/crm/for
 import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/pages/_shared'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import {
-  crmKeys,
   listData,
   useDepartmentsQuery,
   useAllContactsQuery,
@@ -38,7 +36,6 @@ function acctStatusOf(m: CrmMeetingNote): string {
 
 export function MeetingsPage() {
   const customerName = useCustomerDisplayName()
-  const queryClient = useQueryClient()
   const meetingsQuery = useMeetingsQuery(-1)
   const retailersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
@@ -100,7 +97,6 @@ export function MeetingsPage() {
   )
 
   async function editCell(row: CrmMeetingNote, key: string, value: string, edit?: CellEditContext) {
-    const prev = (row as unknown as Record<string, unknown>)[key]
     const nextValue = value || null
     const expanded =
       key === 'retailer'
@@ -118,23 +114,10 @@ export function MeetingsPage() {
     const patch: Partial<CrmMeetingNote> = clearStaleDepartment
       ? ({ [key]: nextValue, department: null } as Partial<CrmMeetingNote>)
       : ({ [key]: nextValue } as Partial<CrmMeetingNote>)
-    queryClient.setQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1), (rows = []) =>
-      rows.map((m) =>
-        m.id === row.id
-          ? { ...m, [key]: expanded, ...(clearStaleDepartment ? { department: null } : {}) }
-          : m,
-      ),
-    )
+    const display = { [key]: expanded, ...(clearStaleDepartment ? { department: null } : {}) } as Partial<CrmMeetingNote>
     try {
-      await updateMeetingMutation.mutateAsync({ id: row.id, values: patch })
+      await updateMeetingMutation.mutateAsync({ id: row.id, values: patch, display })
     } catch (error) {
-      queryClient.setQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1), (rows = []) =>
-        rows.map((m) =>
-          m.id === row.id
-            ? { ...m, [key]: prev, ...(clearStaleDepartment ? { department: row.department } : {}) }
-            : m,
-        ),
-      )
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error
       toast.error('Could not save change', { description: logError('MeetingsPage.editCell', error) })
