@@ -3,8 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const maybeSingle = vi.fn()
-const eq = vi.fn((_column: string, _value: string) => ({ maybeSingle }))
-const from = vi.fn((_view: string) => ({ select: () => ({ eq }) }))
+const eq = vi.fn<(column: string, value: string) => object>(() => ({ maybeSingle }))
+const from = vi.fn<(view: string) => object>(() => ({ select: () => ({ eq }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: { schema: () => ({ from }) } }))
 
 const api = await import('./api')
