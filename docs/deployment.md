@@ -148,14 +148,16 @@ installed units do not inherit repository changes automatically. Never install,
 reload, or restart production units without exact authorization.
 
 **Standing permission for one restart (Albert Hazan, 2026-12-24, "Q104: A").**
-An AI may restart the `popcrm-fireflies` container to load a CRM job fix that
-the coordinating chat has checked and merged. Use
+The coordinating chat, which means the coordinator of issues 99 to 110 (review
+[111](https://github.com/u2giants/popcrm-web/issues/111)) and no other chat, may
+restart the `popcrm-fireflies` container to load a CRM job fix that it has itself
+checked and merged. Other chats send it their pull request. Use
 `docker restart --timeout 30 popcrm-fireflies`: the service finishes work in
 progress for up to 20 seconds, but Docker kills it after 10 seconds by default.
 Check that the service is healthy after each restart. This lasts until
 [issue 102](https://github.com/u2giants/popcrm-web/issues/102) replaces these
-restarts with tracked releases. It covers that container only, not starting a
-timer job by hand or any other server change.
+restarts with tracked releases. It covers that container only, not stopping or
+killing it for a test, starting a timer job by hand or any other server change.
 
 Secrets stay outside git in mode-600 `/home/ai/.crm-worker.env` and in
 1Password item `POP CRM Supabase Worker Env - hetz /home/ai/.crm-worker.env`.
