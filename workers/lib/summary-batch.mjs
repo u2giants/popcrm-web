@@ -31,7 +31,21 @@ function parseJsonl(text) {
   return String(text).split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line))
 }
 
-/** OpenAI Batch API on /v1/chat/completions. */
+/**
+ * @typedef {{ customId: string, messages: { role: string, content: string }[], responseFormat?: any }} BatchRequest
+ * @typedef {{ id: string, createdAt: number, running: boolean, finished: boolean, raw: any }} Batch
+ * @typedef {{ customId: string, content: string | null, error: string | null }} BatchRow
+ * @typedef {object} BatchClient
+ * @property {string} provider
+ * @property {(requests: BatchRequest[], model: string, extraBody?: Record<string, any>) => Promise<string>} submit
+ * @property {() => Promise<Batch[]>} list
+ * @property {(batch: Batch) => Promise<BatchRow[]>} results
+ */
+
+/**
+ * OpenAI Batch API on /v1/chat/completions.
+ * @returns {BatchClient}
+ */
 export function openAiBatchClient({ key, fetchImpl = globalThis.fetch }) {
   const auth = { Authorization: `Bearer ${key}` }
   return {
@@ -72,7 +86,10 @@ export function openAiBatchClient({ key, fetchImpl = globalThis.fetch }) {
   }
 }
 
-/** Anthropic Message Batches API. The CRM key is CRM-only, so every batch on it is ours. */
+/**
+ * Anthropic Message Batches API. The CRM key is CRM-only, so every batch on it is ours.
+ * @returns {BatchClient}
+ */
 export function anthropicBatchClient({ key, fetchImpl = globalThis.fetch }) {
   const headers = { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
   return {
@@ -119,6 +136,18 @@ export function anthropicBatchClient({ key, fetchImpl = globalThis.fetch }) {
  * One batch cycle. `pending` is the list of due opportunities, oldest first.
  * `applyResult(opportunityId, content, batchCreatedAt)` writes a summary only
  * if it is newer than the stored one. Returns counts for the log line.
+ * @param {{
+ *   client: BatchClient,
+ *   model: string,
+ *   pending: string[],
+ *   buildRequest: (opportunityId: string) => Promise<Omit<BatchRequest, 'customId'> | null>,
+ *   applyResult: (opportunityId: string, content: string, batchCreatedAt: number) => Promise<boolean>,
+ *   maxRequests?: number,
+ *   extraBody?: Record<string, any>,
+ *   lookbackMs?: number,
+ *   now?: number,
+ * }} cycle
+ * @returns {Promise<{ applied: number, failed: number, submitted: number, batchId: string | null, waitingOn: string[] }>}
  */
 export async function runSummaryBatchCycle({ client, model, pending, buildRequest, applyResult, maxRequests = 500, extraBody, lookbackMs = 3 * 24 * 60 * 60 * 1000, now = Date.now() }) {
   const batches = await client.list()

@@ -24,7 +24,10 @@ export function log(level, event, fields = {}) {
   console.log(JSON.stringify({ level, job, event, ...fields }, withoutAddresses))
 }
 
-/** What may be logged about an error, cleaned by the same rules as a browser report. */
+/**
+ * What may be logged about an error, cleaned by the same rules as a browser report.
+ * @returns {{ name: string, code?: string, reason: string }}
+ */
 export function errorFields(error) {
   const { name, code, message } = cleanReport({
     name: error?.name,

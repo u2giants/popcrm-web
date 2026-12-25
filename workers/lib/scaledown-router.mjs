@@ -32,7 +32,9 @@ export function retailerOptions(retailers) {
   return options
 }
 
+/** @returns {{ state: string, model: string, questions: { retailer: { type: string, instructions: string, criteria: Record<string, string> } } }} */
 export function buildScaledownRoutingRequest({ subject, bodyText, addresses, options }) {
+  /** @type {Record<string, string>} */
   const criteria = {}
   for (const [key, retailer] of options) {
     criteria[key] = retailer.domain ? `Retailer ${retailer.name}, email domain ${retailer.domain}` : `Retailer ${retailer.name}`
