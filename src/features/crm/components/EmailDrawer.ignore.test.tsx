@@ -22,16 +22,14 @@ const createIgnoreRule = vi.fn()
 
 vi.mock('@/features/crm/queries', () => ({
   listData: <T,>(data: T[] | undefined): T[] => data ?? [],
-  useEmailsQuery: vi.fn(() => ({ data: [] })),
   useEmailsForQuery: vi.fn(() => ({ rows: [], total: 0, isLoading: false, isError: false, refetch: vi.fn() })),
   useMeetingsQuery: vi.fn(() => ({ data: [] })),
   useNotesQuery: vi.fn(() => ({ data: [] })),
   useTasksQuery: vi.fn(() => ({ data: [] })),
   useDepartmentsQuery: vi.fn(() => ({ data: [] })),
-  useIngestedContactsQuery: vi.fn(() => ({ data: [] })),
   useOpportunitiesQuery: vi.fn(() => ({ data: [] })),
   useCustomerPickerQuery: vi.fn(() => ({ data: [] })),
-  useAllContactsQuery: vi.fn(() => ({ data: [] })),
+  useContactsByEmailQuery: vi.fn(() => ({ data: [] })),
   useCustomerIngestedDomainsQuery: vi.fn(() => ({ data: [] })),
   useUpdateContactMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useMergeContactsMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),

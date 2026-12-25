@@ -29,7 +29,6 @@ vi.mock('@/features/crm/queries', () => ({
   useAiConfigsQuery: vi.fn(() => ({ ...aiConfigsState, refetch })),
   useIgnoreRulesQuery: vi.fn(() => ({ data: [] })),
   useFirefliesHealth: vi.fn(() => ({ data: false })),
-  useUpdateAiConfigMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }))
 vi.mock('@/auth/auth', () => ({ useAuth: vi.fn(() => ({ isAdmin: false })) }))
 

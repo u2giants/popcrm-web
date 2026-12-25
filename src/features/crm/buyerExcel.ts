@@ -92,7 +92,9 @@ export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDe
   return edits
 }
 
-export async function exchange(file?: File) {
+/** Exports the template, or imports a file once `confirmChanges` approves the number of changes. */
+export async function exchange(upload?: { file: File, confirmChanges: (count: number) => Promise<boolean> }) {
+  const file = upload?.file
   const { fetchAllContacts, fetchDepartments, importBuyerDepartment } = await import('./api')
   const book = new Workbook()
   if (file) {
@@ -101,7 +103,7 @@ export async function exchange(file?: File) {
     catch { throw Error('Cannot read this file. Choose a saved .xlsx template.') }
   }
   const [contacts, departments] = await Promise.all([fetchAllContacts(), fetchDepartments()])
-  if (!file) {
+  if (!upload) {
     const output = template(contacts, departments)
     await output.worksheets[0].protect('', { autoFilter: true })
     const link = document.createElement('a')
@@ -113,7 +115,7 @@ export async function exchange(file?: File) {
   }
   const edits = changes(book, contacts, departments)
   if (!edits.length) return 'No department changes found.'
-  if (!window.confirm('Update department assignments for ' + edits.length + ' buyers?')) return
+  if (!(await upload.confirmChanges(edits.length))) return
   const staleCodes = new Set(['23514', 'PT409', '23503', 'P0002'])
   let saved = 0
   for (const { id, department, previousDepartmentId, row } of edits) {

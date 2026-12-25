@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Combobox, type ComboOption } from '@/components/app/Combobox'
-import { listData, useAllContactsQuery, useCreateTaskMutation, useCustomerPickerQuery } from '@/features/crm/queries'
+import { listData, useAllContactsQuery, useContactsForCustomerQuery, useCreateTaskMutation, useCustomerPickerQuery } from '@/features/crm/queries'
 import { customerLabel, idOf } from '@/features/crm/format'
 import { isSelectableCustomer } from '@/features/crm/pages/_shared'
 import { logError } from '@/lib/errors'
@@ -33,15 +33,21 @@ export function CreateTaskDialog({ open, onClose }: { open: boolean; onClose: ()
 
 function TaskForm({ onClose }: { onClose: () => void }) {
   const retailers = listData(useCustomerPickerQuery(-1).data)
-  // The form only exists while the dialog is open, so the contact picker is
-  // naturally gated to open dialogs.
-  const contacts = listData(useAllContactsQuery(-1).data)
   const createTask = useCreateTaskMutation()
   const [title, setTitle] = useState('')
   const [dueAt, setDueAt] = useState('')
   const [retailerId, setRetailerId] = useState('')
   const [contactId, setContactId] = useState('')
   const [body, setBody] = useState('')
+  // The form only exists while the dialog is open, so the contact picker is
+  // naturally gated to open dialogs. Once a customer is chosen only that
+  // customer's contacts are asked for (#120); a full list that is already
+  // loaded fills the picker until they arrive.
+  const allContactsQuery = useAllContactsQuery(-1, !retailerId)
+  const customerContactsQuery = useContactsForCustomerQuery(retailerId)
+  const contactsQuery = retailerId ? customerContactsQuery : allContactsQuery
+  const contacts = listData(contactsQuery.data ?? allContactsQuery.data)
+  const contactsLoading = contactsQuery.isLoading && !contacts.length
 
   const customerOptions = useMemo<ComboOption[]>(
     () => retailers.filter((r) => isSelectableCustomer(r.status)).map((r) => ({ value: r.id, label: customerLabel(r) })),
@@ -51,8 +57,8 @@ function TaskForm({ onClose }: { onClose: () => void }) {
     () =>
       contacts
         .filter((c) => !retailerId || idOf(c.retailer) === retailerId)
-        .map((c) => ({ value: c.id, label: c.name || '—', hint: c.email ?? undefined }))
-        .slice(0, 200),
+        // Every match is offered; Combobox caps what it draws and searches the rest.
+        .map((c) => ({ value: c.id, label: c.name || '—', hint: c.email ?? undefined })),
     [contacts, retailerId],
   )
 
@@ -110,7 +116,13 @@ function TaskForm({ onClose }: { onClose: () => void }) {
         </div>
         <div className="grid gap-1">
           <Label>Contact</Label>
-          <Combobox options={contactOptions} value={contactId} onChange={setContactId} placeholder="Select contact" />
+          <Combobox
+            options={contactOptions}
+            value={contactId}
+            onChange={setContactId}
+            placeholder={contactsLoading ? 'Loading contacts…' : 'Select contact'}
+            emptyText={contactsLoading ? 'Loading contacts…' : 'No matches'}
+          />
         </div>
         <div className="grid gap-1">
           <Label htmlFor="nt-body">Details</Label>
