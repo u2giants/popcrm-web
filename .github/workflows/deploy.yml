@@ -17,6 +17,10 @@ on:
       - '.claudeignore'
       - '.cursorignore'
       - '.copilotignore'
+      # Automatic copy of popcre/shared-db; the app never reads it. It started
+      # 188 of the 200 releases before 2026-12-24 (#101). A push that also
+      # changes app files still releases. scripts/test-release-paths.sh guards this.
+      - 'shared-db/**'
   workflow_dispatch:
 
 concurrency:
@@ -48,6 +52,8 @@ jobs:
         run: ./scripts/check-workflow-shell.sh
       - name: Prove the live-version check (matching passes, deliberately stale fails)
         run: bash scripts/test-verify-live-version.sh
+      - name: Check that copied shared-db files stay out of releases
+        run: bash scripts/test-release-paths.sh
       - name: Lint
         run: npm run lint
       # The suite must run here, not just on a developer's machine. A Vitest

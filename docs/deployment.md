@@ -55,7 +55,12 @@ commit + timestamp are also shown in the app header (top bar).
 
 To release: merge/commit to `main`. That's it. Documentation / AI-context-only
 changes (`docs/**`, `**/*.md`, `.claudeignore`, `.cursorignore`, `.copilotignore`)
-are path-ignored and do not trigger a build.
+and automatic copies of the shared database repository (`shared-db/**`) are
+path-ignored and do not trigger a build. A push that also changes any other file
+still releases. `scripts/test-release-paths.sh` guards the `shared-db/**` rule.
+
+`version.json` can therefore be older than the newest commit on `main`. That is
+correct, not a failed release: compare it with the last commit that released.
 
 ## Topology (the facts an owner needs to audit / recreate)
 

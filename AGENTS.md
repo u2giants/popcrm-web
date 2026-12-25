@@ -8,7 +8,7 @@ This file is a router: it routes, it does not contain. Detail moved out of here 
 
 ## Standing rules (never skip)
 
-- **Single-branch model:** commit directly to `main`; no feature branches. Documentation / AI-context-only changes (`docs/**`, `**/*.md`, `.claudeignore`, `.cursorignore`, `.copilotignore`) skip the build. Never push a `main` that fails `npm run lint` or `npm test`.
+- **Single-branch model:** commit directly to `main`; no feature branches. Documentation / AI-context-only changes (`docs/**`, `**/*.md`, `.claudeignore`, `.cursorignore`, `.copilotignore`) and automatic `shared-db/**` copies skip the build. Never push a `main` that fails `npm run lint` or `npm test`.
 - **Every database/schema change starts in canonical [`popcre/shared-db`](https://github.com/popcre/shared-db)** (branch + PR + timestamped migration, preview-first, the AI merges it). No app-side DDL, dashboard SQL, or local migrations here. Full gatekeeper rules and query-performance contract: [`docs/agents-reference.md`](docs/agents-reference.md).
 - **The `hetz` host/OS layer is owned by Ansible** ([`u2giants/ansible`](https://github.com/u2giants/ansible)); app layer only here. Scope: Ansible owns the host, Coolify owns the apps.
 - **No secrets in this repo.** Values live in 1Password vault `vibe_coding` ([`docs/1password.md`](docs/1password.md)) or CI secrets; never in chat, files, or commits.
