@@ -114,7 +114,6 @@ describe('contact sync links only a real customer domain (#99)', () => {
       },
     })
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
     await main(['node', 'worker', 'contact-sync'], BASE_ENV, { supabaseClient: fake })
     return (fake.rows.get('core.contact_company') || []).map((link) => link.company_id)
   }

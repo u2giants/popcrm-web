@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWorkerHttpHandler } from './crm-worker-supabase.mjs'
 import { CLIENT_ERROR_MAX_BODY_BYTES, createClientErrorReceiver } from './lib/client-error.mjs'
+import { setLogJob } from './lib/log.mjs'
 
 const report = {
   area: 'ContactDrawer.saveEdit',
@@ -17,8 +18,6 @@ const profile = (id) => ({ id: `profile-${id}`, auth_user_id: id, status: 'activ
 let server
 let url
 let lines
-let logError
-let logWarn
 let verifyToken
 let loadProfile
 let processFireflies
@@ -27,8 +26,7 @@ let processFireflies
 beforeEach(async () => {
   lines = []
   vi.spyOn(console, 'log').mockImplementation((line) => { lines.push(line) })
-  logError = vi.fn()
-  logWarn = vi.fn()
+  setLogJob('fireflies-server')
   verifyToken = vi.fn(async (token) => (token === 'bad' ? null : { id: token }))
   loadProfile = vi.fn(async (token) => profile(token))
   processFireflies = vi.fn(async () => ({ finished: Promise.resolve() }))
@@ -39,8 +37,6 @@ beforeEach(async () => {
     loadProfile,
     processFireflies,
     commit: 'abc1234',
-    logError,
-    logWarn,
   }))
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   url = `http://127.0.0.1:${server.address().port}`
@@ -196,8 +192,6 @@ describe('a flood of reports', () => {
     await Promise.all(flood)
     // Refusals write nothing, so a flood cannot fill the log either.
     expect(lines).toEqual([])
-    expect(logWarn).not.toHaveBeenCalled()
-    expect(logError).not.toHaveBeenCalled()
   })
 
   it('a check that hangs is answered in time but keeps its place', async () => {
@@ -228,8 +222,6 @@ describe('a flood of reports', () => {
       now: () => 0,
     })
     for (let i = 0; i < 20; i++) expect(await receive({ authorization: 'Bearer person-a', body: report })).toBe(503)
-    expect(log.mock.calls).toEqual([
-      ['{"level":"warn","job":"fireflies-server","event":"client_error_not_checked","name":"Error"}'],
-    ])
+    expect(log.mock.calls).toEqual([['warn', 'client_error_not_checked', { name: 'Error' }]])
   })
 })
