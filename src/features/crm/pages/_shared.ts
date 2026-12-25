@@ -3,6 +3,7 @@ import { CONTACT_TITLES } from '@/features/crm/constants'
 import type { ComboOption } from '@/components/app/Combobox'
 import type { EditOption } from '@/components/app/DataTable'
 import type { Retailer } from '@/lib/types'
+import { domainOf, splitAliases } from '../../../../shared/crm-rules/domains.mjs'
 
 // Build a sorted, de-duplicated list of filter options from a record set.
 export function uniqueValues<T>(
@@ -139,28 +140,14 @@ export function effectiveCustomerStatus(
   return 'UNASSIGNED'
 }
 
-/**
- * Split a customer's routing aliases exactly the way the email worker does
- * (`splitAliases` in `workers/crm-worker-supabase.mjs`): comma / newline /
- * semicolon separated, trimmed, blanks dropped. Whitespace is NOT a separator
- * and a leading `@` is NOT stripped — a space-separated pair is one alias and
- * never matches a bare domain, because that is how real routing behaves. The
- * worker decides routing, so every screen must read aliases through this one
- * rule (#55). Case is preserved here; comparisons lowercase, as the worker's
- * do.
- */
-export function splitAliases(v: string | null | undefined): string[] {
-  return String(v || '')
-    .split(/[,\n;]/)
-    .map((x) => x.trim())
-    .filter(Boolean)
-}
+// Domain and alias rules live in shared/crm-rules so every screen and the email
+// worker give the same answer (#55, #99).
+export { splitAliases, domainOf as domainOfAddress }
 
 /**
- * Every domain the email worker treats as a customer's own: each customer's
- * routing aliases plus its primary domain. Emails whose sender sits on one of
- * these are customer mail; everything else (internal staff, personal accounts)
- * is noise the routing page hides until asked for.
+ * Every domain and alias stored on these customers, lowercased, for exact
+ * lookups only. To decide whether a sender belongs to a customer use
+ * `customerOwnsDomain` (shared/crm-rules), which also accepts subdomains.
  */
 export function customerDomainSet(customers: Retailer[]): Set<string> {
   const set = new Set<string>()
@@ -170,11 +157,4 @@ export function customerDomainSet(customers: Retailer[]): Set<string> {
     if (d) set.add(d)
   }
   return set
-}
-
-/** The lowercased domain of an email address; '' when there is no @. */
-export function domainOfAddress(address: string | null | undefined): string {
-  const s = String(address ?? '').trim().toLowerCase()
-  const at = s.lastIndexOf('@')
-  return at >= 0 ? s.slice(at + 1) : ''
 }

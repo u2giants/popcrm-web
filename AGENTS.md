@@ -79,7 +79,7 @@ Notes:
 
 ## Repository structure
 
-Project-owned: `src/app/` (shell + router), `src/components/app/` (shared building blocks), `src/features/crm/` (domain: data context, api, pages, drawers), `src/auth/`, `src/pages/`, `src/lib/`, `docs/`, `.github/workflows/`, root config (`Dockerfile`, `nginx.conf`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `package.json`). Full tree with per-file detail: [`docs/agents-reference.md`](docs/agents-reference.md). Build artifacts / ignored: `dist/`, `node_modules/`.
+Project-owned: `src/app/` (shell + router), `src/components/app/` (shared building blocks), `src/features/crm/` (domain: data context, api, pages, drawers), `src/auth/`, `src/pages/`, `src/lib/`, `shared/crm-rules/` (domain, alias and subject rules used by both the website and `workers/`; never write a second copy), `docs/`, `.github/workflows/`, root config (`Dockerfile`, `nginx.conf`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `package.json`). Full tree with per-file detail: [`docs/agents-reference.md`](docs/agents-reference.md). Build artifacts / ignored: `dist/`, `node_modules/`.
 
 ## Prime Directive: custom-code boundary
 
@@ -89,6 +89,7 @@ Our custom code lives here:
 - `src/components/app/`
 - `src/features/`
 - `src/auth/`, `src/pages/`, `src/lib/`
+- `shared/crm-rules/`
 - `docs/`
 - `.github/workflows/`
 - root config: `Dockerfile`, `nginx.conf`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `package.json`

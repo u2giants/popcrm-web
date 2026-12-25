@@ -23,6 +23,7 @@ vi.mock('@/features/crm/components/DomainRoutingPanel', () => ({
 const state = vi.hoisted(() => ({
   counts: { needs_company: 251, needs_department: 0, needs_program: 0, routed: 0, skipped: 0, all: 251 },
   emails: [] as CrmEmailMessage[],
+  customers: [] as Array<{ id: string; name: string; domain: string | null; routing_aliases: string | null }>,
   pageArgs: [] as Array<[string, number, number]>,
 }))
 
@@ -41,7 +42,7 @@ vi.mock('@/features/crm/queries', () => ({
   useDepartmentsQuery: () => ({ data: [] }),
   useCustomerPickerQuery: () => ({ data: [] }),
   useOpportunitiesQuery: () => ({ data: [] }),
-  useRetailersQuery: () => ({ data: [] }),
+  useRetailersQuery: () => ({ data: state.customers }),
   useFirefliesHealth: () => ({ data: true }),
   useUpdateEmailMutation: () => ({ mutateAsync: vi.fn() }),
 }))
@@ -68,6 +69,7 @@ describe('Email Routing page clamps its page when a stage shrinks (issue #47)', 
   afterEach(() => {
     cleanup()
     state.pageArgs.length = 0
+    state.customers = []
     state.counts = { needs_company: 251, needs_department: 0, needs_program: 0, routed: 0, skipped: 0, all: 251 }
   })
 
@@ -92,5 +94,33 @@ describe('Email Routing page clamps its page when a stage shrinks (issue #47)', 
     expect(screen.getByText('Welcome to the queue')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull()
+  })
+})
+
+describe('Email Routing hides only senders no customer owns (issue #99)', () => {
+  afterEach(() => {
+    cleanup()
+    state.customers = []
+  })
+
+  it('keeps a subdomain sender visible and hides a look-alike domain', () => {
+    state.customers = [{ id: 'c1', name: 'Smart', domain: 'smart.example', routing_aliases: 'smart.onhost.example' }]
+    state.emails = [
+      { ...email('e1', 'From a subdomain'), sender: 'buyer@mail.smart.example' },
+      { ...email('e2', 'From an alias'), sender: 'buyer@smart.onhost.example' },
+      { ...email('e3', 'From a look-alike'), sender: 'someone@art.example' },
+      { ...email('e4', 'From the mail host'), sender: 'someone@onhost.example' },
+    ]
+    render(<MemoryRouter><EmailRoutingPage /></MemoryRouter>)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /needs company/i }))
+
+    expect(screen.getByText('From a subdomain')).toBeTruthy()
+    expect(screen.getByText('From an alias')).toBeTruthy()
+    expect(screen.queryByText('From a look-alike')).toBeNull()
+    expect(screen.queryByText('From the mail host')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show non-customer senders' }))
+    expect(screen.getByText('From a look-alike')).toBeTruthy()
+    expect(screen.getByText('From the mail host')).toBeTruthy()
   })
 })

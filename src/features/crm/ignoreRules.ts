@@ -5,39 +5,24 @@
 // the same normalisation the Customer drawer uses.
 import { isDomainShape, normalizeDomainInput } from '@/features/crm/domainSuggestion'
 import type { CrmIgnoreRule } from '@/lib/types'
-
-// The worker strips these prefixes from a subject before matching it
-// (workers/lib/worker-foundation.mjs normalizeSubject), so a pattern that is
-// nothing but prefixes matches arbitrary substrings ("Re:" sits inside
-// "Store: hours") instead of a real subject.
-const SUBJECT_PREFIX = /^(回复:|回覆:|re:|fw:|fwd:)\s*/i
+import { normalizeSubject } from '../../../shared/crm-rules/domains.mjs'
 
 export type IgnoreRuleType = 'EMAIL_ADDRESS' | 'DOMAIN' | 'SUBJECT'
 
 export const MIN_SUBJECT_PATTERN_LENGTH = 6
 
-/** Trimmed value with every reply/forward prefix removed ("" = prefixes only). */
-export function stripSubjectPrefixes(value: string): string {
-  let out = value.trim()
-  let previous: string
-  do {
-    previous = out
-    out = out.replace(SUBJECT_PREFIX, '').trim()
-  } while (out !== previous)
-  return out
-}
-
 /**
  * Why a subject pattern cannot become a rule, or null when it can: shorter
- * than 6 characters, or nothing but reply/forward prefixes (the 'Re:' audit
- * case — such a rule hides far too much mail).
+ * than 6 characters, or nothing but reply/forward prefixes. The worker strips
+ * those from a subject before matching it, so "Re:" would match arbitrary text
+ * ("Store: hours") and hide far too much mail.
  */
 export function subjectPatternProblem(value: string): string | null {
   const pattern = value.trim()
   if (pattern.length < MIN_SUBJECT_PATTERN_LENGTH) {
     return `Subject patterns need at least ${MIN_SUBJECT_PATTERN_LENGTH} characters — shorter ones would hide too much mail.`
   }
-  if (!stripSubjectPrefixes(pattern)) {
+  if (!normalizeSubject(pattern)) {
     return 'A subject made only of reply or forward prefixes (Re:, Fwd:) would hide far too much mail — enter the real subject text.'
   }
   return null

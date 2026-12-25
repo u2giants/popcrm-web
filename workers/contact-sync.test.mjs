@@ -105,6 +105,34 @@ describe('contact sync backfills missing company links (#69)', () => {
   })
 })
 
+describe('contact sync links only a real customer domain (#99)', () => {
+  async function linksFor(customers, sender) {
+    const fake = createFakeSupabase({
+      tables: {
+        'crm.email_message': [{ id: 'email-1', subject: 'Hello', sender, recipients: '' }],
+        'core.customer': customers.map((c) => ({ name: c.id, routing_aliases: null, customer_status: 'ACTIVE_CUSTOMER', ...c })),
+      },
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await main(['node', 'worker', 'contact-sync'], BASE_ENV, { supabaseClient: fake })
+    return (fake.rows.get('core.contact_company') || []).map((link) => link.company_id)
+  }
+
+  it('does not link a contact whose domain is only contained in a customer domain or alias', async () => {
+    const customers = [{ id: 'smart', domain: 'smart.example', routing_aliases: 'smart.onhost.example' }]
+    expect(await linksFor(customers, 'someone@art.example')).toEqual([])
+    expect(await linksFor(customers, 'someone@onhost.example')).toEqual([])
+    expect(await linksFor(customers, 'someone@mail.smart.example')).toEqual(['smart'])
+  })
+
+  it('links a shared domain to its holder and leaves an ambiguous one alone', async () => {
+    const banner = { id: 'banner', domain: null, routing_aliases: 'shared.example' }
+    expect(await linksFor([banner, { id: 'parent', domain: 'shared.example' }], 'someone@shared.example')).toEqual(['parent'])
+    expect(await linksFor([{ id: 'one', domain: 'shared.example' }, { id: 'two', domain: 'shared.example' }], 'someone@shared.example')).toEqual([])
+  })
+})
+
 describe('route results always carry a routing method (#69)', () => {
   it('an unrouted recheck result carries routing_method: null, clearing a stale skip label', async () => {
     // A classified domain (so the message is customer mail, not skipped) that

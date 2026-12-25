@@ -11,26 +11,6 @@ const STATUS_PRIORITY = {
   SKIPPED: -1,
 }
 
-export function domainOf(address) {
-  return String(address || '').split('@')[1]?.toLowerCase() || ''
-}
-
-export function domainCandidates(domain) {
-  const parts = String(domain || '').toLowerCase().split('.').filter(Boolean)
-  if (parts.length <= 2) return parts.length ? [parts.join('.')] : []
-  return [parts.join('.'), parts.slice(-2).join('.')]
-}
-
-export function normalizeSubject(subject) {
-  let normalized = subject || ''
-  let previous
-  do {
-    previous = normalized
-    normalized = normalized.replace(/^(回复:|回覆:|RE:|FW:|Fwd:)\s*/i, '').trim()
-  } while (normalized !== previous)
-  return normalized
-}
-
 export function extractAddresses(text) {
   const matches = String(text || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []
   return [...new Set(matches)].map((address) => address.toLowerCase())
