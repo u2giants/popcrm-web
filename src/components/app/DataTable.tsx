@@ -205,6 +205,11 @@ export function DataTable<T>({
     return typeof col.editOptions === 'function' ? col.editOptions(row) : col.editOptions
   }
 
+  /** Could staff have picked this value on this row by hand? Drag-copy writes nothing else (issue #128). */
+  function canTakeValue(col: Column<T>, row: T, value: string): boolean {
+    return (!!col.allowCustomEditValue && value !== '') || editOptionsFor(col, row).some((o) => o.value === value)
+  }
+
   const activeFilterEntries = useMemo(
     () => Object.entries(filterSets).filter(([, v]) => v.length > 0),
     [filterSets],
@@ -630,6 +635,13 @@ export function DataTable<T>({
     return option?.label ?? (col.allowCustomEditValue ? value : 'the copied value')
   }
 
+  function reportSkippedRows(count: number) {
+    if (count === 0) return
+    toast.info(count === 1
+      ? '1 row skipped: that choice is not available for it.'
+      : `${count.toLocaleString()} rows skipped: that choice is not available for them.`)
+  }
+
   // Spreadsheet-style fill: drag the handle down/up the same column to copy a value.
   function onFillDown(e: React.MouseEvent, key: string, sourceRowId: string, value: string) {
     e.preventDefault()
@@ -654,20 +666,25 @@ export function DataTable<T>({
       const lo = Math.min(startIndex, f.throughIndex)
       const hi = Math.max(startIndex, f.throughIndex)
       const col = byKey[f.key]
-      const targets = pageRows.slice(lo, hi + 1).filter((row) => {
-        const current = col?.editValue ? String(col.editValue(row) ?? '') : ''
-        return current !== f.value
-      })
-      if (targets.length === 0) return
+      if (!col) return
+      const changing = pageRows.slice(lo, hi + 1).filter((row) => String(col.editValue?.(row) ?? '') !== f.value)
+      const targets = changing.filter((row) => canTakeValue(col, row, f.value))
+      const skipped = changing.length - targets.length
+      if (targets.length === 0) {
+        reportSkippedRows(skipped)
+        return
+      }
       // One changed row is an ordinary single edit; the page reports it.
       if (targets.length === 1) {
         await onCellEdit(targets[0], f.key, f.value)
+        reportSkippedRows(skipped)
         return
       }
       const result = await runBulk(() => writeRows(targets, (row) => onCellEdit(row, f.key, f.value, { bulk: true }), {
         concurrency: BULK_CONCURRENCY,
       }))
       reportManyRowSave(result, fillLabel(col, pageRows[startIndex], f.value), 'DataTable.onFillDown')
+      reportSkippedRows(skipped)
     }
     stopFill.current = () => {
       window.removeEventListener('mousemove', onMove)
@@ -706,8 +723,11 @@ export function DataTable<T>({
     const target = pageRows[idx + 1]
     if (!target) return
     const col = byKey[key]
-    const current = col?.editValue ? String(col.editValue(target) ?? '') : ''
-    if (current === value) return
+    if (!col || String(col.editValue?.(target) ?? '') === value) return
+    if (!canTakeValue(col, target, value)) {
+      reportSkippedRows(1)
+      return
+    }
     void onCellEdit(target, key, value)
   }
 
