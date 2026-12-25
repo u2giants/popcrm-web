@@ -51,7 +51,9 @@ before reaching the broken tail. Removed 2026-08-13; the gate now runs in CI too
 
 Every release is traceable from: GitHub Actions run history → the `sha-<commit>`
 tag in GHCR → Coolify's deployment history → the repo commit. The running build's
-commit + timestamp are also shown in the app header (top bar).
+commit + timestamp are also shown in the app header (top bar), read from meta tags
+in `index.html` so that a new commit number never renames unchanged files
+(`node scripts/check-build-file-names.mjs` checks this).
 
 To release: merge/commit to `main`. That's it. Documentation / AI-context-only
 changes (`docs/**`, `**/*.md`, `.claudeignore`, `.cursorignore`, `.copilotignore`)

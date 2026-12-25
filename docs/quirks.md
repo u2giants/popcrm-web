@@ -41,6 +41,8 @@ The Docker build context excludes `.git` (`.dockerignore`), so git is unavailabl
 Why:
 The app header shows the deployed commit + NYC time; without build args the stamp would be empty in CI builds.
 
+The stamp is written into `index.html` as `build-commit` / `build-date` meta tags, never into the code with `define`. A commit number inside a bundle renamed that file and every file importing it on each release, so browsers re-downloaded an unchanged app (issue #121). It is not read from `/version.json`, which describes the server and may be newer than an open tab. `scripts/check-build-file-names.mjs` fails if file names change with the commit number.
+
 Do not change because:
 Removing the env path silently blanks the build stamp in production.
 

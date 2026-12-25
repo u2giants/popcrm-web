@@ -22,22 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { initials } from '@/features/crm/format'
 import { ImpersonationDialog } from '@/components/app/ImpersonationDialog'
-
-const COMMIT_HASH = typeof __COMMIT_HASH__ === 'string' ? __COMMIT_HASH__ : ''
-const COMMIT_DATE = (() => {
-  if (typeof __COMMIT_DATE__ !== 'string' || !__COMMIT_DATE__) return ''
-  const d = new Date(__COMMIT_DATE__)
-  if (Number.isNaN(d.getTime())) return ''
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short',
-  }).format(d)
-})()
+import { readBuildLabel } from '@/components/app/buildLabel'
 
 export function AppHeader({
   onOpenMobileNav,
@@ -55,6 +40,7 @@ export function AppHeader({
   onToggleDensity: () => void
 }) {
   const { user, isAdmin, impersonating, logout } = useAuth()
+  const [buildLabel] = useState(readBuildLabel)
   const [impersonateOpen, setImpersonateOpen] = useState(false)
   const queryClient = useQueryClient()
   const crmFetches = useIsFetching({ queryKey: crmKeys.all })
@@ -100,15 +86,17 @@ export function AppHeader({
         </Tooltip>
 
         {/* Build identity */}
-        {COMMIT_HASH ? (
+        {buildLabel ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <div className="hidden flex-col items-end leading-tight md:flex">
-                <span className="font-mono text-[10.5px] text-muted-foreground">#{COMMIT_HASH}</span>
-                <span className="text-[10px] text-muted-foreground">{COMMIT_DATE}</span>
+                <span className="font-mono text-[10.5px] text-muted-foreground">#{buildLabel.commit}</span>
+                <span className="text-[10px] text-muted-foreground">{buildLabel.date}</span>
               </div>
             </TooltipTrigger>
-            <TooltipContent>Build commit · {COMMIT_DATE}</TooltipContent>
+            <TooltipContent>
+              Build commit{buildLabel.date ? ` · ${buildLabel.date}` : ''}
+            </TooltipContent>
           </Tooltip>
         ) : null}
 
