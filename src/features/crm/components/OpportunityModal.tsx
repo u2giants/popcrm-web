@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { toast } from 'sonner'
 import {
   ChevronLeft,
@@ -10,18 +10,22 @@ import {
   Sparkles,
   Send,
   FileText,
-  Flag,
-  Building2,
-  CalendarDays,
-  Package,
-  Tag,
-  DollarSign,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { askOpportunityAi } from '@/features/crm/api'
-import { listData, useArchiveOpportunityMutation, useCreateNoteMutation, useNotesQuery, useSetOpportunityStageMutation, useTasksQuery } from '@/features/crm/queries'
+import {
+  listData,
+  useArchiveOpportunityMutation,
+  useCreateNoteMutation,
+  useEmailsForQuery,
+  useMeetingsQuery,
+  useNotesQuery,
+  useSetOpportunityStageMutation,
+  useTasksQuery,
+} from '@/features/crm/queries'
 import { OPPORTUNITY_STAGES, stageChipClass } from '@/features/crm/constants'
 import { formatDate, formatAmount, idOf, label, relatedName } from '@/features/crm/format'
 import { cn } from '@/lib/utils'
@@ -29,31 +33,13 @@ import { NameAvatar } from '@/components/app/NameAvatar'
 import { logError } from '@/lib/errors'
 import type { CrmOpportunity } from '@/lib/types'
 
-// Colored field tile — icon + label + value
-function FieldRow({
-  icon,
-  iconColor,
-  fieldLabel,
-  value,
-}: {
-  icon: React.ReactNode
-  iconColor: string
-  fieldLabel: string
-  value: React.ReactNode
-}) {
-  const bg = `color-mix(in oklch, ${iconColor} 15%, transparent)`
-  return (
-    <div className="flex items-center gap-[10px] py-[5px]">
-      <span
-        className="flex size-[28px] shrink-0 items-center justify-center rounded-[7px]"
-        style={{ background: bg, color: iconColor }}
-      >
-        {icon}
-      </span>
-      <span className="w-[130px] shrink-0 text-[11.5px] text-muted-foreground">{fieldLabel}</span>
-      <span className="min-w-0 flex-1 text-[12.5px] font-[500] text-foreground">{value || '—'}</span>
-    </div>
-  )
+// Toasts sit outside the dialog and, while it is open, let clicks through to its
+// backdrop, so the event target cannot tell them apart; compare positions.
+function isOnToast({ clientX, clientY }: { clientX: number; clientY: number }) {
+  return [...document.querySelectorAll('[data-sonner-toast]')].some((toast) => {
+    const box = toast.getBoundingClientRect()
+    return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
+  })
 }
 
 export function OpportunityModal({
@@ -63,62 +49,50 @@ export function OpportunityModal({
   row: CrmOpportunity | null
   onClose: () => void
 }) {
-  const ref = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const close = useCallback(() => {
-    setExpanded(false)
-    onClose()
-  }, [onClose])
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') close()
-    }
-    if (row) document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [row, close])
-
-  // Prevent body scroll while open
-  useEffect(() => {
-    document.body.style.overflow = row ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
-  }, [row])
+  // Opened from a row or card, not a DialogTrigger, so the shared dialog has
+  // nothing to return focus to on close; remember what had it.
+  const opener = useRef<HTMLElement | null>(null)
 
   if (!row) return null
 
+  function close() {
+    setExpanded(false)
+    onClose()
+  }
+
   return (
-    // Scrim
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-[2vw]"
-      style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(2px)' }}
-      onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}
-    >
-      {/* Modal shell */}
-      <div
-        ref={ref}
-        className="flex flex-col overflow-hidden bg-card shadow-[var(--shadow-lg)]"
+    <Dialog open onOpenChange={(open) => { if (!open) close() }}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="flex max-w-none flex-col gap-0 overflow-hidden border-0 bg-card p-0 shadow-[var(--shadow-lg)] sm:max-w-none"
         style={{
           width: expanded ? '100vw' : 'min(1160px, 96vw)',
           height: expanded ? '100vh' : 'min(880px, 92vh)',
           borderRadius: expanded ? 0 : 16,
-          animation: 'modal-pop 200ms cubic-bezier(0.22,0.61,0.36,1)',
           transition: 'width 180ms ease, height 180ms ease, border-radius 180ms ease',
         }}
-        role="dialog"
-        aria-modal="true"
+        onOpenAutoFocus={(e) => {
+          const active = document.activeElement
+          const content = e.currentTarget as HTMLElement | null
+          if (active instanceof HTMLElement && !content?.contains(active)) opener.current = active
+        }}
+        onPointerDownOutside={(e) => {
+          // Clicking a toast must not close the window and lose an unsent comment.
+          if (isOnToast(e.detail.originalEvent)) e.preventDefault()
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          opener.current?.focus()
+        }}
       >
         {/* Keyed by the program: an unsent comment or the last AI answer must
             not carry over to another program (#59) — sendComment posts to
             row.id, so a leaked draft would land on the wrong program. */}
         <ModalInner key={row.id} row={row} onClose={close} expanded={expanded} onToggleExpand={() => setExpanded((e) => !e)} />
-      </div>
-      <style>{`
-        @keyframes modal-pop {
-          from { opacity: 0; transform: scale(0.97); }
-          to   { opacity: 1; transform: scale(1); }
-        }
-      `}</style>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -133,8 +107,14 @@ function ModalInner({
   expanded: boolean
   onToggleExpand: () => void
 }) {
-  const notes = listData(useNotesQuery(-1).data)
-  const tasks = listData(useTasksQuery(-1).data)
+  // This program's own email count from the server (#40): the full-history
+  // total, not the matched rows inside the company-wide newest-500 feed.
+  const emailsQuery = useEmailsForQuery({ opportunityId: row.id }, 1)
+  const meetings = useMeetingsQuery(-1).data
+  const notesData = useNotesQuery(-1).data
+  const tasksData = useTasksQuery(-1).data
+  const notes = listData(notesData)
+  const tasks = listData(tasksData)
   const createNoteMutation = useCreateNoteMutation()
   const setStageMutation = useSetOpportunityStageMutation()
   const archiveMutation = useArchiveOpportunityMutation()
@@ -146,19 +126,33 @@ function ModalInner({
   const [aiAnswer, setAiAnswer] = useState('')
   const [asking, setAsking] = useState(false)
   const aiRef = useRef<HTMLDivElement>(null)
+  const questionRef = useRef<HTMLInputElement>(null)
 
-  const relatedNotes = useMemo(
-    () => notes.filter((n) => idOf(n.opportunity) === row.id).slice(0, 20),
-    [notes, row.id],
-  )
-  const relatedTasks = useMemo(
-    () => tasks.filter((t) => idOf(t.opportunity) === row.id).slice(0, 10),
-    [tasks, row.id],
-  )
+  const programNotes = useMemo(() => notes.filter((n) => idOf(n.opportunity) === row.id), [notes, row.id])
+  const programTasks = useMemo(() => tasks.filter((t) => idOf(t.opportunity) === row.id), [tasks, row.id])
+  const relatedNotes = programNotes.slice(0, 20)
+  const relatedTasks = programTasks.slice(0, 10)
 
-  async function askAi(questionOverride?: string) {
-    const question = (questionOverride ?? aiQuestion).trim() || window.prompt('Ask AI about this program')?.trim()
-    if (!question || asking) return
+  // null (rendered '—') when a count could not be read — never a false 0.
+  // Meeting notes have no program link, so the honest count is customer-wide
+  // and is labeled that way (#59) — and never counted when the program has no
+  // customer, which would match every no-customer meeting.
+  const customerId = idOf(row.retailer)
+  const related = {
+    emails: emailsQuery.isError ? null : emailsQuery.total,
+    meetings: customerId && meetings ? meetings.filter((m) => idOf(m.retailer) === customerId).length : null,
+    notes: notesData ? programNotes.length : null,
+    tasks: tasksData ? programTasks.length : null,
+  }
+  const activityCount = related.notes === null || related.tasks === null ? null : related.notes + related.tasks
+
+  async function askAi() {
+    if (asking) return
+    const question = aiQuestion.trim()
+    if (!question) {
+      questionRef.current?.focus()
+      return
+    }
     setAiQuestion(question)
     setAsking(true)
     setAiAnswer('')
@@ -296,8 +290,9 @@ function ModalInner({
         </button>
       </div>
 
-      {/* Body: left main + right activity */}
-      <div className="flex min-h-0 flex-1">
+      {/* Body: left main + right activity. Below lg only the Ask AI box of the
+          activity pane shows, under the main pane. */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Left pane */}
         <ScrollArea className="min-h-0 flex-1">
           <div className="px-[32px] py-[24px]">
@@ -308,9 +303,9 @@ function ModalInner({
                   Program
                 </span>
               </div>
-              <h1 className="text-[24px] font-[700] leading-tight tracking-[-0.025em] text-foreground">
-                {row.name || 'Untitled program'}
-              </h1>
+              <DialogTitle asChild className="text-[24px] font-[700] leading-tight tracking-[-0.025em] text-foreground">
+                <h1>{row.name || 'Untitled program'}</h1>
+              </DialogTitle>
               <p className="mt-[4px] text-[13px] text-muted-foreground">
                 {relatedName(row.retailer)}
                 {relatedName(row.department) !== '—' ? ` · ${relatedName(row.department)}` : ''}
@@ -377,19 +372,24 @@ function ModalInner({
               </section>
             ) : null}
 
-            {/* Colored field tiles */}
+            {/* Related activity */}
             <section className="mb-[20px]">
-              <h3 className="mb-[6px] text-[11.5px] font-[650] uppercase tracking-[0.05em] text-muted-foreground">
-                Fields
+              <h3 className="mb-[10px] text-[11.5px] font-[650] uppercase tracking-[0.05em] text-muted-foreground">
+                Related activity
               </h3>
-              <FieldRow icon={<Building2 className="size-[13px]" />} iconColor="oklch(0.60 0.15 200)" fieldLabel="Customer" value={relatedName(row.retailer)} />
-              <FieldRow icon={<Link2 className="size-[13px]" />} iconColor="oklch(0.61 0.16 245)" fieldLabel="Poppim project" value={relatedName(row.project)} />
-              <FieldRow icon={<DollarSign className="size-[13px]" />} iconColor="oklch(0.60 0.17 155)" fieldLabel="Est. value" value={formatAmount(row.amount)} />
-              <FieldRow icon={<Package className="size-[13px]" />} iconColor="oklch(0.62 0.15 165)" fieldLabel="Factory" value={relatedName(row.factory)} />
-              <FieldRow icon={<Tag className="size-[13px]" />} iconColor="oklch(0.64 0.15 130)" fieldLabel="Program type" value={label(row.program_type)} />
-              <FieldRow icon={<CalendarDays className="size-[13px]" />} iconColor="oklch(0.66 0.15 60)" fieldLabel="Close date" value={formatDate(row.close_date)} />
-              <FieldRow icon={<Flag className="size-[13px]" />} iconColor="oklch(0.62 0.16 25)" fieldLabel="Division" value={row.division} />
-              <FieldRow icon={<FileText className="size-[13px]" />} iconColor="oklch(0.62 0.17 300)" fieldLabel="Season / year" value={row.season_year} />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  ['Emails', related.emails],
+                  ['Customer meetings', related.meetings],
+                  ['Notes', related.notes],
+                  ['Tasks', related.tasks],
+                ].map(([name, count]) => (
+                  <div key={name} className="rounded-md border bg-card px-3 py-2 text-center">
+                    <div className="text-lg font-semibold tabular-nums">{count ?? '—'}</div>
+                    <div className="text-xs text-muted-foreground">{name}</div>
+                  </div>
+                ))}
+              </div>
             </section>
 
             {/* Move stage */}
@@ -420,15 +420,15 @@ function ModalInner({
         </ScrollArea>
 
         {/* Right activity pane */}
-        <div className="hidden w-[376px] shrink-0 flex-col border-l bg-background lg:flex">
-          <div className="flex shrink-0 items-center gap-[8px] border-b px-[16px] py-[11px]">
+        <div className="flex shrink-0 flex-col bg-background lg:w-[376px] lg:border-l">
+          <div className="hidden shrink-0 items-center gap-[8px] border-b px-[16px] py-[11px] lg:flex">
             <span className="text-[13px] font-[650] tracking-[-0.005em] text-foreground">Activity</span>
             <span className="rounded-full bg-muted px-[6px] py-[1px] text-[11px] tabular-nums text-muted-foreground">
-              {relatedNotes.length + relatedTasks.length}
+              {activityCount ?? '—'}
             </span>
           </div>
 
-          <ScrollArea className="min-h-0 flex-1">
+          <ScrollArea className="hidden min-h-0 flex-1 lg:block">
             <div className="flex flex-col gap-0 px-[16px] py-[12px]">
               {/* System event */}
               <ActivityEvent icon="▸" text={`Created program "${row.name || 'Untitled'}"`} time="" />
@@ -457,7 +457,7 @@ function ModalInner({
                 />
               ))}
 
-              {relatedNotes.length === 0 && relatedTasks.length === 0 ? (
+              {activityCount === 0 ? (
                 <p className="py-6 text-center text-[12px] text-muted-foreground">
                   No activity yet for this program.
                 </p>
@@ -467,10 +467,11 @@ function ModalInner({
 
           {/* Composer */}
           <div className="shrink-0 border-t bg-background px-[14px] py-[12px]">
-            <div className="mb-[8px] flex items-center gap-[8px]">
+            <div className="flex items-center gap-[8px] lg:mb-[8px]">
               <Sparkles className="size-[14px] shrink-0" style={{ color: 'var(--chart-5)' }} />
               <div className="flex min-h-[34px] flex-1 items-center rounded-[9px] border bg-card px-[10px]">
                 <input
+                  ref={questionRef}
                   value={aiQuestion}
                   onChange={(e) => setAiQuestion(e.target.value)}
                   placeholder="Ask AI"
@@ -493,7 +494,7 @@ function ModalInner({
                 {asking ? 'Asking...' : 'Ask'}
               </Button>
             </div>
-            <div className="flex items-end gap-[8px]">
+            <div className="hidden items-end gap-[8px] lg:flex">
               <NameAvatar name="You" size={26} />
               <div className="flex min-h-[36px] flex-1 items-center rounded-[9px] border bg-card px-[10px]">
                 <input

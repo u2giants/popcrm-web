@@ -142,16 +142,3 @@ export function formatDateTime(value: string | null | undefined) {
     minute: '2-digit',
   })
 }
-
-export function monthKey(value: string | null | undefined) {
-  if (!value) return null
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return null
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
-
-export function monthLabel(key: string) {
-  const [year, month] = key.split('-').map(Number)
-  const date = new Date(year, (month ?? 1) - 1, 1)
-  return date.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })
-}

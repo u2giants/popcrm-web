@@ -25,7 +25,6 @@ const calls = {
 
 vi.mock('@/features/crm/queries', () => ({
   listData: <T,>(data: T[] | undefined): T[] => data ?? [],
-  useEmailsQuery: vi.fn(() => ({ data: [] })),
   useEmailsForQuery: vi.fn(() => ({ rows: [], total: 0, isLoading: false, isError: false, refetch: vi.fn() })),
   useMeetingsQuery: vi.fn(() => ({ data: [] })),
   useNotesQuery: vi.fn(() => ({ data: [] })),
@@ -44,7 +43,6 @@ vi.mock('@/features/crm/queries', () => ({
   useUpdateTaskMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useDeleteTaskMutation: vi.fn(() => ({ mutateAsync: calls.deleteTask, isPending: false })),
   useDeleteMeetingMutation: vi.fn(() => ({ mutateAsync: calls.deleteMeeting, isPending: false })),
-  useUpdateOpportunityMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useSetOpportunityStageMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useArchiveOpportunityMutation: vi.fn(() => ({ mutateAsync: calls.archiveOpportunity, isPending: false })),
   useUpdateCustomerMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),

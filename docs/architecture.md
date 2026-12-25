@@ -242,7 +242,7 @@ Each drawer is a `DetailDrawer` with domain-specific sections. All support deep-
 
 | Drawer | Key features |
 |---|---|
-| `OpportunityModal` | Full-screen-capable dialog; board card click; Ask AI scroll, Share clipboard, Expand toggle; composer calls `createNote` |
+| `OpportunityModal` | The only program window, on the shared `Dialog`; full-screen-capable; opened from a Pipeline card or Programs row; Related activity counts (dash when unreadable); Ask AI scroll, Share clipboard, Expand toggle; composer calls `createNote` |
 | `CustomerDrawer` | Logo avatar (`CustomerLogo`) in header, colored status/chain chips, contact list, opportunity list, close button footer |
 | `ContactDrawer` | Related customer, opportunity list |
 | `DepartmentDrawer` | Department detail panel with core fields, all contacts assigned to that department, and all programs assigned to that department |
