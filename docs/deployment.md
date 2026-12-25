@@ -149,8 +149,10 @@ reload, or restart production units without exact authorization.
 
 **Standing permission for one restart (Albert Hazan, 2026-12-24, "Q104: A").**
 An AI may restart the `popcrm-fireflies` container to load a CRM job fix that
-the coordinating chat has checked and merged. Check that the service is healthy
-after each restart. This lasts until
+the coordinating chat has checked and merged. Use
+`docker restart --time 30 popcrm-fireflies`: the service finishes work in
+progress for up to 20 seconds, but Docker kills it after 10 seconds by default.
+Check that the service is healthy after each restart. This lasts until
 [issue 102](https://github.com/u2giants/popcrm-web/issues/102) replaces these
 restarts with tracked releases. It covers that container only, not starting a
 timer job by hand or any other server change.
@@ -175,13 +177,19 @@ non-blank in `/home/ai/.crm-worker.env`, including
 1Password item. On 2026-11-04 the Fireflies dashboard was confirmed to have a
 Webhooks V2 configuration sending only `meeting.transcribed` to
 `https://crm-fireflies.designflow.app/s/fireflies-webhook` with that same signing
-secret, applied to all eligible meetings. Automatic delivery of a real meeting is
-not yet proven; the worker logs nothing on success, so check CRM meeting rows. The worker keeps V1 payload compatibility during the
-migration, but the deprecated V1 webhook is not the target configuration.
-For valid `meeting.transcribed` deliveries, the endpoint returns `202 Accepted`
-after signature and payload validation, then completes ingestion asynchronously
-in the always-on process. Check worker logs and CRM meeting rows to verify
-processing; the acknowledgement alone does not prove ingestion succeeded.
+secret. Fireflies sends only meetings owned by the connected account, so
+meetings owned by colleagues do not arrive
+([issue 178](https://github.com/u2giants/popcrm-web/issues/178)). The worker
+keeps V1 payload compatibility during the migration, but the deprecated V1
+webhook is not the target configuration.
+
+A valid `meeting.transcribed` delivery is saved in `crm.fireflies_retry` first
+and only then answered `202 Accepted`; if it cannot be saved, the answer is
+`503`, and Fireflies sends it again. The always-on process then stores the
+meeting and removes the saved row. If it is interrupted or fails, the row stays,
+and the first timer job that starts at least 10 minutes after the save tries
+again. The worker logs nothing on success, so check CRM meeting rows: the `202`
+proves the delivery was saved, not that the meeting is in the CRM.
 
 ### GitHub Actions secrets (CI/CD only)
 
