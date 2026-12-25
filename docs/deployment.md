@@ -52,6 +52,28 @@ merging, because the same failure on `main` stops the release for everyone. The
 run gets no secrets and a read-only token, because this repository is public.
 Never pass it secrets or switch it to `pull_request_target`.
 
+### Time limits
+
+A running release is never cancelled by a newer push. The newest push waits until
+it finishes; an older push still waiting is dropped, because the newest contains it.
+
+Every job and every call to Coolify has a limit, so a hang fails instead of holding
+the next release. The time spent waiting for a GitHub machine does not count.
+
+| Job | Limit | Slowest of the last 50 successful releases (2026-12-24) |
+|---|---|---|
+| `verify` (limit set in `checks.yml`) | 15 minutes | 75 seconds |
+| `quality-report` (advisory) | 5 minutes | 48 seconds |
+| `build-and-push` | 20 minutes | 118 seconds |
+| `deploy` | 10 minutes | 37 seconds |
+| each call to Coolify | 30 seconds | not measured |
+
+A call with no answer after 30 seconds fails the `deploy` job. If the failed step is
+"Trigger Coolify deployment", Coolify already names the new image but may not be
+running it. Before anyone restarts the app, run the failed job again, or, if a newer
+commit has reached `main`, let that release finish instead: rerunning the old one
+would put the older version back.
+
 Before touching `.github/workflows/*.yml`, run the shell gate locally:
 
 ```bash

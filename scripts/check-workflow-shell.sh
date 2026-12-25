@@ -17,12 +17,18 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-python3 - <<'PY' > /tmp/workflow-shell-blocks.txt
-import glob
-import os
-import re
+# One private folder per run: with shared names, two runs at once read each
+# other's files. Passed as an argument so Git Bash gives Windows Python a path it
+# can open.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
 
-os.makedirs('/tmp/workflow-shell', exist_ok=True)
+python3 - "$work" <<'PY' > "$work/blocks.txt"
+import glob
+import re
+import sys
+
+work = sys.argv[1]
 blocks = []
 for path in sorted(glob.glob('.github/workflows/*.yml')):
     lines = open(path).read().split('\n')
@@ -52,12 +58,12 @@ for path in sorted(glob.glob('.github/workflows/*.yml')):
         i = j
 
 for n, (path, line, body) in enumerate(blocks):
-    name = f'/tmp/workflow-shell/block-{n}.sh'
+    name = f'{work}/block-{n}.sh'
     open(name, 'w').write(body)
     print(f'{name}\t{path}:{line}')
 PY
 
-if [ ! -s /tmp/workflow-shell-blocks.txt ]; then
+if [ ! -s "$work/blocks.txt" ]; then
   echo "FAIL: extracted zero shell blocks — the extractor is broken, not the workflows" >&2
   exit 1
 fi
@@ -66,12 +72,12 @@ status=0
 count=0
 while IFS=$'\t' read -r file origin; do
   count=$((count + 1))
-  if ! bash -n "$file" 2>/tmp/workflow-shell-error; then
+  if ! bash -n "$file" 2>"$work/error"; then
     echo "FAIL $origin"
-    sed 's/^/      /' /tmp/workflow-shell-error
+    sed 's/^/      /' "$work/error"
     status=1
   fi
-done < /tmp/workflow-shell-blocks.txt
+done < "$work/blocks.txt"
 
 if [ "$status" -eq 0 ]; then
   echo "OK: $count workflow shell blocks parse cleanly"
