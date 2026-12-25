@@ -3,6 +3,10 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
+/* Not app source: scanning these added unused styles and made the build depend on them (#101). */
+@source not "../shared-db";
+@source not "../design_handoff_popcrm_elevation";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
