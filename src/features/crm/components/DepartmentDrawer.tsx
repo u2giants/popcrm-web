@@ -29,7 +29,8 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
   const customerId = row ? idOf(row.retailer) : null
   const customerContactsQuery = useContactsForCustomerQuery(customerId)
   const customerContacts = listData(customerContactsQuery.data)
-  const opportunities = listData(useOpportunitiesQuery(-1).data)
+  const opportunitiesQuery = useOpportunitiesQuery(-1)
+  const opportunities = listData(opportunitiesQuery.data)
   const updateDepartment = useUpdateDepartmentMutation()
   const [renameOpen, setRenameOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -101,7 +102,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
                 icon={<Route className="size-[14px]" />}
                 iconColor="oklch(0.62 0.17 300)"
                 label="Programs"
-                value={related.programs.length}
+                value={opportunitiesQuery.isError ? '—' : related.programs.length}
               />
             </div>
           </DrawerSection>
@@ -165,8 +166,15 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
             )}
           </DrawerSection>
 
-          <DrawerSection title={`Programs (${related.programs.length})`}>
-            {related.programs.length ? (
+          <DrawerSection title={`Programs (${opportunitiesQuery.isError ? '—' : related.programs.length})`}>
+            {opportunitiesQuery.isError ? (
+              <p className="text-[12px] text-destructive">
+                Could not load this department’s programs.{' '}
+                <button type="button" className="underline underline-offset-2" onClick={() => void opportunitiesQuery.refetch()}>
+                  Retry
+                </button>
+              </p>
+            ) : related.programs.length ? (
               <ul className="divide-y rounded-[8px] border">
                 {related.programs.map((o) => (
                   <li key={o.id} className="flex items-center gap-[8px] px-[11px] py-[8px]">
