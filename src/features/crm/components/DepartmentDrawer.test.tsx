@@ -7,7 +7,6 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
 import {
-  expectKnownFault,
   fakeContact,
   fakeCustomer,
   fakeDepartment,
@@ -76,17 +75,22 @@ describe('DepartmentDrawer', () => {
     expect(screen.queryByText('No contacts assigned to this department.')).toBeNull()
   })
 
-  // Recorded on issue #114.
-  it('a failed program load says so (known fault: reads as no programs)', async () => {
+  it('a failed program load says so and does not count zero', async () => {
     mockPanel()
     vi.mocked(api.fetchOpportunities).mockRejectedValue(new Error('connection lost'))
-    const { queryClient } = openPanel()
-    expect(await screen.findByText('Dana Reed')).toBeTruthy()
-    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    openPanel()
 
-    expectKnownFault('issue #114', () =>
-      expect(screen.queryByText('No programs assigned to this department.')).toBeNull(),
-    )
+    expect(await screen.findByText(/Could not load this department’s programs/)).toBeTruthy()
+    expect(screen.getByText('Programs (—)')).toBeTruthy()
+    expect(screen.queryByText('No programs assigned to this department.')).toBeNull()
+
+    // Retry loads them.
+    vi.mocked(api.fetchOpportunities).mockResolvedValue([
+      fakeProgram({ id: 'o1', name: 'Spring throws', department: bedding }),
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Spring throws')).toBeTruthy()
+    expect(screen.getByText('Programs (1)')).toBeTruthy()
   })
 
   it('a rename is saved, and a failed one keeps the window open', async () => {

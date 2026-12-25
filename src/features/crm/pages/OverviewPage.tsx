@@ -185,7 +185,7 @@ export function OverviewPage() {
             />
             <MetricCard
               label="Needs routing"
-              value={emailCounts ? stats.needsRouting.toLocaleString() : '…'}
+              value={emailCounts ? stats.needsRouting.toLocaleString() : emailCountsQuery.isError ? '—' : '…'}
               icon={<MailWarning className="size-4" />}
               iconColor="oklch(0.62 0.16 25)"
               tone={stats.needsRouting ? 'danger' : 'default'}
