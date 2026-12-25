@@ -694,7 +694,12 @@ through `cachedReference` with a 60-second TTL. When changing a job's coverage,
 re-check its unit timeout and its per-row query count. The customer lists used
 to match a subject alias or company name, the customers offered to the AI
 fallback, and the ignore rules page the same way (issue #112); the arrays behind
-`cachedReference` are shared, so copy one before sorting it. Never reintroduce a bare high `.limit()` as a way to
+`cachedReference` are shared, so copy one before sorting it. Programs, departments,
+contact department links and customer order patterns are read the same way and
+matched in memory (issue #118): a lookup inside `routeEmail` or `normalizeRoute`
+must never cost a request per message, and `workers/routing-lookups.test.mjs`
+fails if one does. An edit to those tables can take up to 60 seconds to affect
+routing. Never reintroduce a bare high `.limit()` as a way to
 "get everything". After a change, run one-shot `systemctl start popcrm-<job>` and
 check the job's own counter line in `journalctl` against a `count(*)` in the
 database — a suspiciously round or small evaluated count means the cap is back.

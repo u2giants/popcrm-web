@@ -413,43 +413,86 @@ async function matchRetailerBySubjectHistory(normalizedSubject) {
   return ids.length === 1 ? { id: ids[0] } : null
 }
 
+// The small tables every routed message is matched against. Each is read in full
+// once per cache lifetime and matched in memory: one request per message made
+// reroute the largest source of database requests in the CRM (#118). A failed
+// load throws and is never cached, so nothing is routed on partial data.
+
+// Customer id -> its own order-number patterns. Inactive customers count too,
+// because subject history can route to one, so activeCustomers() cannot serve.
+function customerOrderPatterns() {
+  return cachedReference('customers:order-patterns', async () => new Map(
+    (await fetchAllRows(() => core('customer').select('id,so_patterns').not('so_patterns', 'is', null)))
+      .map((r) => [r.id, r.so_patterns])))
+}
+
+async function orderPatternsFor(retailer) {
+  return retailer ? (await customerOrderPatterns()).get(retailer) || '' : ''
+}
+
+// Every program in id order, closed ones included: a PO still matches after its
+// program closes.
+function allPrograms() {
+  return cachedReference('programs', () => fetchAllRows(() => crm('opportunity')
+    .select('id,name,stage,company_id,department_id,sales_order_number,production_po_number,import_po_number')))
+}
+
+// Same as SQL `stage not in (...)`: a program without a stage is not open.
+function isOpenProgram(program) {
+  return program.stage != null && !['CLOSED', 'SHIPPED'].includes(program.stage)
+}
+
+// Department id -> the customer it belongs to.
+function departmentCompanies() {
+  return cachedReference('departments:company', async () => new Map(
+    (await fetchAllRows(() => crm('department').select('id,company_id'))).map((r) => [r.id, r.company_id])))
+}
+
+// Contact address -> its department links. core.contact.email ignores case, a
+// Map does not, so keys are lower case; look them up in lower case.
+const CONTACT_ID_BATCH = 100
+function departmentLinksByAddress() {
+  return cachedReference('contacts:department-links', async () => {
+    const linksByContact = new Map()
+    for (const link of await fetchAllRows(() => core('contact_company')
+      .select('id,contact_id,company_id,crm_department_id')
+      .eq('scope', 'DEPARTMENT')
+      .not('crm_department_id', 'is', null))) {
+      linksByContact.set(link.contact_id, [...(linksByContact.get(link.contact_id) || []), link])
+    }
+    const contactIds = [...linksByContact.keys()]
+    const byAddress = new Map()
+    for (let i = 0; i < contactIds.length; i += CONTACT_ID_BATCH) {
+      const contacts = must(await core('contact').select('id,email').in('id', contactIds.slice(i, i + CONTACT_ID_BATCH)))
+      for (const contact of contacts) {
+        if (!contact.email) continue
+        const address = contact.email.toLowerCase()
+        byAddress.set(address, [...(byAddress.get(address) || []), ...linksByContact.get(contact.id)])
+      }
+    }
+    return byAddress
+  })
+}
+
 async function findDepartment(retailer, addresses) {
   if (!retailer || !addresses.length) return null
-  const contacts = must(await core('contact').select('id').in('email', addresses).limit(500))
-  const contactIds = contacts.map((c) => c.id)
-  if (!contactIds.length) return null
-  const ccs = must(await core('contact_company')
-    .select('crm_department_id,scope')
-    .eq('company_id', retailer)
-    .eq('scope', 'DEPARTMENT')
-    .in('contact_id', contactIds)
-    .not('crm_department_id', 'is', null)
-    .limit(100))
-  const deptIds = [...new Set(ccs.map((c) => c.crm_department_id))]
-  return deptIds.length === 1 ? deptIds[0] : null
+  const linksByAddress = await departmentLinksByAddress()
+  const deptIds = new Set(addresses.flatMap((address) => linksByAddress.get(address.toLowerCase()) || [])
+    .filter((link) => link.company_id === retailer)
+    .map((link) => link.crm_department_id))
+  return deptIds.size === 1 ? [...deptIds][0] : null
 }
 
 export async function matchOpportunity({ retailer, department, searchText }) {
-  let retailerPatterns = ''
-  if (retailer) {
-    const rows = must(await core('customer').select('so_patterns').eq('id', retailer).limit(1))
-    retailerPatterns = rows[0]?.so_patterns || ''
-  }
-  const { soNumbers, poNumbers } = extractOrderNumbers(searchText, retailerPatterns)
+  const { soNumbers, poNumbers } = extractOrderNumbers(searchText, await orderPatternsFor(retailer))
+  // Every program is in play when no customer is known.
+  const programs = (await allPrograms()).filter((r) => !retailer || r.company_id === retailer)
   for (const po of poNumbers) {
-    let q = crm('opportunity').select('id,company_id,department_id').or(`production_po_number.eq.${po},import_po_number.eq.${po}`).limit(2)
-    if (retailer) q = q.eq('company_id', retailer)
-    const rows = must(await q)
+    const rows = programs.filter((r) => r.production_po_number === po || r.import_po_number === po)
     if (rows.length === 1) return { method: 'PO_NUMBER', row: { id: rows[0].id, retailer: rows[0].company_id, department: rows[0].department_id } }
   }
 
-  // Every open program is in play when no customer is known, so the read pages
-  // through the whole set instead of trusting a single page-limited response.
-  const activeRows = await fetchAllRows(() => {
-    let q = crm('opportunity').select('id,name,company_id,department_id,sales_order_number,production_po_number').not('stage', 'in', '(CLOSED,SHIPPED)')
-    if (retailer) q = q.eq('company_id', retailer)
-    return q
-  })
+  const activeRows = programs.filter(isOpenProgram)
   const lowerNumbers = soNumbers.map((x) => x.toLowerCase())
   const so = activeRows.find((r) => r.sales_order_number && lowerNumbers.includes(String(r.sales_order_number).toLowerCase()))
   if (so) return { method: 'SALES_ORDER_NUMBER', row: { id: so.id, retailer: so.company_id, department: so.department_id } }
@@ -490,7 +533,7 @@ async function normalizeRoute(route) {
     ...route,
   }
   if (out.opportunity) {
-    const [opp] = must(await crm('opportunity').select('company_id,department_id').eq('id', out.opportunity).limit(1))
+    const opp = (await allPrograms()).find((r) => r.id === out.opportunity)
     if (opp) {
       out.retailer = opp.company_id || out.retailer || null
       out.department = opp.department_id || null
@@ -498,11 +541,11 @@ async function normalizeRoute(route) {
     }
   }
   if (out.department) {
-    const [dept] = must(await crm('department').select('company_id').eq('id', out.department).limit(1))
-    if (dept?.company_id) {
-      if (!out.retailer) out.retailer = dept.company_id
-      if (out.retailer !== dept.company_id) {
-        console.warn(`route normalized: dropped department ${out.department} because it belongs to ${dept.company_id}, not ${out.retailer}`)
+    const owner = (await departmentCompanies()).get(out.department)
+    if (owner) {
+      if (!out.retailer) out.retailer = owner
+      if (out.retailer !== owner) {
+        console.warn(`route normalized: dropped department ${out.department} because it belongs to ${owner}, not ${out.retailer}`)
         out.department = null
         if (!out.opportunity && out.routing_status === 'COMPANY_DEPT') out.routing_status = out.retailer ? 'COMPANY_ONLY' : 'UNROUTED'
       }
@@ -959,12 +1002,7 @@ async function processOutlookMessage(message, { gated }) {
   if (gated && !addresses.some((addr) => !addr.endsWith(`@${INTERNAL_DOMAIN}`))) return 'gated'
   const bodyText = message.body?.content || message.bodyPreview || ''
   const route = await normalizeRoute(await routeEmail({ subject: message.subject || '', bodyText, addresses, displayNames: displayNameMap(message) }))
-  let retailerPatterns = ''
-  if (route.retailer) {
-    const rows = must(await core('customer').select('so_patterns').eq('id', route.retailer).limit(1))
-    retailerPatterns = rows[0]?.so_patterns || ''
-  }
-  const detected = extractOrderNumbers(bodyText, retailerPatterns)
+  const detected = extractOrderNumbers(bodyText, await orderPatternsFor(route.retailer))
   must(await crm('email_message').insert({
     subject: message.subject || '(no subject)',
     sender: message.from?.emailAddress?.address || '',
