@@ -175,7 +175,7 @@ Do not casually rename, regenerate, or replace these identifiers.
 
 ## Container and service inventory
 
-This repo owns exactly one runtime container (the rest are external dependencies on
+This repo owns two runtime containers, `popcrm-web` and `popcrm-worker` (the rest are external dependencies on
 this same host, owned by other repos/systems — listed for context):
 
 | Container/service | Purpose | Managed by | App/project ID | Image/source |
@@ -183,7 +183,8 @@ this same host, owned by other repos/systems — listed for context):
 | `popcrm-web` (this app) | Frontend SPA via nginx | Coolify | app `a1vb55by4benmh25nd4ga8pt` | `ghcr.io/u2giants/popcrm-web` |
 | POP CRM host workers | Outlook ingest, reroute, contact sync, summaries, ignore rules | host systemd | `systemd/popcrm-*` | `workers/crm-worker-supabase.mjs` |
 | Supabase | Backend API/Postgres (`qsllyeztdwjgirsysgai.supabase.co`) | Supabase | project `qsllyeztdwjgirsysgai` | shared database |
-| popcrm-fireflies | Fireflies webhook/health worker | host Docker on `coolify` network | — | `workers/crm-worker-supabase.mjs` |
+| `popcrm-worker` | Meetings (Fireflies webhook), Ask AI, browser error reports | Coolify | app `q22em1knlyspwejtaylgwnc8` | `ghcr.io/u2giants/popcrm-worker` |
+| popcrm-fireflies | Old meetings container: stopped, kept only for switching back, never start it | host Docker | — | — |
 | coolify-proxy | Traefik reverse proxy / TLS | Coolify | — | `traefik:v3.6` |
 
 The running container name is Coolify-generated as `<app-uuid>-<deploy-id>` and

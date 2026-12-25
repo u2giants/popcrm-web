@@ -23,7 +23,7 @@ Fireflies integration is handled by a separate worker endpoint:
 ```txt
 Fireflies
   -> https://crm-fireflies.designflow.app/s/fireflies-webhook
-  -> popcrm-fireflies container
+  -> popcrm-worker container (Coolify)
   -> Supabase CRM tables
 ```
 

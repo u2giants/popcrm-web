@@ -511,7 +511,7 @@ were missing from the CRM, nearly all of them owned by a colleague
 ([issue 178](https://github.com/u2giants/popcrm-web/issues/178)).
 
 Future sessions should:
-When meeting ingestion is stale, first check who owns the missing meetings. Then check CRM row dates, `popcrm-fireflies` logs,
+When meeting ingestion is stale, first check who owns the missing meetings. Then check CRM row dates, the logs of `popcrm-worker` in Coolify,
 proxy logs, and the Fireflies dashboard webhook configuration before debugging
 the frontend. Do not assume a green Fireflies badge means notes are ingesting.
 
@@ -541,9 +541,9 @@ upserting into another table, copy that table's unique indexes from
 What changed:
 On 2026-06-26, the active CRM host worker runtime moved into
 `workers/crm-worker-supabase.mjs` in this repo.
-Installed systemd units use the templates in `systemd/`, and the
-`popcrm-fireflies` container bind-mounts `/worksp/popcrm-web` read-only and runs
-the same Supabase worker with `fireflies-server`.
+Installed systemd units use the templates in `systemd/`. Since 2026-12-25
+`fireflies-server` runs from the released image as the Coolify app `popcrm-worker`,
+not from a server folder ([details](deployment.md#the-meetings-service-popcrm-worker)).
 
 Why:
 The CRM backend source of truth is Supabase.com and canonical schema/docs live in
