@@ -1,17 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { EventEmitter, once } from 'node:events'
+import { createServer } from 'node:http'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createWorkerHttpHandler,
   drainFirefliesRetries,
   handleFirefliesPayload,
   initializeRuntime,
+  installShutdownHandlers,
   main,
-  processFirefliesWithRetryParking,
+  receiveFirefliesDelivery,
+  shutdownServer,
 } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // Issue #68 step 3: one meeting note per Fireflies transcript (upsert on the
 // unique index), participant addresses validated with the worker's own parser,
-// and failures after the 202 parked in crm.fireflies_retry and drained at the
-// start of the next timer run. Everything runs against the injected fake
+// every delivery saved in crm.fireflies_retry before the 202 (#129) and what is
+// left there drained at the start of a later timer run. Everything runs against the injected fake
 // client; no real environment is touched.
 
 const ENV = {
@@ -39,6 +44,14 @@ function webhookPayload(meetingId = MEETING, participants = ['Buyer One <buyer@a
 
 function meetingNotes(fake) {
   return fake.rows.get('crm.meeting_note') ?? []
+}
+
+// After the ten minutes in which a saved row belongs to the service.
+const later = () => Date.now() + 11 * 60_000
+
+async function deliver(payload) {
+  const { finished } = await receiveFirefliesDelivery(payload)
+  await finished
 }
 
 function parkedRetries(fake) {
@@ -85,14 +98,14 @@ describe('Fireflies ingest dedupe (#68)', () => {
   })
 })
 
-describe('Fireflies retry parking and drain (#68)', () => {
-  it('parks a failed meeting after the 202 and recovers it on the next timer run', async () => {
+describe('Fireflies saved deliveries and drain (#68)', () => {
+  it('keeps a failed meeting after the 202 and recovers it on a later timer run', async () => {
     const fake = createFakeSupabase({})
     initializeRuntime(ENV, { supabaseClient: fake })
 
     // The write fails after the webhook was already acknowledged...
     fake.failNext('crm', 'meeting_note', 'meeting_note write failed', { op: 'upsert' })
-    await expect(processFirefliesWithRetryParking(webhookPayload())).rejects.toThrow('meeting_note write failed')
+    await expect(deliver(webhookPayload())).rejects.toThrow('meeting_note write failed')
 
     const parked = parkedRetries(fake)
     expect(parked).toHaveLength(1)
@@ -102,7 +115,7 @@ describe('Fireflies retry parking and drain (#68)', () => {
 
     // ...and the drain at the start of the next timer run lands the note and
     // removes the parked copy.
-    const drain = await drainFirefliesRetries()
+    const drain = await drainFirefliesRetries({ now: later() })
     expect(drain).toEqual({ drained: 1, recovered: 1, requeued: 0 })
     expect(meetingNotes(fake)).toHaveLength(1)
     expect(parkedRetries(fake)).toHaveLength(0)
@@ -113,10 +126,10 @@ describe('Fireflies retry parking and drain (#68)', () => {
     initializeRuntime(ENV, { supabaseClient: fake })
 
     fake.failNext('crm', 'meeting_note', 'first failure', { op: 'upsert' })
-    await expect(processFirefliesWithRetryParking(webhookPayload())).rejects.toThrow('first failure')
+    await expect(deliver(webhookPayload())).rejects.toThrow('first failure')
 
     fake.failNext('crm', 'meeting_note', 'still failing', { op: 'upsert' })
-    const drain = await drainFirefliesRetries()
+    const drain = await drainFirefliesRetries({ now: later() })
 
     expect(drain).toEqual({ drained: 1, recovered: 0, requeued: 1 })
     const parked = parkedRetries(fake)
@@ -148,5 +161,226 @@ describe('Fireflies retry parking and drain (#68)', () => {
       logSpy.mockRestore()
       warnSpy.mockRestore()
     }
+  })
+})
+
+describe('Fireflies webhook saves before answering (#129)', () => {
+  const servers = []
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await Promise.all(servers.splice(0).map((server) => {
+      server.closeAllConnections()
+      return new Promise((resolve) => server.close(resolve))
+    }))
+  })
+
+  async function start(deps = {}) {
+    const work = []
+    const logError = vi.fn()
+    const server = createServer(createWorkerHttpHandler({
+      bodyLimits: { opportunityChat: 65_536, fireflies: 1_048_576 },
+      validateSignature: async () => true,
+      trackWork: (promise) => work.push(promise),
+      logError,
+      ...deps,
+    }))
+    servers.push(server)
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${server.address().port}/s/fireflies-webhook`
+    const post = (payload) => fetch(url, {
+      method: 'POST',
+      headers: { 'x-hub-signature': 'test' },
+      body: JSON.stringify(payload),
+    })
+    return { server, post, work, logError }
+  }
+
+  function setup(tables = {}) {
+    const fake = createFakeSupabase({ tables })
+    initializeRuntime(ENV, { supabaseClient: fake })
+    return fake
+  }
+
+  const never = () => new Promise(() => {})
+  const receiveWith = (handle) => (payload) => receiveFirefliesDelivery(payload, { handle })
+
+  it('saves the meeting before answering', async () => {
+    const fake = setup()
+    let rowsWhenProcessingStarted
+    const { post } = await start({
+      processFireflies: receiveWith(() => {
+        rowsWhenProcessingStarted = parkedRetries(fake).length
+        return never()
+      }),
+    })
+
+    const response = await post(webhookPayload())
+
+    expect(response.status).toBe(202)
+    expect(rowsWhenProcessingStarted).toBe(1)
+    expect(parkedRetries(fake)[0]).toMatchObject({ meeting_id: MEETING, payload: webhookPayload() })
+    expect(Date.parse(parkedRetries(fake)[0].updated_at)).toBeGreaterThan(Date.now() - 60_000)
+  })
+
+  it('does not answer while the save is still running', async () => {
+    setup()
+    let saved
+    const processFireflies = vi.fn(() => new Promise((resolve) => { saved = resolve }))
+    const { post } = await start({ processFireflies })
+    let answered = false
+    const response = post(webhookPayload()).then((r) => { answered = true; return r })
+
+    await vi.waitFor(() => expect(processFireflies).toHaveBeenCalledOnce())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(answered).toBe(false)
+
+    saved({ finished: Promise.resolve() })
+    expect((await response).status).toBe(202)
+  })
+
+  it('answers 503 when it cannot save', async () => {
+    const fake = setup()
+    fake.failNext('crm', 'fireflies_retry', 'database unavailable', { op: 'upsert' })
+    const { post, work, logError } = await start()
+
+    const response = await post(webhookPayload())
+
+    expect(response.status).toBe(503)
+    expect(work).toHaveLength(0)
+    expect(meetingNotes(fake)).toHaveLength(0)
+    expect(logError).toHaveBeenCalledWith('fireflies webhook not saved', { meetingId: MEETING, reason: 'database unavailable' })
+  })
+
+  it('removes the saved copy after success', async () => {
+    const fake = setup()
+    const { post, work } = await start()
+
+    expect((await post(webhookPayload())).status).toBe(202)
+    await Promise.all(work)
+
+    expect(meetingNotes(fake)).toHaveLength(1)
+    expect(parkedRetries(fake)).toHaveLength(0)
+  })
+
+  it('keeps the saved copy when processing never finishes', async () => {
+    const fake = setup()
+    const { post } = await start({ processFireflies: receiveWith(never) })
+
+    expect((await post(webhookPayload())).status).toBe(202)
+    expect(parkedRetries(fake)).toHaveLength(1)
+
+    // The service is gone; a later timer run lands the meeting.
+    expect(await drainFirefliesRetries({ now: later() })).toEqual({ drained: 1, recovered: 1, requeued: 0 })
+    expect(meetingNotes(fake)).toHaveLength(1)
+    expect(parkedRetries(fake)).toHaveLength(0)
+  })
+
+  it('records why processing failed without logging meeting content', async () => {
+    const fake = setup()
+    const { post, work, logError } = await start()
+    fake.failNext('crm', 'meeting_note', 'write failed near Line review', { op: 'upsert' })
+
+    expect((await post(webhookPayload())).status).toBe(202)
+    await Promise.all(work)
+
+    expect(parkedRetries(fake)[0].last_error).toBe('write failed near Line review')
+    expect(logError).toHaveBeenCalledOnce()
+    expect(JSON.stringify(logError.mock.calls)).toContain(MEETING)
+    expect(JSON.stringify(logError.mock.calls)).not.toContain('Line review')
+  })
+
+  it('two deliveries make one meeting', async () => {
+    const fake = setup()
+    const { post, work } = await start()
+
+    const responses = await Promise.all([post(webhookPayload()), post(webhookPayload())])
+    await Promise.all(work)
+
+    expect(responses.map((r) => r.status)).toEqual([202, 202])
+    expect(meetingNotes(fake)).toHaveLength(1)
+    expect(parkedRetries(fake)).toHaveLength(0)
+  })
+
+  it('a redelivery keeps the attempt count', async () => {
+    const fake = setup({
+      'crm.fireflies_retry': [
+        { meeting_id: MEETING, payload: {}, attempts: 3, last_error: 'earlier failure', updated_at: '2026-12-01T00:00:00.000Z' },
+      ],
+    })
+    const { post } = await start({ processFireflies: receiveWith(never) })
+
+    expect((await post(webhookPayload())).status).toBe(202)
+
+    expect(parkedRetries(fake)).toHaveLength(1)
+    expect(parkedRetries(fake)[0]).toMatchObject({ attempts: 3, payload: webhookPayload() })
+  })
+
+  it('does not save an unsigned webhook', async () => {
+    const fake = setup()
+    const { post } = await start({ validateSignature: async () => false })
+
+    expect((await post(webhookPayload())).status).toBe(401)
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('does not save skipped events', async () => {
+    const fake = setup()
+    const { post } = await start()
+
+    const response = await post({ event: 'meeting.summarized', meeting_id: MEETING })
+
+    expect(response.status).toBe(200)
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('leaves a meeting that is still being processed', async () => {
+    const fake = setup()
+    await receiveFirefliesDelivery(webhookPayload(), { handle: never })
+
+    expect(await drainFirefliesRetries()).toEqual({ drained: 0, recovered: 0, requeued: 0 })
+    expect(meetingNotes(fake)).toHaveLength(0)
+    expect(parkedRetries(fake)).toHaveLength(1)
+
+    // A row that was already retried is not held back.
+    parkedRetries(fake)[0].attempts = 1
+    expect(await drainFirefliesRetries()).toEqual({ drained: 1, recovered: 1, requeued: 0 })
+  })
+
+  it('finishes work in progress before exit', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const fake = setup()
+    let release
+    const gate = new Promise((resolve) => { release = resolve })
+    const inFlight = new Set()
+    const { server, post } = await start({
+      trackWork: (work) => { inFlight.add(work); void work.finally(() => inFlight.delete(work)) },
+      processFireflies: receiveWith(async (payload) => { await gate; return handleFirefliesPayload(payload) }),
+    })
+    const proc = Object.assign(new EventEmitter(), { exit: vi.fn() })
+    installShutdownHandlers({ server, inFlight, proc })
+    expect((await post(webhookPayload())).status).toBe(202)
+
+    const closed = once(server, 'close')
+    proc.emit('SIGTERM', 'SIGTERM')
+    proc.emit('SIGINT', 'SIGINT')
+    await closed
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(proc.exit).not.toHaveBeenCalled()
+    await expect(post(webhookPayload())).rejects.toThrow()
+
+    release()
+    await vi.waitFor(() => expect(proc.exit).toHaveBeenCalledWith(0))
+    expect(proc.exit).toHaveBeenCalledOnce()
+    expect(meetingNotes(fake)).toHaveLength(1)
+    expect(parkedRetries(fake)).toHaveLength(0)
+  })
+
+  it('stops at the deadline and leaves the unfinished meeting saved', async () => {
+    const fake = setup()
+    const { server, post, work } = await start({ processFireflies: receiveWith(never) })
+    expect((await post(webhookPayload())).status).toBe(202)
+
+    expect(await shutdownServer({ server, inFlight: new Set(work), deadlineMs: 50 })).toBe(false)
+    expect(parkedRetries(fake)).toHaveLength(1)
   })
 })
