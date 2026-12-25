@@ -33,7 +33,7 @@ import {
   useOpportunitiesQuery,
   useUpdateEmailMutation,
 } from '@/features/crm/queries'
-import { ROUTING_STATUSES } from '@/features/crm/constants'
+import { manualRouteChange, methodLabel, routeFields, routeOf, statusForRoute } from '@/features/crm/emailRouting'
 import { subjectPatternProblem } from '@/features/crm/ignoreRules'
 import { countEmailsMatchingSubject } from '@/features/crm/api'
 import { customerPickerOptions, buildRetailerById } from '@/features/crm/pages/_shared'
@@ -65,12 +65,6 @@ export function EmailDrawer({
       <ContactDrawer row={contact} focusDepartment onClose={() => setContact(null)} />
     </>
   )
-}
-
-const METHOD_LABELS: Record<string, string> = {
-  DETERMINISTIC: 'Rule match',
-  AI: 'AI classify',
-  AI_ROUTER: 'AI classify',
 }
 
 // First email address in a sender header ("Jane Doe <jane@retailer.com>").
@@ -120,11 +114,14 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   const senderContacts = listData(senderQuery.data)
   const opportunities = listData(opportunitiesQuery.data)
   const departments = listData(departmentsQuery.data)
-  const [status, setStatus] = useState(row.routing_status || 'UNROUTED')
-  const [retailer, setRetailer] = useState(idOf(row.retailer))
-  const [department, setDepartment] = useState(idOf(row.department))
-  const [opportunity, setOpportunity] = useState(idOf(row.opportunity))
-  const [method, setMethod] = useState(row.routing_method || 'MANUAL')
+  // What the person saw on opening. Edits are measured against this, so a
+  // background change to the row while the panel is open is never mistaken for
+  // the person's own edit.
+  const [opened] = useState(() => ({ ...routeOf(row), method: row.routing_method }))
+  const [status, setStatus] = useState(opened.status)
+  const [retailer, setRetailer] = useState(opened.company ?? '')
+  const [department, setDepartment] = useState(opened.department ?? '')
+  const [opportunity, setOpportunity] = useState(opened.program ?? '')
   const [saving, setSaving] = useState(false)
   const [ignoring, setIgnoring] = useState(false)
   // Issue #53: a subject rule is never created on one click — the pattern and
@@ -168,20 +165,55 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   const opportunityOptions = useMemo<ComboOption[]>(
     () =>
       withCurrentOption(
-        opportunities.map((o) => ({
-          value: o.id,
-          label: o.name || 'Untitled program',
-          hint: relatedName(o.retailer),
-        })),
+        // The chosen department's programs, plus the customer's programs that
+        // have no department, which no department would ever offer.
+        opportunities
+          .filter((o) => {
+            const programDepartment = idOf(o.department)
+            return programDepartment
+              ? programDepartment === department
+              : Boolean(retailer) && idOf(o.retailer) === retailer
+          })
+          .map((o) => ({
+            value: o.id,
+            label: o.name || 'Untitled program',
+            hint: relatedName(o.retailer),
+          })),
         opportunity,
         opportunityById,
         (o) => o.name || 'Untitled program',
         // The programs feed already excludes archived rows, so a current
-        // program missing from it is archived by definition.
-        () => true,
+        // program missing from it is archived. One that is in the feed but not
+        // under this department is simply kept visible.
+        (o) => !opportunities.some((listed) => listed.id === o?.id),
       ),
-    [opportunities, opportunity, opportunityById],
+    [opportunities, retailer, department, opportunity, opportunityById],
   )
+
+  const change = manualRouteChange(opened, { company: retailer, department, program: opportunity, status })
+  // Once a level changes, the status follows the levels and the method is
+  // Manual, so the panel always shows exactly what Apply will save.
+  const levelsChanged = change !== null && 'company' in change
+  const shownStatus = levelsChanged ? change.routing_status : status
+  const shownMethod = levelsChanged ? change.routing_method : opened.method
+  const statusOptions = levelsChanged
+    ? [shownStatus]
+    : [...new Set([opened.status, statusForRoute(opened.company, opened.department, opened.program), 'SKIPPED'])]
+
+  function pickCustomer(next: string) {
+    if (next === retailer) return
+    setRetailer(next)
+    setDepartment('')
+    setOpportunity('')
+  }
+
+  function pickDepartment(next: string) {
+    if (next === department) return
+    setDepartment(next)
+    setOpportunity('')
+    // The database files a department under its own customer; show that here too.
+    if (next && !retailer) setRetailer(idOf(departmentById.get(next)?.retailer))
+  }
 
   function copySenderAddress() {
     const address = senderAddress(row.sender)
@@ -194,17 +226,11 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
 
   async function save() {
     setSaving(true)
-    // Only fields that actually changed are sent: an unchanged link — say a
-    // program archived since it was set — must survive the save, not resolve
-    // to null and silently clear (issue #50).
-    const values: Partial<CrmEmailMessage> = {}
-    if (status !== (row.routing_status || 'UNROUTED')) values.routing_status = status
-    if ((method || 'MANUAL') !== (row.routing_method || 'MANUAL')) values.routing_method = method || 'MANUAL'
-    if (retailer !== idOf(row.retailer)) values.retailer = retailerById.get(retailer) ?? null
-    if (department !== idOf(row.department)) values.department = departmentById.get(department) ?? null
-    if (opportunity !== idOf(row.opportunity)) values.opportunity = opportunityById.get(opportunity) ?? null
     try {
-      if (Object.keys(values).length) {
+      // Nothing changed, nothing sent. An unchanged link, say a program archived
+      // since it was set, keeps its id through the save (issue #50).
+      if (change) {
+        const values = routeFields(change, { retailerById, departmentById, opportunityById })
         await updateEmailMutation.mutateAsync({ id: row.id, values })
         toast.success('Routing saved')
       }
@@ -323,26 +349,17 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
         </div>
       </DrawerSection>
 
-      {/* Detected-by */}
-      {row.routing_method && row.routing_method !== 'MANUAL' ? (
-        <DrawerSection title="Detected by">
-          <span className="text-[12.5px] font-[550] text-foreground">
-            {METHOD_LABELS[row.routing_method] ?? row.routing_method}
-          </span>
-        </DrawerSection>
-      ) : null}
-
       {/* Routing fields */}
       <DrawerSection title="Routing">
         <div className="grid gap-[14px] sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label>Status</Label>
-            <Select value={status} onValueChange={setStatus}>
+            <Select value={shownStatus} onValueChange={setStatus}>
               <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {ROUTING_STATUSES.map((s) => (
+                {statusOptions.map((s) => (
                   <SelectItem key={s} value={s}>
                     {label(s)}
                   </SelectItem>
@@ -352,25 +369,16 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
           </div>
           <div className="grid gap-1.5">
             <Label>Method</Label>
-            <Select value={method} onValueChange={setMethod}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {['MANUAL', 'DETERMINISTIC', 'AI'].map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {label(m)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <p className="flex h-9 items-center text-sm text-muted-foreground">
+              {shownMethod ? methodLabel(shownMethod) : '—'}
+            </p>
           </div>
           <div className="grid gap-1.5">
             <Label>Customer</Label>
             <Combobox
               options={retailerOptions}
               value={retailer}
-              onChange={(v) => { setRetailer(v); setDepartment('') }}
+              onChange={pickCustomer}
               placeholder="Select customer"
             />
           </div>
@@ -379,7 +387,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
             <Combobox
               options={departmentOptions}
               value={department}
-              onChange={setDepartment}
+              onChange={pickDepartment}
               placeholder="Select department"
             />
           </div>
@@ -389,7 +397,8 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
               options={opportunityOptions}
               value={opportunity}
               onChange={setOpportunity}
-              placeholder="Select opportunity"
+              placeholder={retailer ? 'Select opportunity' : 'Pick a customer first'}
+              emptyText={retailer ? 'No programs for this customer and department' : 'Pick a customer first'}
             />
           </div>
         </div>

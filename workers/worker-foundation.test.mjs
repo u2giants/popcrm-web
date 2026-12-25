@@ -60,6 +60,16 @@ describe('worker pure helpers', () => {
     expect(mayReroute(automaticRow, { routing_status: 'COMPANY_ONLY', retailer: 'customer-b' })).toBe(true)
   })
 
+  it('leaves a customer chosen in the email side panel alone (issue #100)', () => {
+    // The row as the panel saves it: customer changed, lower levels cleared.
+    const panelRow = {
+      routing_status: 'COMPANY_ONLY', routing_method: 'MANUAL',
+      company_id: 'customer-b', department_id: null, opportunity_id: null,
+    }
+    expect(mayReroute(panelRow, { routing_status: 'COMPANY_ONLY', routing_method: 'EMAIL_DOMAIN', retailer: 'customer-a' })).toBe(false)
+    expect(mayReroute(panelRow, { routing_status: 'COMPANY_DEPT', routing_method: 'EMAIL_DOMAIN', retailer: 'customer-a', department: 'department-1' })).toBe(false)
+  })
+
   it('extracts lowercased addresses', () => {
     expect(extractAddresses('One@Example.com, ONE@example.com; two+tag@Sub.Example.com')).toEqual([
       'one@example.com',
