@@ -9,6 +9,7 @@ import type { CrmContact } from '@/features/crm/contact'
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
@@ -62,7 +63,7 @@ describe('ContactDrawer text edits (#39)', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Holly P. Price' } })
     await saveEdits()
 
-    const { values } = updateContact.mock.calls[0][0]
+    const { values } = itemAt(updateContact.mock.calls, 0)[0]
     expect(values.name).toBe('Holly P. Price')
     expect('email' in values).toBe(false)
     expect('phone' in values).toBe(false)
@@ -77,7 +78,7 @@ describe('ContactDrawer text edits (#39)', () => {
     fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '' } })
     await saveEdits()
 
-    const { values } = updateContact.mock.calls[0][0]
+    const { values } = itemAt(updateContact.mock.calls, 0)[0]
     expect(values.phone).toBeNull()
     expect('email' in values).toBe(false)
     expect('job_title' in values).toBe(false)
@@ -91,7 +92,7 @@ describe('ContactDrawer text edits (#39)', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'holly.p@acme.example' } })
     await saveEdits()
 
-    const { values } = updateContact.mock.calls[0][0]
+    const { values } = itemAt(updateContact.mock.calls, 0)[0]
     expect(values.email).toBe('holly.p@acme.example')
     expect('phone' in values).toBe(false)
     expect('job_title' in values).toBe(false)
@@ -164,7 +165,7 @@ describe('ContactDrawer customer list while editing (#186)', () => {
     const trigger = openCustomerList({ ...buyer, retailer: customer } as unknown as CrmContact, 'Acme')
     const rows = unassignedRows(trigger)
     expect(rows).toHaveLength(1)
-    fireEvent.click(rows[0])
+    fireEvent.click(itemAt(rows, 0))
     expect(trigger.textContent).toBe('Unassigned')
   })
 })

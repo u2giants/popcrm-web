@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import type { CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
+import { itemAt } from '@/test/itemAt'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
 vi.mock('sonner', () => ({ toast: toasts }))
@@ -49,7 +50,7 @@ const meetings: CrmMeetingNote[] = [
     source: null,
     fireflies_transcript_id: null,
     retailer: acme,
-    department: departments[0],
+    department: itemAt(departments, 0),
     contact: null,
   },
 ]
@@ -100,7 +101,7 @@ function openCellEditor(rowText: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   contactsQuery = { data: buyers, isPending: false }
-  meetings[0].contact = null
+  itemAt(meetings, 0).contact = null
 })
 
 afterEach(cleanup)
@@ -142,8 +143,8 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
 
 describe('Meetings fill in a missing customer (issue #116)', () => {
   const original = { ...meetings[0] }
-  beforeEach(() => Object.assign(meetings[0], { retailer: null, department: null }))
-  afterEach(() => Object.assign(meetings[0], original))
+  beforeEach(() => Object.assign(itemAt(meetings, 0), { retailer: null, department: null }))
+  afterEach(() => Object.assign(itemAt(meetings, 0), original))
 
   it("choosing a department fills in the meeting's customer", async () => {
     const queryClient = renderPage()
@@ -151,7 +152,7 @@ describe('Meetings fill in a missing customer (issue #116)', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Triage/ }))
     const row = screen.getByText('Line review').closest('tr')!
     const departmentColumn = screen.getAllByRole('columnheader').findIndex((h) => h.textContent?.includes('Department'))
-    fireEvent.click(row.querySelectorAll('td')[departmentColumn])
+    fireEvent.click(itemAt(row.querySelectorAll('td'), departmentColumn))
     fireEvent.click(screen.getByRole('button', { name: 'Media' }))
 
     await waitFor(() =>
@@ -168,7 +169,7 @@ describe('Meetings never waits for the contact list (issue #120)', () => {
 
   it('shows meetings while contacts are still loading', () => {
     contactsQuery = { data: undefined, isPending: true }
-    meetings[0].contact = holly
+    itemAt(meetings, 0).contact = holly
     renderPage()
     expect(screen.getByText('Line review')).toBeTruthy()
     // The cell shows the linked person's name, never a raw id.
@@ -182,7 +183,7 @@ describe('Meetings never waits for the contact list (issue #120)', () => {
 
   it('says so when contacts could not be loaded, and saves nothing', () => {
     contactsQuery = { data: undefined, isPending: false, isError: true }
-    meetings[0].contact = holly
+    itemAt(meetings, 0).contact = holly
     renderPage()
     openCellEditor('Holly Price')
     fireEvent.click(screen.getByRole('button', { name: 'Contacts could not be loaded' }))
@@ -191,7 +192,7 @@ describe('Meetings never waits for the contact list (issue #120)', () => {
 
   it('offers every contact once they have arrived', async () => {
     contactsQuery = { data: [holly, { ...holly, id: 'b2', name: 'Cara Voss' }], isPending: false }
-    meetings[0].contact = holly
+    itemAt(meetings, 0).contact = holly
     renderPage()
     openCellEditor('Holly Price')
     fireEvent.click(screen.getByRole('button', { name: 'Cara Voss' }))

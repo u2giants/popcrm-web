@@ -3,6 +3,7 @@
 // or repeat records (contacts especially run past 1,000 rows). These tests pin
 // the shared helpers' trailing `id` order.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { itemAt } from '@/test/itemAt'
 
 const CEILING = 1000
 
@@ -92,7 +93,7 @@ describe('paged reads always carry a final id order (issue #43 step 1)', () => {
     dataset = rows(5)
     await api.fetchTasks(-1)
     expect(requests).toHaveLength(1)
-    expect(requests[0].orders.map((o) => o.col)).toEqual(['status', 'due_at', 'id'])
+    expect(itemAt(requests, 0).orders.map((o) => o.col)).toEqual(['status', 'due_at', 'id'])
   })
 
   it('a narrowed-column paged read (customer brands) ends with the id order', async () => {
@@ -108,8 +109,8 @@ describe('paged reads always carry a final id order (issue #43 step 1)', () => {
     const out = await api.fetchContactSegment('customer', -1)
     expect(out).toHaveLength(5)
     expect(requests).toHaveLength(1)
-    expect(requests[0].eq).toContainEqual(['crm_segment', 'customer'])
-    expect(lastOrder(requests[0])?.col).toBe('id')
+    expect(itemAt(requests, 0).eq).toContainEqual(['crm_segment', 'customer'])
+    expect(lastOrder(itemAt(requests, 0))?.col).toBe('id')
   })
 
   it('the id-less segment-counts view stays a bounded single unordered request', async () => {
@@ -120,8 +121,8 @@ describe('paged reads always carry a final id order (issue #43 step 1)', () => {
     const counts = await api.fetchContactSegmentCounts()
     expect(counts).toEqual({ customer: 2, department: 0, triage: 3, all: 0 })
     expect(requests).toHaveLength(1)
-    expect(requests[0].view).toBe('crm_contact_segment_counts')
-    expect(requests[0].orders).toEqual([])
-    expect(requests[0].range).toBeNull()
+    expect(itemAt(requests, 0).view).toBe('crm_contact_segment_counts')
+    expect(itemAt(requests, 0).orders).toEqual([])
+    expect(itemAt(requests, 0).range).toBeNull()
   })
 })

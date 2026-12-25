@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Workbook } from 'exceljs'
 import { changes, exchange, template } from './buyerExcel'
 import type { CrmDepartment, Retailer } from '@/lib/types'
+import { itemAt } from '@/test/itemAt'
 
 const api = vi.hoisted(() => ({
   fetchAllContacts: vi.fn(),
@@ -19,10 +20,10 @@ it('round trips scoped dropdowns, validating pasted choices and stale or repeate
   const buyers = [{ id: '1', name: 'Jo', retailer: { id: 'a', customer_status: 'ACTIVE_CUSTOMER' } }, { id: '2', name: 'Sam', retailer: { id: 'b', customer_status: 'POTENTIAL_CUSTOMER' } }, { id: '3', name: 'Unlinked' }, { id: '4', retailer: { id: 'c', customer_status: 'OTHER' } }, { id: '5', retailer: { id: 'a' } }] as CrmContact[]
   const deps = [{ id: '3', name: 'Home', retailer: { id: 'a', name: 'Store' } }, { id: '4', name: 'Kids', retailer: 'b' }] as CrmDepartment[]
   const original = template(buyers, deps)
-  await original.worksheets[0].protect('', { autoFilter: true })
+  await itemAt(original.worksheets, 0).protect('', { autoFilter: true })
   const book = new Workbook()
   await book.xlsx.load(await original.xlsx.writeBuffer())
-  const sheet = book.worksheets[0]
+  const sheet = itemAt(book.worksheets, 0)
   expect(sheet.rowCount).toBe(3)
   expect(sheet.getCell('E2').dataValidation.type).toBe('list')
   expect(changes(book,buyers,deps)).toEqual([])
@@ -31,7 +32,7 @@ it('round trips scoped dropdowns, validating pasted choices and stale or repeate
   sheet.getCell('E2').value = 'Home'
   sheet.getCell('E3').value = 'Kids'
   expect(changes(book,buyers,deps)).toHaveLength(2)
-  expect(() => changes(book, [{ ...buyers[0], retailer: null }, buyers[1]], deps)).toThrow('ineligible')
+  expect(() => changes(book, [{ ...itemAt(buyers, 0), retailer: null }, itemAt(buyers, 1)], deps)).toThrow('ineligible')
   sheet.getCell('F2').value = '4'
   expect(() => changes(book,buyers,deps)).toThrow('ineligible')
   sheet.getCell('F2').value = '1'
@@ -73,8 +74,8 @@ async function prepareImport() {
   const departments = [firstDepartment, secondDepartment]
   const current = new Map([[contact.id, contact], [secondContact.id, secondContact]])
   const book = template([...current.values()], departments)
-  book.worksheets[0].getCell('E2').value = firstDepartment.name
-  book.worksheets[0].getCell('E3').value = secondDepartment.name
+  itemAt(book.worksheets, 0).getCell('E2').value = firstDepartment.name
+  itemAt(book.worksheets, 0).getCell('E3').value = secondDepartment.name
   const file = new File([new Uint8Array(await book.xlsx.writeBuffer())], 'buyers.xlsx')
   api.fetchAllContacts.mockImplementation(async () => structuredClone([...current.values()]))
   api.fetchDepartments.mockResolvedValue(departments)

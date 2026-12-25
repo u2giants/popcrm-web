@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { itemAt } from '@/test/itemAt'
 
 // Issue #39: clearing a contact's email, phone or job title must be an
 // explicit instruction. These tests pin the p_clear_* flags updateContact sends,
@@ -50,7 +51,7 @@ describe('updateContact clear flags (#39)', () => {
     await api.updateContact('c1', { phone: null })
 
     expect(rpc).toHaveBeenCalledTimes(1)
-    const [name, args] = rpc.mock.calls[0]
+    const [name, args] = itemAt(rpc.mock.calls, 0)
     expect(name).toBe('crm_update_contact')
     expect(args.p_contact_id).toBe('c1')
     expect(args.p_phone).toBeUndefined()
@@ -62,7 +63,7 @@ describe('updateContact clear flags (#39)', () => {
 
     await api.updateContact('c1', { email: null, job_title: null })
 
-    const args = rpc.mock.calls[0][1]
+    const args = itemAt(rpc.mock.calls, 0)[1]
     expect(args.p_clear_email).toBe(true)
     expect(args.p_clear_job_title).toBe(true)
     expect('p_clear_phone' in args).toBe(false)
@@ -73,7 +74,7 @@ describe('updateContact clear flags (#39)', () => {
 
     await api.updateContact('c1', { phone: '555-0100' })
 
-    const args = rpc.mock.calls[0][1]
+    const args = itemAt(rpc.mock.calls, 0)[1]
     expect(args.p_phone).toBe('555-0100')
     expect('p_clear_phone' in args).toBe(false)
   })
@@ -92,7 +93,7 @@ describe('updateContact clear flags (#39)', () => {
       code: 'PGRST202',
     })
     expect(rpc).toHaveBeenCalledTimes(1)
-    const [, args] = rpc.mock.calls[0]
+    const [, args] = itemAt(rpc.mock.calls, 0)
     expect(args.p_full_name).toBe('Holly Price')
     expect(args.p_clear_phone).toBe(true)
     expect(args.p_clear_crm_department).toBe(true)

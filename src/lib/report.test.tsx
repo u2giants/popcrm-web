@@ -22,6 +22,7 @@ import {
   sendKeptReport,
   startReporting,
 } from './report'
+import { itemAt } from '@/test/itemAt'
 
 const URL = 'https://reports.example/s/client-error'
 const send = vi.fn<typeof fetch>()
@@ -70,8 +71,8 @@ describe('reportError', () => {
         commit: null,
       },
     ])
-    expect(send.mock.calls[0][0]).toBe(URL)
-    expect(new Headers(send.mock.calls[0][1]?.headers).get('authorization')).toBe('Bearer signed-in')
+    expect(itemAt(send.mock.calls, 0)[0]).toBe(URL)
+    expect(new Headers(itemAt(send.mock.calls, 0)[1]?.headers).get('authorization')).toBe('Bearer signed-in')
   })
 
   it.each(['P0001', '23505', '22023', '42501', 'PGRST100'])(

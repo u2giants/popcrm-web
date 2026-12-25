@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrmIgnoreRule } from '@/lib/types'
+import { itemAt } from '@/test/itemAt'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
 vi.mock('sonner', () => ({ toast: toasts }))
@@ -137,7 +138,7 @@ describe('IgnoreRulesPanel delete (issue #53)', () => {
     renderPanel()
     await waitFor(() => expect(screen.getByText('noreply@acme.com')).toBeTruthy())
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    fireEvent.click(itemAt(screen.getAllByRole('button', { name: 'Delete' }), 0))
     // One click never deletes: the dialog names the pattern first.
     expect(screen.getByText('Delete this not-customer rule?')).toBeTruthy()
     expect(screen.getAllByText(/noreply@acme\.com/).length).toBeGreaterThan(1)
@@ -156,7 +157,7 @@ describe('IgnoreRulesPanel delete (issue #53)', () => {
     renderPanel()
     await waitFor(() => expect(screen.getByText('acme.com')).toBeTruthy())
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    fireEvent.click(itemAt(screen.getAllByRole('button', { name: 'Delete' }), 0))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByText('Delete this not-customer rule?')).toBeNull())
     expect(api.deleteIgnoreRule).not.toHaveBeenCalled()

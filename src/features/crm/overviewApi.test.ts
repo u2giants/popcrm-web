@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { itemAt } from '@/test/itemAt'
 
 // The Overview aggregate adapters are the whole Phase 7B contract surface: if
 // they mis-map a column, every KPI, chart and panel silently reads zero. These
@@ -141,7 +142,7 @@ describe('bounded recent panels', () => {
   it('leaves the meeting relation null when the meeting has no company', async () => {
     resolveWith([{ id: 'm2', name: 'Intro', company_id: null, company_name: null, date: null }])
 
-    const [meeting] = await api.fetchOverviewRecentMeetings(6)
+    const meeting = itemAt(await api.fetchOverviewRecentMeetings(6), 0)
     expect(meeting.company).toBeNull()
   })
 
