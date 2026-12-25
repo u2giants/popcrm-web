@@ -67,6 +67,8 @@ the next release. The time spent waiting for a GitHub machine does not count.
 | `quality-report` (advisory) | 5 minutes | 48 seconds |
 | `build-and-push` | 20 minutes | 118 seconds |
 | `deploy` | 10 minutes | 37 seconds |
+| `worker-image` | 15 minutes | not measured yet |
+| `deploy-worker` | 10 minutes | not measured yet |
 | each call to Coolify | 30 seconds | not measured |
 
 A call with no answer after 30 seconds fails the `deploy` job. If the failed step is
@@ -74,6 +76,24 @@ A call with no answer after 30 seconds fails the `deploy` job. If the failed ste
 running it. Before anyone restarts the app, run the failed job again, or, if a newer
 commit has reached `main`, let that release finish instead: rerunning the old one
 would put the older version back.
+
+### When only the worker jobs fail
+
+`worker-image` and `deploy-worker` release the background-job service `popcrm-worker`
+(issue #102). The website's own jobs never wait for them, so the website is
+released even when they fail, but the run is red. Whoever merged checks which job
+failed:
+
+1. If `deploy` passed, the website is live. Do not roll the website back.
+2. Rerun the failed job once, unless a newer commit has reached `main`.
+3. Still red after 30 minutes: revert the change that broke the worker, by pull
+   request. If that is the change that added these two jobs, the revert removes
+   them and the next release is website only.
+
+Until the meetings service has moved (step 5 of #102), `popcrm-worker` receives no
+traffic, so a failure there loses nothing: `popcrm-fireflies` and the timers do not
+depend on it. After the move, first put the last good version back: redeploy
+`popcrm-worker` in Coolify with the previous `sha-<commit>` image.
 
 Before touching `.github/workflows/*.yml`, run the shell gate locally:
 

@@ -35,9 +35,10 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: u2giants/popcrm-web
+  WORKER_IMAGE: ghcr.io/u2giants/popcrm-worker
 
-# Least privilege by default for every job (#72); only build-and-push widens
-# this to packages: write for the GHCR push.
+# Least privilege by default for every job (#72); only build-and-push and
+# worker-image widen this to packages: write for the GHCR push.
 permissions:
   contents: read
 
@@ -123,6 +124,47 @@ jobs:
             VITE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
             VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
+  # The image every background job and the meetings service run from (#102).
+  worker-image:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the worker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.worker
+          load: true
+          tags: ${{ env.WORKER_IMAGE }}:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/u2giants/popcrm-web
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+          build-args: |
+            VCS_REF=${{ github.sha }}
+
+      - name: Check the worker image before publishing it
+        run: bash scripts/check-worker-image.sh "${WORKER_IMAGE}:sha-${GITHUB_SHA}" "${GITHUB_SHA}"
+
+      # Only the commit tag: jobs must never run from a tag that can move.
+      - name: Publish the worker image
+        run: docker push "${WORKER_IMAGE}:sha-${GITHUB_SHA}"
+
   deploy:
     needs: build-and-push
     # Same main-only guard as the publishing job (#72).
@@ -174,5 +216,64 @@ jobs:
         run: |
           bash scripts/verify-live-version.sh \
             --url "https://crm.designflow.app/version.json" \
+            --expected "${GITHUB_SHA}" \
+            --attempts 90 --interval 5
+
+  deploy-worker:
+    needs: worker-image
+    # Holds the worker app's key; only main may use it. Its secrets must never be
+    # repository secrets, which a workflow on any branch can read.
+    environment: worker-release
+    # Same main-only guard as the publishing job (#72).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pin the worker app to the immutable image tag
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          # Write-only token scoped to the popcrm-worker application alone.
+          COOLIFY_WRITE_TOKEN: ${{ secrets.COOLIFY_WORKER_WRITE_TOKEN }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_WORKER_APP_UUID }}
+          IMAGE_TAG: sha-${{ github.sha }}
+        run: |
+          echo "Pinning Coolify to ghcr.io/u2giants/popcrm-worker:${IMAGE_TAG}..."
+          # No answer in 30 seconds stops this step here (curl exit 28).
+          response=$(curl -sS --max-time 30 -w "\n%{http_code}" \
+            -X PATCH \
+            -H "Authorization: Bearer ${COOLIFY_WRITE_TOKEN}" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            "${COOLIFY_BASE_URL}/api/v1/applications/${COOLIFY_APP_UUID}" \
+            -d "{\"docker_registry_image_tag\": \"${IMAGE_TAG}\"}")
+
+          http_code=$(echo "$response" | tail -1)
+
+          if [ "$http_code" != "200" ]; then
+            echo "Coolify tag pin failed with HTTP ${http_code}"
+            echo "Deploy stays fail-closed: refusing to deploy a mutable tag."
+            exit 1
+          fi
+
+      - name: Trigger the worker deployment
+        env:
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          # The shared deploy-only token, as in the website's job; do not widen it.
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_WORKER_APP_UUID }}
+        run: |
+          curl -fsS --max-time 30 -X POST \
+            "${COOLIFY_BASE_URL}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=true" \
+            -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
+            -H "Content-Type: application/json"
+
+      # Fails when the service is down, unhealthy or on another commit.
+      - name: Verify the worker serves this commit
+        env:
+          WORKER_HEALTH_URL: ${{ vars.WORKER_HEALTH_URL }}
+        run: |
+          bash scripts/verify-live-version.sh \
+            --url "${WORKER_HEALTH_URL}" \
             --expected "${GITHUB_SHA}" \
             --attempts 90 --interval 5
