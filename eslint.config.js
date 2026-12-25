@@ -59,6 +59,7 @@ export default defineConfig([
       // this rule cannot check that. The existing ones were reviewed in #140.
       '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
       '@typescript-eslint/no-deprecated': 'error',
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
     },
   },
 ])
