@@ -185,9 +185,11 @@ Fireflies Webhooks V2 is the production integration. Configure the endpoint
 environment. The worker accepts V2's `event`, `meeting_id`, and `timestamp`
 payload fields and `sha256=<hex>` signature. It temporarily retains legacy V1
 payload and plain-hex signature compatibility for migration.
-After signature and payload validation, it returns `202 Accepted` before doing
-transcript retrieval, routing, and database writes so the sender receives a
-2xx acknowledgement within its 10-second deadline.
+After signature and payload validation, it saves the delivery and returns
+`202 Accepted` before transcript retrieval, routing, and the meeting write. A
+save that fails or takes over 10 seconds returns `503`, which Fireflies retries;
+it does not retry when no answer comes within 30 seconds
+([Fireflies documentation](https://docs.fireflies.ai/graphql-api/webhooks-v2)).
 
 As verified on 2026-07-27, `FIREFLIES_WEBHOOK_SECRET` is present in the named
 1Password item, `/home/ai/.crm-worker.env`, and the Fireflies Webhooks V2

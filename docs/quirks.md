@@ -498,12 +498,37 @@ webhook deliveries.
 Why:
 The health endpoint only proves the webhook server is reachable. It does not
 prove Fireflies is configured to send "transcription complete" events to
-`https://crm-fireflies.designflow.app/s/fireflies-webhook`.
+`https://crm-fireflies.designflow.app/s/fireflies-webhook`. Even a correct
+webhook does not cover the whole team: Fireflies sends only meetings owned by the
+connected account. On 2026-12-25, 81 of the 89 meetings listed since 2026-04-01
+were missing from the CRM, nearly all of them owned by a colleague
+([issue 178](https://github.com/u2giants/popcrm-web/issues/178)).
 
 Future sessions should:
-When meeting ingestion is stale, check CRM row dates, `popcrm-fireflies` logs,
+When meeting ingestion is stale, first check who owns the missing meetings. Then check CRM row dates, `popcrm-fireflies` logs,
 proxy logs, and the Fireflies dashboard webhook configuration before debugging
 the frontend. Do not assume a green Fireflies badge means notes are ingesting.
+
+### A partial unique index cannot be an upsert's conflict target
+
+Looks like:
+`upsert(row, { onConflict: 'fireflies_transcript_id' })` is safe because that
+column has a unique index.
+
+Actually:
+The index is partial (`where fireflies_transcript_id is not null`). The API sends
+column names only, and Postgres does not accept a partial index from those. It
+refuses the whole write with "there is no unique or exclusion constraint matching
+the ON CONFLICT specification" (42P10). From commit `946c713a` until 2026-12-25
+this refused every new Fireflies meeting, while the tests passed (issue #129).
+
+Future sessions should:
+Name columns that a full unique index covers exactly; meetings use
+`external_source,external_id`. A partial index still rejects duplicates, as error
+23505, so handle that where it means "already stored". The test database
+`workers/lib/fake-supabase.mjs` refuses the same upserts: when a worker starts
+upserting into another table, copy that table's unique indexes from
+`shared-db/supabase/migrations` into its `UNIQUE_INDEXES` list.
 
 ### CRM host workers live in this repo
 
