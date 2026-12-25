@@ -5,6 +5,7 @@
  * the current offset. The page must clamp itself back to the last real page
  * so staff never land on a blank "Nothing here" table with no pager out.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -49,6 +50,13 @@ vi.mock('@/features/crm/queries', () => ({
 
 const { EmailRoutingPage } = await import('./EmailRoutingPage')
 
+const queryClient = new QueryClient()
+const page = () => (
+  <QueryClientProvider client={queryClient}>
+    <MemoryRouter><EmailRoutingPage /></MemoryRouter>
+  </QueryClientProvider>
+)
+
 const email = (id: string, subject: string): CrmEmailMessage => ({
   id,
   subject,
@@ -75,7 +83,7 @@ describe('Email Routing page clamps its page when a stage shrinks (issue #47)', 
 
   it('drops from page 2 back to page 1 when the total falls from 251 to 250, instead of stranding on an empty page', async () => {
     state.emails = [email('e1', 'Welcome to the queue')]
-    const { rerender } = render(<MemoryRouter><EmailRoutingPage /></MemoryRouter>)
+    const { rerender } = render(page())
 
     // Radix tabs activate on mousedown, not click.
     fireEvent.mouseDown(screen.getByRole('tab', { name: /needs company/i }))
@@ -87,7 +95,7 @@ describe('Email Routing page clamps its page when a stage shrinks (issue #47)', 
     // The last message on that page is routed: the stage falls to one page.
     state.counts.needs_company = 250
     state.counts.all = 250
-    rerender(<MemoryRouter><EmailRoutingPage /></MemoryRouter>)
+    rerender(page())
 
     await waitFor(() => expect(lastOffset()).toBe(0))
     // Staff land back on the remaining rows with the pager retired for good.
@@ -111,7 +119,7 @@ describe('Email Routing hides only senders no customer owns (issue #99)', () => 
       { ...email('e3', 'From a look-alike'), sender: 'someone@art.example' },
       { ...email('e4', 'From the mail host'), sender: 'someone@onhost.example' },
     ]
-    render(<MemoryRouter><EmailRoutingPage /></MemoryRouter>)
+    render(page())
     fireEvent.mouseDown(screen.getByRole('tab', { name: /needs company/i }))
 
     expect(screen.getByText('From a subdomain')).toBeTruthy()

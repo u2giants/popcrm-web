@@ -271,7 +271,7 @@ target.
 | `src/lib/report.ts` | Cleans browser failures and sends them to the maintainers. What a report may contain is decided in `shared/crm-rules/error-report.mjs`, which the receiving worker applies again |
 | `src/features/crm/constants.ts` | Enums, stage lists, tone/status helpers |
 | `src/features/crm/format.ts` | Display formatters: `label()`, `formatDate()`, `relatedName()`, etc. |
-| `src/features/crm/useRecordSelection.ts` | URL-param-backed record selection (deep links) |
+| `src/features/crm/useRecordSelection.ts` | URL-param-backed record selection (deep links). A linked record outside the loaded rows is read by id, or by loading the full list again; `RecordLinkNotice` says when it is gone or could not load (issue #130) |
 | `src/app/AppLayout.tsx` + `src/app/routes.tsx` | App shell and route-per-page |
 
 ## Page components (`src/features/crm/pages/`)
@@ -311,7 +311,7 @@ target.
 
 ## Domain drawers (`src/features/crm/components/`)
 
-Each drawer is a `DetailDrawer` with domain-specific sections. All support deep-linking via `useRecordSelection` (URL search param).
+Each drawer is a `DetailDrawer` with domain-specific sections. All support deep-linking via `useRecordSelection` (URL search param), and each page shows `RecordLinkNotice` for a link it cannot open.
 
 | Drawer | Key features |
 |---|---|

@@ -8,6 +8,8 @@ import { CreateProgramDialog } from '@/features/crm/components/CreateProgramDial
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { OpportunityModal } from '@/features/crm/components/OpportunityModal'
 import { StageBadge } from '@/features/crm/components/CrmStatusBadge'
 import { formatDate, label, relatedName, textOf } from '@/features/crm/format'
@@ -34,7 +36,10 @@ export function ProgramsPage() {
   const opportunities = listData(opportunitiesQuery.data)
   const retailers = listData(retailersQuery.data)
   const [query, setQuery] = useState('')
-  const [selected, select] = useRecordSelection<CrmOpportunity>('opportunity', opportunities)
+  const [selected, select, link] = useRecordSelection<CrmOpportunity>('opportunity', opportunities, {
+    list: opportunitiesQuery,
+    family: crmFamilies.opportunities,
+  })
   const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
 
   const filtered = useMemo(() => {
@@ -134,6 +139,7 @@ export function ProgramsPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {opportunitiesQuery.isError ? (
         <ErrorState onRetry={() => void opportunitiesQuery.refetch()} />
       ) : (
