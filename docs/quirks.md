@@ -444,7 +444,12 @@ unconditional `.eq('id')` update could overwrite a concurrent edit
 
 Future sessions should:
 Never let `reroute` move a `MANUAL` row's company, and never drop the
-status/company compare-and-set from its writes.
+status/company compare-and-set from its writes. The protection depends on the
+word `MANUAL`, so every screen that changes a customer, department or program
+must save through `manualRouteChange` in `src/features/crm/emailRouting.ts`. It
+clears the levels below a change, derives the status and sets `MANUAL`. The
+email side panel once had its own rules and left the method unchanged, so its
+choices could be replaced (issue #100). The method is never picked by hand.
 
 ### The sender's contact card opens from the email drawer at the Department setting (2026-11-05)
 
