@@ -22,7 +22,8 @@ repository as part of the same documentation pass.
 push to main
   ↓
 GitHub Actions (.github/workflows/deploy.yml)
-  verify        – npm ci, scripts/check-workflow-shell.sh, npm run lint,
+  verify        – calls .github/workflows/checks.yml:
+                   npm ci, scripts/check-workflow-shell.sh, npm run lint,
                    npm test, npm run build (tsc -b && vite build),
                    scripts/check-build-file-names.mjs
   build-and-push – Docker build (build-args: COMMIT_HASH/DATE,
@@ -37,6 +38,19 @@ Coolify (https://coolify.designflow.app)
   ↓
 crm.designflow.app  (runtime host only)
 ```
+
+### Checks on pull requests
+
+`.github/workflows/checks.yml` is the one definition of the checks. The release
+calls it as `verify`, and nothing is built or published if it fails. Every pull
+request runs the same file, so a mistake shows before it is merged. Pull requests
+that change only the files a release ignores (listed below) skip it.
+
+On a pull request it is **advisory**: a red check never blocks merging, and it
+must not be made required (owner ruling 2026-10-30). Read the failure before
+merging, because the same failure on `main` stops the release for everyone. The
+run gets no secrets and a read-only token, because this repository is public.
+Never pass it secrets or switch it to `pull_request_target`.
 
 Before touching `.github/workflows/*.yml`, run the shell gate locally:
 
