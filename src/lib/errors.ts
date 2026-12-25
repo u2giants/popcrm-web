@@ -7,6 +7,8 @@
 // all of that away and showed a flat "Could not …" toast, which is why failures
 // were impossible to diagnose from a phone. These helpers surface it instead.
 
+import { reportError } from './report'
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
 }
@@ -58,10 +60,12 @@ export function errorCode(error: unknown): string | undefined {
   return code || undefined
 }
 
-// Log the full error object (all fields, stack) alongside a context label, then
-// return a description for display. Keeps the console useful for debugging while
+// Log the full error object (all fields, stack) alongside a context label, report
+// a cleaned version to the maintainers (report.ts), then return a description
+// for display. Keeps the console useful for debugging while
 // the toast stays concise.
 export function logError(context: string, error: unknown): string {
   console.error(`[${context}]`, error)
+  reportError(context, error)
   return describeError(error)
 }
