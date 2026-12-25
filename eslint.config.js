@@ -58,6 +58,7 @@ export default defineConfig([
       // JSX handlers may be async, but each must show or report its own failure:
       // this rule cannot check that. The existing ones were reviewed in #140.
       '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
+      '@typescript-eslint/no-deprecated': 'error',
     },
   },
 ])
