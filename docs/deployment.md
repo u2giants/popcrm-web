@@ -108,6 +108,14 @@ Installing changed unit files requires `systemctl daemon-reload`; existing
 installed units do not inherit repository changes automatically. Never install,
 reload, or restart production units without exact authorization.
 
+**Standing permission for one restart (Albert Hazan, 2026-12-24, "Q104: A").**
+An AI may restart the `popcrm-fireflies` container to load a CRM job fix that
+the coordinating chat has checked and merged. Check that the service is healthy
+after each restart. This lasts until
+[issue 102](https://github.com/u2giants/popcrm-web/issues/102) replaces these
+restarts with tracked releases. It covers that container only, not starting a
+timer job by hand or any other server change.
+
 Secrets stay outside git in mode-600 `/home/ai/.crm-worker.env` and in
 1Password item `POP CRM Supabase Worker Env - hetz /home/ai/.crm-worker.env`.
 The active workers must not reference any retired backend.
