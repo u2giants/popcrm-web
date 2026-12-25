@@ -3,6 +3,7 @@ import { execSync } from "child_process"
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { assertBrowserKey } from './src/lib/supabaseKey.ts'
 
 // Capture the current commit (short hash + committer date) at build time so the
 // running app can show exactly which build it is. Falls back gracefully if git
@@ -35,9 +36,22 @@ function buildLabelMeta(): Plugin {
   }
 }
 
+// Every VITE_* value is published with the website, so refuse a Supabase server key
+// in any of them before anything is built (#127).
+function refuseServerKeys(): Plugin {
+  return {
+    name: 'refuse-server-keys',
+    configResolved: ({ env }) => {
+      for (const [name, value] of Object.entries(env)) {
+        if (typeof value === 'string') assertBrowserKey(name, value)
+      }
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), buildLabelMeta()],
+  plugins: [react(), tailwindcss(), buildLabelMeta(), refuseServerKeys()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

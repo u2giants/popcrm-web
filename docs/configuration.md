@@ -17,15 +17,19 @@ Optional:
 
 ```bash
 VITE_SUPABASE_URL=https://qsllyeztdwjgirsysgai.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key>
+# Old-style key, used only when the publishable key is empty (issue #127).
 VITE_SUPABASE_ANON_KEY=<public anon key>
 # logo.dev publishable token for domain-derived customer logos (client-safe).
 # When unset, customers show name-initials avatars instead.
 VITE_LOGODEV_TOKEN=pk_xxxxxxxxxxxxxxxx
 ```
 
-`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are required by
-`src/lib/supabase.ts`; the app throws during startup if either is missing. The
-anon key is public client configuration, not a service-role key.
+`src/lib/supabase.ts` requires `VITE_SUPABASE_URL` and one key: it uses
+`VITE_SUPABASE_PUBLISHABLE_KEY` first and `VITE_SUPABASE_ANON_KEY` when that is
+empty. The app throws during startup if the address or both keys are missing.
+Both are public client configuration. The build and the app refuse a server key
+(`sb_secret_…` or `service_role`) without printing it.
 
 `VITE_LOGODEV_TOKEN` is read by `src/components/app/CustomerLogo.tsx`. It is a
 **publishable** logo.dev key (safe to ship in client JS). Customer logos are

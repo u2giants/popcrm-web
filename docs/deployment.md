@@ -27,7 +27,8 @@ GitHub Actions (.github/workflows/deploy.yml)
                    npm test, npm run build (tsc -b && vite build),
                    scripts/check-build-file-names.mjs
   build-and-push – Docker build (build-args: COMMIT_HASH/DATE,
-                   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
+                   VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY,
+                   VITE_SUPABASE_ANON_KEY (fallback, #127),
                    VITE_LOGODEV_TOKEN),
                    push to GHCR (tags: latest, main, sha-<sha>)
   deploy         – POST Coolify deploy API, then wait for crm.designflow.app
@@ -187,6 +188,8 @@ processing; the acknowledgement alone does not prove ingestion succeeded.
 - `COOLIFY_WRITE_TOKEN` — write-only Coolify token scoped to the popcrm-web application, used only by the immutable image-pin PATCH. 1Password `vibe_coding`: "Coolify API token - popcrm-web immutable image pin (resource scoped)", field `COOLIFY_WRITE_TOKEN`
 - `COOLIFY_SERVER_UUID` — the Coolify **application** uuid (`a1vb55by4benmh25nd4ga8pt`)
 - `VITE_SUPABASE_URL` — Supabase project URL baked into the static bundle
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — Supabase publishable key baked into the static
+  bundle; preferred over the old key below (issue #127)
 - `VITE_SUPABASE_ANON_KEY` — Supabase public anon key baked into the static
   bundle. This is client configuration, not a service-role key.
 - `LOGODEV_TOKEN` — logo.dev **publishable** token, passed as the
@@ -202,7 +205,7 @@ repo, its GHCR package is public, so Coolify pulls it anonymously.
 
 This is a static site, so its few `VITE_*` values are **build-time**, baked into
 the bundle at `npm run build`. `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_ANON_KEY` are required by `src/lib/supabase.ts`; changing them
+`VITE_SUPABASE_PUBLISHABLE_KEY` (or the old `VITE_SUPABASE_ANON_KEY`) are required by `src/lib/supabase.ts`; changing them
 requires rebuilding and redeploying. This is the one documented exception to
 "runtime config lives in Coolify" (CI/CD rules §19) — a static bundle has no
 server-side runtime env. No service-role keys or backend secrets are baked in.
