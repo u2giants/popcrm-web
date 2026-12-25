@@ -140,6 +140,29 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
   })
 })
 
+describe('Meetings fill in a missing customer (issue #116)', () => {
+  const original = { ...meetings[0] }
+  beforeEach(() => Object.assign(meetings[0], { retailer: null, department: null }))
+  afterEach(() => Object.assign(meetings[0], original))
+
+  it("choosing a department fills in the meeting's customer", async () => {
+    const queryClient = renderPage()
+    // Radix tabs activate on mousedown, not click.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Triage/ }))
+    const row = screen.getByText('Line review').closest('tr')!
+    const departmentColumn = screen.getAllByRole('columnheader').findIndex((h) => h.textContent?.includes('Department'))
+    fireEvent.click(row.querySelectorAll('td')[departmentColumn])
+    fireEvent.click(screen.getByRole('button', { name: 'Media' }))
+
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { department: 'd2', retailer: 'c2' } }),
+    )
+    const shown = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
+    expect((shown?.retailer as Retailer).name).toBe('Globex')
+    expect((shown?.department as CrmDepartment).name).toBe('Media')
+  })
+})
+
 describe('Meetings never waits for the contact list (issue #120)', () => {
   const holly = { id: 'b1', name: 'Holly Price' } as CrmContact
 

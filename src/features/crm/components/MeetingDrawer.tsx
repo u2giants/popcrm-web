@@ -5,18 +5,12 @@ import { DetailDrawer, DescriptionItem, DescriptionList, DrawerSection } from '@
 import { NameAvatar } from '@/components/app/NameAvatar'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { Button } from '@/components/ui/button'
+import { parseChecklist } from '@/features/crm/checklist'
 import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { useDeleteMeetingMutation } from '@/features/crm/queries'
 import { formatDate, label, relatedName } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
 import type { CrmMeetingNote } from '@/lib/types'
-
-function parseChecklist(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^[\s\-*•‣◦]+/, '').trim())
-    .filter(Boolean)
-}
 
 export function MeetingDrawer({ row, onClose }: { row: CrmMeetingNote | null; onClose: () => void }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)

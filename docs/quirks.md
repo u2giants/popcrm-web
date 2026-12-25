@@ -260,7 +260,9 @@ Likewise the Department dropdown is row-aware (`departmentOptionsFor`): it filte
 `crm_department` by the row's selected customer (`idOf(d.retailer) === accountId`),
 matching the pattern in `EmailDrawer`. With no customer selected it falls back to
 all departments. Changing a row's customer also clears any department that no
-longer belongs to the new customer (handled in `editCell`). Previously the
+longer belongs to the new customer. Choosing a department fills in a missing
+customer, on contacts and on meetings, and never replaces one already chosen.
+Both rules live once, in `src/features/crm/customerDepartment.ts` (issue #116). Previously the
 Department column used a single static list of every department regardless of the
 chosen customer.
 
@@ -287,6 +289,9 @@ migration is confirmed applied in production. When editing relationship-owned
 contact fields, include the contact's current customer (or infer it from the
 selected department) and use explicit clear flags rather than assuming `null`
 will clear a backend value.
+This is why the Contacts grid sends the current customer with every department
+edit while Meetings sends it only when it fills one in: a meeting stores both on
+its own row.
 
 ### Contacts load by Supabase server segment; avoid derived-field filters/order
 

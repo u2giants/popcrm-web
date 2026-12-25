@@ -1,32 +1,21 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Combobox, type ComboOption } from '@/components/app/Combobox'
+import { Combobox } from '@/components/app/Combobox'
+import { CreateDialogButtons, CreateDialogShell, FormField } from '@/features/crm/components/CreateDialogShell'
 import { listData, useCreateContactMutation, useCustomerPickerQuery, useDepartmentsQuery } from '@/features/crm/queries'
-import { customerLabel, idOf, relatedName } from '@/features/crm/format'
-import { isSelectableCustomer } from '@/features/crm/pages/_shared'
+import { changeCustomer, departmentOptions } from '@/features/crm/customerDepartment'
+import { customerPickerOptions } from '@/features/crm/pages/_shared'
+import { isEmailAddress } from '@/lib/emailAddress'
 import { logError } from '@/lib/errors'
 
 // Adds a contact through api.crm_create_contact, which also enforces the
 // name/email rules server-side; the checks here keep the button honest.
-// The form lives in the inner component and mounts only while the dialog is
-// open (#51), so every opening starts from an empty form instead of reopening
-// with the last entry and inviting duplicates. It stays inside DialogContent
-// so Radix keeps its close animation.
 export function CreateContactDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>New contact</DialogTitle>
-          <DialogDescription>Add a buyer or contact to the CRM.</DialogDescription>
-        </DialogHeader>
-        {open ? <ContactForm onClose={onClose} /> : null}
-      </DialogContent>
-    </Dialog>
+    <CreateDialogShell open={open} onClose={onClose} title="New contact" description="Add a buyer or contact to the CRM.">
+      <ContactForm onClose={onClose} />
+    </CreateDialogShell>
   )
 }
 
@@ -41,20 +30,11 @@ function ContactForm({ onClose }: { onClose: () => void }) {
   const [retailerId, setRetailerId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
 
-  const customerOptions = useMemo<ComboOption[]>(
-    () => retailers.filter((r) => isSelectableCustomer(r.status)).map((r) => ({ value: r.id, label: customerLabel(r) })),
-    [retailers],
-  )
-  const departmentOptions = useMemo<ComboOption[]>(
-    () =>
-      departments
-        .filter((d) => !retailerId || idOf(d.retailer) === retailerId)
-        .map((d) => ({ value: d.id, label: d.name, hint: relatedName(d.retailer) })),
-    [departments, retailerId],
-  )
+  const customerOptions = useMemo(() => customerPickerOptions(retailers), [retailers])
+  const departmentChoices = useMemo(() => departmentOptions(retailerId, departments), [departments, retailerId])
 
   const trimmedEmail = email.trim()
-  const emailLooksWrong = !!trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+  const emailLooksWrong = !!trimmedEmail && !isEmailAddress(trimmedEmail)
   const canSave = !!name.trim() && !emailLooksWrong && !createContact.isPending
 
   async function save() {
@@ -78,8 +58,7 @@ function ContactForm({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="grid gap-3">
-        <div className="grid gap-1">
-          <Label htmlFor="nc-name">Name</Label>
+        <FormField label="Name" htmlFor="nc-name">
           <Input
             id="nc-name"
             value={name}
@@ -87,10 +66,13 @@ function ContactForm({ onClose }: { onClose: () => void }) {
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && canSave) void save() }}
           />
-        </div>
+        </FormField>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1">
-            <Label htmlFor="nc-email">Email</Label>
+          <FormField
+            label="Email"
+            htmlFor="nc-email"
+            error={emailLooksWrong && 'That email address does not look right.'}
+          >
             <Input
               id="nc-email"
               type="email"
@@ -98,50 +80,43 @@ function ContactForm({ onClose }: { onClose: () => void }) {
               aria-invalid={emailLooksWrong}
               onChange={(e) => setEmail(e.target.value)}
             />
-            {emailLooksWrong ? <span className="text-[11px] text-destructive">That email address does not look right.</span> : null}
-          </div>
-          <div className="grid gap-1">
-            <Label htmlFor="nc-phone">Phone</Label>
+          </FormField>
+          <FormField label="Phone" htmlFor="nc-phone">
             <Input id="nc-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </div>
+          </FormField>
         </div>
-        <div className="grid gap-1">
-          <Label htmlFor="nc-title">Title</Label>
+        <FormField label="Title" htmlFor="nc-title">
           <Input id="nc-title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
-        </div>
-        <div className="grid gap-1">
-          <Label>Customer</Label>
+        </FormField>
+        <FormField label="Customer">
           <Combobox
             options={customerOptions}
             value={retailerId}
             onChange={(v) => {
               setRetailerId(v)
-              // A department belongs to one customer; drop it when the customer changes.
-              const dept = departments.find((d) => d.id === departmentId)
-              if (dept && idOf(dept.retailer) !== v) setDepartmentId('')
+              if (changeCustomer({ department: departmentId }, v, departments).department === null) setDepartmentId('')
             }}
             placeholder="Select customer"
           />
-        </div>
-        <div className="grid gap-1">
-          <Label>Department</Label>
+        </FormField>
+        <FormField label="Department" hint={!retailerId && 'Pick a customer first.'}>
           <Combobox
-            options={departmentOptions}
+            options={departmentChoices}
             value={departmentId}
             onChange={setDepartmentId}
             placeholder="Select department"
             disabled={!retailerId}
           />
-          {!retailerId ? <span className="text-[11px] text-muted-foreground">Pick a customer first.</span> : null}
-        </div>
+        </FormField>
       </div>
 
-      <DialogFooter>
-        <Button variant="outline" size="sm" onClick={onClose} disabled={createContact.isPending}>Cancel</Button>
-        <Button size="sm" disabled={!canSave} onClick={() => void save()}>
-          {createContact.isPending ? 'Adding…' : 'Add contact'}
-        </Button>
-      </DialogFooter>
+      <CreateDialogButtons
+        label="Add contact"
+        pending={createContact.isPending}
+        canSave={canSave}
+        onSave={save}
+        onClose={onClose}
+      />
     </>
   )
 }

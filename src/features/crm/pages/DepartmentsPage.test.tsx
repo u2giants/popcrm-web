@@ -72,6 +72,58 @@ describe('DepartmentsPage', () => {
     ])
   })
 
+  // Issue #116: the name cell opened a rename box, and nothing else opened the panel.
+  it('clicking a department name opens its panel', async () => {
+    mockDepartments()
+    renderPage(<DepartmentsPage />)
+    const row = await findRow('Bedding')
+
+    fireEvent.click(within(row).getByText('Bedding'))
+
+    const panel = await screen.findByRole('dialog', { name: 'Bedding' })
+    expect(within(panel).getByRole('button', { name: /Rename/ })).toBeTruthy()
+    expect(api.updateDepartment).not.toHaveBeenCalled()
+  })
+
+  describe('a large file import', () => {
+    const names = Array.from({ length: 40 }, (_, i) => `Aisle ${i + 1}`)
+    const file = ['Harbor Goods', ...names].join('\n')
+
+    it('imports no more than six departments at once', async () => {
+      mockDepartments()
+      let running = 0
+      let most = 0
+      vi.mocked(api.createDepartment).mockImplementation(async (values) => {
+        most = Math.max(most, ++running)
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        running--
+        return fakeDepartment({ id: `new-${values.name}`, name: values.name! })
+      })
+      const { container } = renderPage(<DepartmentsPage />)
+
+      await importFile(container, file)
+
+      expect(await screen.findByText('Added 40 departments (0 already existed)')).toBeTruthy()
+      expect(api.createDepartment).toHaveBeenCalledTimes(40)
+      expect(most).toBe(6)
+    })
+
+    it('reports how many departments failed', async () => {
+      mockDepartments()
+      vi.mocked(api.createDepartment).mockImplementation(async (values) => {
+        if (/[05]$/.test(values.name!)) throw new Error('refused')
+        return fakeDepartment({ id: `new-${values.name}`, name: values.name! })
+      })
+      const { container } = renderPage(<DepartmentsPage />)
+
+      await importFile(container, file)
+
+      expect(await screen.findByText('Added 32 of 40 departments (0 already existed)')).toBeTruthy()
+      expect(screen.getByText('8 of 40 departments failed; only the saved ones appear below.')).toBeTruthy()
+      expect(api.createDepartment).toHaveBeenCalledTimes(40)
+    })
+  })
+
   it('a file import names a customer it could not find', async () => {
     mockDepartments()
     vi.mocked(api.createDepartment).mockImplementation(async (values) =>

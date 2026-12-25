@@ -98,6 +98,47 @@ describe('ContactDrawer text edits (#39)', () => {
   })
 })
 
+describe('ContactDrawer shows the latest saved contact (#116)', () => {
+  const other = { ...buyer, id: 'b2', name: 'Lee Park', email: 'lee@globex.example', phone: '555-0200' }
+
+  async function savePhone(phone: string) {
+    updateContact.mockResolvedValueOnce(undefined)
+    startEdit()
+    fireEvent.change(screen.getByLabelText('Phone'), { target: { value: phone } })
+    await saveEdits()
+    await waitFor(() => expect(screen.getByText(phone)).toBeTruthy())
+  }
+
+  it("opening another contact shows none of the previous contact's edits", async () => {
+    const { rerender } = render(<ContactDrawer row={buyer} onClose={vi.fn()} />)
+    // The row it was opened with is still the old one, so this is the saved edit.
+    await savePhone('555-0199')
+
+    rerender(<ContactDrawer row={other} onClose={vi.fn()} />)
+    expect(screen.getByRole('dialog', { name: 'Lee Park' })).toBeTruthy()
+    expect(screen.getByText('555-0200')).toBeTruthy()
+    expect(screen.queryByText('555-0199')).toBeNull()
+
+    // Back on the first contact, its own row decides again.
+    rerender(<ContactDrawer row={{ ...buyer, phone: '555-0111' }} onClose={vi.fn()} />)
+    expect(screen.getByText('555-0111')).toBeTruthy()
+    expect(screen.queryByText('555-0199')).toBeNull()
+  })
+
+  it('shows a newer change made elsewhere over an earlier edit made here', async () => {
+    const { rerender } = render(<ContactDrawer row={buyer} onClose={vi.fn()} />)
+    await savePhone('555-0199')
+
+    // Closed and reopened before the list caught up: still the saved edit.
+    rerender(<ContactDrawer row={null} onClose={vi.fn()} />)
+    rerender(<ContactDrawer row={{ ...buyer }} onClose={vi.fn()} />)
+    expect(screen.getByText('555-0199')).toBeTruthy()
+
+    rerender(<ContactDrawer row={{ ...buyer, phone: '555-0111' }} onClose={vi.fn()} />)
+    expect(screen.getByText('555-0111')).toBeTruthy()
+  })
+})
+
 describe('ContactDrawer department scroll (#59)', () => {
   const scrollIntoView = vi.fn()
   Element.prototype.scrollIntoView = scrollIntoView

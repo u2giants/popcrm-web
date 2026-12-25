@@ -13,6 +13,7 @@ import { CreateContactDialog } from '@/features/crm/components/CreateContactDial
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
+import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { customerLabel, idOf, relatedName, textOf } from '@/features/crm/format'
 import { buildRetailerById, contactTitleOptions, isSelectableCustomer, withCurrentCustomer } from '@/features/crm/pages/_shared'
 import { NameAvatar } from '@/components/app/NameAvatar'
@@ -58,7 +59,6 @@ export function ContactsPage() {
     () => buildRetailerById(retailers, contacts.map((b) => (typeof b.retailer === 'object' ? b.retailer : null))),
     [retailers, contacts],
   )
-  const departmentById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
   const customerOptions = useMemo<EditOption[]>(
     () => [
       { value: '', label: 'Unassigned' },
@@ -84,13 +84,7 @@ export function ContactsPage() {
   )
   const departmentOptionsFor = useMemo(
     () => (b: CrmContact): EditOption[] => {
-      const customerId = idOf(b.retailer)
-      return [
-        { value: '', label: 'Unassigned' },
-        ...departments
-          .filter((d) => !customerId || idOf(d.retailer) === customerId)
-          .map((d) => ({ value: d.id, label: d.name })),
-      ]
+      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(b.retailer), departments)]
     },
     [departments],
   )
@@ -100,36 +94,21 @@ export function ContactsPage() {
   )
 
   async function editCell(row: CrmContact, key: string, value: string, edit?: CellEditContext) {
-    const nextValue = value || null
-    const expanded =
-      key === 'retailer'
-        ? retailerById.get(value) ?? null
-        : key === 'department'
-          ? departmentById.get(value) ?? null
-          : nextValue
-    const inferredRetailer =
-      key === 'department' && value && !idOf(row.retailer)
-        ? departmentById.get(value)?.retailer ?? row.retailer
-        : row.retailer
-    // When the customer changes, drop any department that no longer belongs to it.
-    const clearStaleDepartment =
-      key === 'retailer' &&
-      idOf(row.department) !== '' &&
-      idOf(departmentById.get(idOf(row.department))?.retailer) !== value
-    const relationshipField = key === 'department'
-    const patch: Partial<CrmContact> = clearStaleDepartment
-      ? ({ [key]: nextValue, department: null } as Partial<CrmContact>)
-      : ({ [key]: nextValue } as Partial<CrmContact>)
-    if (relationshipField) {
-      patch.retailer = inferredRetailer
+    let values: Partial<CrmContact> = { [key]: value || null }
+    let display = values
+    if (key === 'retailer') {
+      const change = changeCustomer(row, value, departments)
+      values = change
+      display = changeForDisplay(change, retailerById, departments)
+    } else if (key === 'department') {
+      const change = changeDepartment(row, value, departments)
+      // A contact's department is stored per customer, so its customer is always
+      // sent with it (docs/quirks.md, "Contact relationship edits").
+      values = { retailer: row.retailer, ...change }
+      display = changeForDisplay(change, retailerById, departments)
     }
-    const display = {
-      [key]: expanded,
-      ...(relationshipField && inferredRetailer !== row.retailer ? { retailer: inferredRetailer } : {}),
-      ...(clearStaleDepartment ? { department: null } : {}),
-    } as Partial<CrmContact>
     try {
-      await updateContactMutation.mutateAsync({ id: row.id, values: patch, display })
+      await updateContactMutation.mutateAsync({ id: row.id, values, display })
     } catch (error) {
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error

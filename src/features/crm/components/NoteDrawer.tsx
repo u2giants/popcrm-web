@@ -7,18 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { parseChecklist } from '@/features/crm/checklist'
 import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { useDeleteNoteMutation, useUpdateNoteMutation } from '@/features/crm/queries'
 import { label, relatedName } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
 import type { CrmNote } from '@/lib/types'
-
-function parseChecklist(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^[\s\-*•‣◦]+/, '').trim())
-    .filter(Boolean)
-}
 
 export function NoteDrawer({ row, onClose }: { row: CrmNote | null; onClose: () => void }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)

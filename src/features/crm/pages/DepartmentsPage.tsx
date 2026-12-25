@@ -5,6 +5,7 @@ import { planDepartmentImport } from '@/features/crm/departmentImport'
 import { toast } from 'sonner'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { writeRows } from '@/components/app/writeRows'
 import { ErrorState } from '@/components/app/states'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
@@ -18,6 +19,9 @@ import { listData, useCustomerPickerQuery, useDepartmentsQuery, useAllContactsQu
 import { buildRetailerById, customerEditOptions } from '@/features/crm/pages/_shared'
 import { logError } from '@/lib/errors'
 import type { CrmDepartment } from '@/lib/types'
+
+// Same limit as a bulk edit in DataTable.
+const IMPORT_CONCURRENCY = 6
 
 export function DepartmentsPage() {
   const customerName = useCustomerDisplayName()
@@ -72,14 +76,17 @@ export function DepartmentsPage() {
         departments.map((d) => ({ customerId: idOf(d.retailer) || null, name: d.name })),
       )
       // One bad row must not discard the rest: create every department
-      // independently and report what actually happened (#58).
-      const results = await Promise.allSettled(
-        plan.toCreate.map((item) =>
-          createDepartment.mutateAsync({ name: item.name, retailer: item.customerId, active: true } as Partial<CrmDepartment>),
-        ),
+      // independently and report what actually happened (#58). Only a few are
+      // sent at a time, so a large file cannot overload the database (#116).
+      const result = await writeRows(
+        plan.toCreate,
+        async (item) => {
+          await createDepartment.mutateAsync({ name: item.name, retailer: item.customerId, active: true })
+        },
+        { concurrency: IMPORT_CONCURRENCY },
       )
-      const failed = results.filter((r) => r.status === 'rejected').length
-      const created = results.length - failed
+      const failed = result.failed.length
+      const created = result.saved.length
       const notes: string[] = []
       if (plan.unmatchedCustomers.length) {
         notes.push(`Customers not found or matched more than one: ${plan.unmatchedCustomers.join(', ')}`)
@@ -133,15 +140,13 @@ export function DepartmentsPage() {
       cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={retailerById} size={24} variant="token-name" />,
     },
     {
+      // Not editable here: an editable cell opens its editor instead of the
+      // panel. Renaming is in the panel.
       key: 'name',
       header: 'Department',
       opensDetail: true,
       sortValue: (d) => d.name?.toLowerCase() ?? '',
       filterValue: (d) => d.name,
-      editOptions: [],
-      editValue: (d) => d.name,
-      allowCustomEditValue: true,
-      customEditLabel: 'Rename to',
       className: 'w-full max-w-0',
       cell: (d) => <span className="font-[500] text-foreground">{d.name || 'Untitled department'}</span>,
     },
