@@ -15,6 +15,7 @@ import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelation
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, idOf, relatedName, textOf } from '@/features/crm/format'
 import { buildRetailerById, contactTitleOptions, isSelectableCustomer, withCurrentCustomer } from '@/features/crm/pages/_shared'
 import { NameAvatar } from '@/components/app/NameAvatar'
@@ -36,6 +37,7 @@ type Segment = 'customer' | 'department' | 'triage' | 'all'
 
 
 export function ContactsPage() {
+  const canEdit = useCanEditCustomers()
   const customerName = useCustomerDisplayName()
   const [query, setQuery] = useState('')
   const [segment, setSegment] = useState<Segment>('customer')
@@ -219,9 +221,11 @@ export function ContactsPage() {
           actions={
             <>
               <BuyerExcelActions />
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <UserPlus className="size-[13px]" /> Add contact
-              </Button>
+              {canEdit ? (
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <UserPlus className="size-[13px]" /> Add contact
+                </Button>
+              ) : null}
               <label className="flex cursor-pointer select-none items-center gap-1.5 text-[12px] text-muted-foreground">
                 <input type="checkbox" checked={hideDefunct} onChange={(e) => setHideDefunct(e.target.checked)} />
                 Hide defunct
@@ -258,9 +262,9 @@ export function ContactsPage() {
           columns={columns}
           getRowId={(b) => b.id}
           onRowClick={(b) => select(b)}
-          onCellEdit={editCell}
+          onCellEdit={canEdit ? editCell : undefined}
           runBulk={runBatch}
-          selectable
+          selectable={canEdit}
           loading={activeContactsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending}
           emptyIcon={<Contact className="size-5" />}
           emptyTitle={segment === 'triage' ? 'Triage queue is clear' : 'No contacts match'}

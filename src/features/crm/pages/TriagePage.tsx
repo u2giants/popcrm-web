@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { idOf, relatedName } from '@/features/crm/format'
 import {
   listData,
@@ -43,6 +44,7 @@ function contactSearchText(contact: CrmContact, customerName: (value: CrmContact
 }
 
 export function TriagePage() {
+  const canEdit = useCanEditCustomers()
   const customerName = useCustomerDisplayName()
   const contactsQuery = useContactSegmentQuery('customer', -1)
   const departmentsQuery = useDepartmentsQuery(-1)
@@ -308,31 +310,33 @@ export function TriagePage() {
                     placeholder={scopedDepartments.length ? 'Choose department' : 'No departments yet'}
                     emptyText="No departments for this company"
                     clearLabel="Choose later"
-                    disabled={busy}
+                    disabled={busy || !canEdit}
                   />
                 </div>
 
-                <div className="mt-5 border-t pt-4">
-                  <Label htmlFor="new-department">Create department in this company</Label>
-                  <div className="mt-2 flex gap-2">
-                    <Input
-                      id="new-department"
-                      value={newDepartmentName}
-                      onChange={(event) => setNewDepartmentName(event.target.value)}
-                      placeholder="Department name"
-                      disabled={busy}
-                    />
-                    <Button
-                      type="button"
-                      size="icon"
-                      disabled={busy || !newDepartmentName.trim()}
-                      onClick={() => void createAndAssignDepartment()}
-                      title="Create department"
-                    >
-                      <Plus className="size-4" />
-                    </Button>
+                {canEdit ? (
+                  <div className="mt-5 border-t pt-4">
+                    <Label htmlFor="new-department">Create department in this company</Label>
+                    <div className="mt-2 flex gap-2">
+                      <Input
+                        id="new-department"
+                        value={newDepartmentName}
+                        onChange={(event) => setNewDepartmentName(event.target.value)}
+                        placeholder="Department name"
+                        disabled={busy}
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        disabled={busy || !newDepartmentName.trim()}
+                        onClick={() => void createAndAssignDepartment()}
+                        title="Create department"
+                      >
+                        <Plus className="size-4" />
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                ) : null}
               </div>
             </section>
 
@@ -369,15 +373,17 @@ export function TriagePage() {
               </Button>
             </div>
 
-            <Button
-              size="lg"
-              className="w-full"
-              disabled={busy || !departmentId}
-              onClick={() => void assignDepartment(departmentId)}
-            >
-              <Check className="size-4" />
-              Assign department
-            </Button>
+            {canEdit ? (
+              <Button
+                size="lg"
+                className="w-full"
+                disabled={busy || !departmentId}
+                onClick={() => void assignDepartment(departmentId)}
+              >
+                <Check className="size-4" />
+                Assign department
+              </Button>
+            ) : null}
           </>
         )}
       </div>

@@ -13,6 +13,7 @@ const { mutateAsync, toast } = vi.hoisted(() => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }))
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/components/CustomerLogoField', () => ({ CustomerLogoField: () => null }))

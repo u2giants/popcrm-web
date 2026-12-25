@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { setRetailerLogo, uploadRetailerLogo } from '@/features/crm/api'
 import { refreshAfter } from '@/features/crm/cacheMap'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { logError } from '@/lib/errors'
 import type { Retailer } from '@/lib/types'
 
@@ -27,6 +28,7 @@ function fileToken(name: string | null | undefined): string {
  * here shows up in every table immediately.
  */
 export function CustomerLogoField({ customer }: { customer: Retailer }) {
+  const canEdit = useCanEditCustomers()
   const queryClient = useQueryClient()
   const fileInput = useRef<HTMLInputElement | null>(null)
   const [busy, setBusy] = useState(false)
@@ -76,25 +78,31 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
     }
   }
 
+  const noLogo = canEdit ? 'No logo yet — add a domain or upload one' : 'No logo yet'
+  const preview = (
+    <div className="flex h-[54px] items-center gap-[10px] rounded-[8px] border bg-muted/20 px-[11px]">
+      <CustomerLogo name={customer.name} domain={customer.domain} size={28} />
+      {customer.logo_url ? (
+        <CustomerLogo
+          name={customer.name}
+          domain={customer.domain}
+          logoUrl={customer.logo_url}
+          variant="full"
+          width={150}
+          height={34}
+        />
+      ) : (
+        <span className="text-[11.5px] text-muted-foreground">
+          {customer.domain ? 'Using the logo found for this domain' : noLogo}
+        </span>
+      )}
+    </div>
+  )
+  if (!canEdit) return preview
+
   return (
     <div className="grid gap-[9px]">
-      <div className="flex h-[54px] items-center gap-[10px] rounded-[8px] border bg-muted/20 px-[11px]">
-        <CustomerLogo name={customer.name} domain={customer.domain} size={28} />
-        {customer.logo_url ? (
-          <CustomerLogo
-            name={customer.name}
-            domain={customer.domain}
-            logoUrl={customer.logo_url}
-            variant="full"
-            width={150}
-            height={34}
-          />
-        ) : (
-          <span className="text-[11.5px] text-muted-foreground">
-            {customer.domain ? 'Using the logo found for this domain' : 'No logo yet — add a domain or upload one'}
-          </span>
-        )}
-      </div>
+      {preview}
 
       <input
         ref={fileInput}
