@@ -1728,14 +1728,13 @@ export async function handleFirefliesPayload(payload) {
   }
 
   const dateValue = transcript.date ? new Date(Number(transcript.date) || transcript.date).toISOString() : new Date().toISOString()
-  // Upsert with on-conflict-do-nothing on fireflies_transcript_id (unique
-  // index crm_meeting_note_fireflies_transcript_uidx, shared-db
-  // 20261223010103): two webhook deliveries processed together can both pass
-  // the read-only pre-check above, and this write is the one that guarantees a
-  // single note (#68). With ignoreDuplicates, PostgREST returns only the rows
-  // it inserted — an empty result means another delivery already landed this
-  // transcript.
-  const inserted = must(await crm('meeting_note').upsert({
+  // Two webhook deliveries processed together can both pass the read-only
+  // pre-check above, and this write is the one that guarantees a single note
+  // (#68). The conflict target is (external_source, external_id): the unique
+  // index on fireflies_transcript_id is partial, and Postgres refuses it as an
+  // ON CONFLICT target (#129). With ignoreDuplicates, PostgREST returns only
+  // the rows it inserted, so an empty result means the note already exists.
+  const written = await crm('meeting_note').upsert({
     title: transcript.title || `Meeting - ${dateValue.slice(0, 10)}`,
     meeting_at: dateValue,
     participants: participantText,
@@ -1750,7 +1749,12 @@ export async function handleFirefliesPayload(payload) {
     external_id: meetingId,
     external_source: 'fireflies',
     metadata: { attendees: matchedContacts },
-  }, { onConflict: 'fireflies_transcript_id', ignoreDuplicates: true }).select('id'))
+  }, { onConflict: 'external_source,external_id', ignoreDuplicates: true }).select('id')
+  // Most older notes have a different external_id, so for those the transcript
+  // index reports the duplicate as an error instead.
+  const transcriptExists = written.error?.code === '23505'
+    && written.error.message.includes('crm_meeting_note_fireflies_transcript_uidx')
+  const inserted = transcriptExists ? [] : must(written)
   if (!inserted.length) {
     const winner = must(await crm('meeting_note').select('id').eq('fireflies_transcript_id', meetingId).limit(1))
     return { success: true, meetingId, noteIds: winner.map((r) => r.id), skipped: 'duplicate' }
