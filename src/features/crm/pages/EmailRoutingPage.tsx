@@ -15,6 +15,7 @@ import { EmailDrawer } from '@/features/crm/components/EmailDrawer'
 import { DomainRoutingPanel, useUnroutedCustomerDomains } from '@/features/crm/components/DomainRoutingPanel'
 import { ROUTING_STATUSES, WORKER_CADENCE } from '@/features/crm/constants'
 import { formatDateTime, idOf, label, relatedName, textOf } from '@/features/crm/format'
+import { manualRouteChange, methodLabel, routeFields, routeOf } from '@/features/crm/emailRouting'
 import { healthLabel, healthTone } from '@/features/crm/health'
 import { customerEditOptions, withCurrentCustomer, buildRetailerById, domainOfAddress } from '@/features/crm/pages/_shared'
 import { useAuth } from '@/auth/auth'
@@ -51,26 +52,11 @@ const STAGES: { id: Stage; label: string; hint: string; empty: string }[] = [
   { id: 'skipped', label: 'Skipped', hint: 'Not customer business — no customer domain on it', empty: 'No skipped messages.' },
 ]
 
-// Status that matches what has been assigned, so the backend label never
-// contradicts the routing levels shown on screen.
-function statusFor(company: string | null, department: string | null, program: string | null) {
-  if (program) return 'ROUTED'
-  if (department) return 'COMPANY_DEPT'
-  if (company) return 'COMPANY_ONLY'
-  return 'UNROUTED'
-}
-
-const METHOD_LABEL: Record<string, string> = {
-  DETERMINISTIC: 'Rule match',
-  AI: 'AI classify',
-  MANUAL: 'Manual',
-}
-
 function MethodChip({ method }: { method: string | null | undefined }) {
   if (!method) return <span className="text-muted-foreground">—</span>
   return (
     <span className="inline-flex items-center rounded-full border px-[8px] py-[2px] text-[11px] font-[550] text-muted-foreground">
-      {METHOD_LABEL[method] ?? label(method)}
+      {methodLabel(method)}
     </span>
   )
 }
@@ -154,20 +140,10 @@ export function EmailRoutingPage() {
     const v = value || null
     let values: Partial<CrmEmailMessage>
     if (key === 'retailer' || key === 'department' || key === 'opportunity') {
-      // Changing a level clears the levels below it (they belonged to the old choice).
-      let company = idOf(row.retailer) || null
-      let dept = idOf(row.department) || null
-      let program = idOf(row.opportunity) || null
-      if (key === 'retailer') { company = v; dept = null; program = null }
-      if (key === 'department') { dept = v; program = null }
-      if (key === 'opportunity') program = v
-      values = {
-        retailer: company ? retailerById.get(company) ?? company : null,
-        department: dept ? departmentById.get(dept) ?? dept : null,
-        opportunity: program ? opportunityById.get(program) ?? program : null,
-        routing_status: statusFor(company, dept, program),
-        routing_method: 'MANUAL',
-      } as Partial<CrmEmailMessage>
+      const level = key === 'retailer' ? 'company' : key === 'department' ? 'department' : 'program'
+      const change = manualRouteChange(routeOf(row), { [level]: v })
+      if (!change) return
+      values = routeFields(change, { retailerById, departmentById, opportunityById })
     } else {
       values = { [key]: v } as Partial<CrmEmailMessage>
     }
@@ -325,7 +301,7 @@ export function EmailRoutingPage() {
         hideBelow: 'lg',
         sortValue: (e) => e.routing_method ?? '',
         filterValue: (e) => e.routing_method,
-        filterLabel: (v) => METHOD_LABEL[v] ?? label(v),
+        filterLabel: methodLabel,
         cell: (e) => <MethodChip method={e.routing_method} />,
       },
       {
