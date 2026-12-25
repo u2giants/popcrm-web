@@ -12,7 +12,7 @@ import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { DepartmentDrawer } from '@/features/crm/components/DepartmentDrawer'
 import { idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { StatusBadge } from '@/components/app/StatusBadge'
-import { listData, useCustomerPickerQuery, useDepartmentsQuery, useIngestedContactsQuery, useUpdateDepartmentMutation, useCreateDepartmentMutation,
+import { listData, useCustomerPickerQuery, useDepartmentsQuery, useAllContactsQuery, useUpdateDepartmentMutation, useCreateDepartmentMutation,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
 import { buildRetailerById, customerEditOptions } from '@/features/crm/pages/_shared'
@@ -25,7 +25,7 @@ export function DepartmentsPage() {
   const retailersQuery = useCustomerPickerQuery(-1)
   const departments = listData(departmentsQuery.data)
   const retailers = listData(retailersQuery.data)
-  const contacts = listData(useIngestedContactsQuery(-1).data)
+  const contacts = listData(useAllContactsQuery(-1).data)
   const updateDepartment = useUpdateDepartmentMutation()
   const createDepartment = useCreateDepartmentMutation()
   const fileInput = useRef<HTMLInputElement>(null)

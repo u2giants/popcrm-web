@@ -33,7 +33,6 @@ import {
   mergeCustomers,
   mergeContacts,
   previewCustomerMerge,
-  fetchIngestedContacts,
   fetchIngestedDomains,
   fetchCustomerIngestedDomains,
   fetchMeetingNotes,
@@ -66,6 +65,7 @@ import {
   updateRetailer,
   createCustomer,
   fetchContactsByDomain,
+  fetchContactsByEmail,
   fetchContactsForCustomer,
   fetchContactsForDepartment,
   updateTask,
@@ -118,11 +118,12 @@ export const crmKeys = {
   ingestedDomains: (limit = -1) => [...crmKeys.all, 'ingestedDomains', { limit }] as const,
   customerIngestedDomains: (customerId: string) => [...crmKeys.all, 'ingestedDomains', 'customer', customerId] as const,
   ingestedDomainCount: () => [...crmKeys.all, 'ingestedDomainCount'] as const,
-  ingestedContacts: (limit = -1) => [...crmKeys.all, 'ingestedContacts', { limit }] as const,
   // Scoped contact feeds for the drawers (#57): keyed by the exact scope so a
   // customer drawer and a department drawer never share a cache entry.
   contactsForCustomer: (customerId: string) => [...crmKeys.all, 'ingestedContacts', 'customer', customerId] as const,
   contactsForDepartment: (departmentId: string) => [...crmKeys.all, 'ingestedContacts', 'department', departmentId] as const,
+  // One sender's contact (#120). Under the same prefix, so contact edits refresh it.
+  contactsByEmail: (address: string) => [...crmKeys.all, 'ingestedContacts', 'email', address] as const,
   contactSegment: (segment: Exclude<ContactSegment, 'all'>, limit = -1) => [...crmKeys.all, 'contactSegment', segment, { limit }] as const,
   allContacts: (limit = -1) => [...crmKeys.all, 'allContacts', { limit }] as const,
   contactSegmentCounts: () => [...crmKeys.all, 'contactSegmentCounts'] as const,
@@ -304,8 +305,14 @@ export function useUpdateIngestedDomainMutation() {
   })
 }
 
-export function useIngestedContactsQuery(limit = -1) {
-  return useQuery({ queryKey: crmKeys.ingestedContacts(limit), queryFn: () => fetchIngestedContacts(limit), ...crmQueryDefaults })
+/** The contacts saved under one email address; idle when there is no address (#120). */
+export function useContactsByEmailQuery(address: string | null | undefined) {
+  return useQuery({
+    queryKey: crmKeys.contactsByEmail(address ?? ''),
+    queryFn: () => fetchContactsByEmail(address as string),
+    enabled: !!address,
+    ...crmQueryDefaults,
+  })
 }
 
 /** One customer's contacts (api.crm_contact_list by company_id), not the whole table (#57). */
@@ -337,6 +344,11 @@ export function useContactSegmentQuery(segment: Exclude<ContactSegment, 'all'>, 
   })
 }
 
+/**
+ * Every contact: the one full copy that the Contacts "All" tab and every
+ * contact picker share (#120). To show one person, customer or department, use
+ * the scoped hooks above instead.
+ */
 export function useAllContactsQuery(limit = -1, enabled = true) {
   return useQuery({
     queryKey: crmKeys.allContacts(limit),
