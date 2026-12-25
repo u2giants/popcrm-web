@@ -139,6 +139,33 @@ describe('ContactDrawer shows the latest saved contact (#116)', () => {
   })
 })
 
+describe('ContactDrawer customer list while editing (#186)', () => {
+  const customer = { id: 'r1', name: 'Acme', status: 'active' }
+
+  function openCustomerList(row: CrmContact, shown: string) {
+    render(<ContactDrawer row={row} onClose={vi.fn()} />)
+    startEdit()
+    const trigger = screen.getByText('Customer').parentElement!.querySelector('button')!
+    expect(trigger.textContent).toBe(shown)
+    fireEvent.click(trigger)
+    return trigger
+  }
+
+  it('shows Unassigned as the value, and lists it once, for a contact with no customer', () => {
+    openCustomerList(buyer, 'Unassigned')
+    // The trigger is hidden from the accessibility tree while its list is open.
+    expect(screen.getAllByRole('button', { name: 'Unassigned' })).toHaveLength(1)
+  })
+
+  it('lists Unassigned once for a contact with a customer, and choosing it clears the customer', () => {
+    const trigger = openCustomerList({ ...buyer, retailer: customer } as unknown as CrmContact, 'Acme')
+    const rows = screen.getAllByRole('button', { name: 'Unassigned' })
+    expect(rows).toHaveLength(1)
+    fireEvent.click(rows[0])
+    expect(trigger.textContent).toBe('Unassigned')
+  })
+})
+
 describe('ContactDrawer department scroll (#59)', () => {
   const scrollIntoView = vi.fn()
   Element.prototype.scrollIntoView = scrollIntoView
