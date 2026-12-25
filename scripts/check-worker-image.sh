@@ -20,7 +20,7 @@ grep -q "commit ${commit}" <<<"$out" || fail "the first log line does not name c
 echo "ok - loads, names its commit and refuses missing settings"
 
 files="$(docker run --rm "$image" find /app -path /app/node_modules -prune -o -type f -print)"
-if grep -E '\.env|\.test\.|/\.git|shared-db' <<<"$files"; then fail "files that must not ship"; fi
+if grep -E '\.env|\.test\.|/\.git|shared-db|fake-supabase|test-vectors' <<<"$files"; then fail "files that must not ship"; fi
 grep -qx '/app/shared/crm-rules/domains.mjs' <<<"$files" || fail "shared rules are missing"
 echo "ok - file list"
 

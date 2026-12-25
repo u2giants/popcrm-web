@@ -7,4 +7,5 @@
 **/.env*
 **/*.test.mjs
 **/*.md
+workers/lib/fake-supabase.mjs
 workers/provider-registry-test-vectors.json

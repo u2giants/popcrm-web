@@ -1866,6 +1866,15 @@ export async function drainFirefliesRetries({ limit = FIREFLIES_RETRY_BATCH, now
   return { drained: rows.length, recovered, requeued }
 }
 
+// Imports one meeting by its Fireflies id, for a delivery that never arrived.
+// Safe to repeat, because a meeting that is already in the CRM is left alone.
+async function firefliesImport(meetingId) {
+  if (!meetingId?.trim()) throw new Error('fireflies-import needs one Fireflies meeting id')
+  const result = await handleFirefliesPayload({ event: 'meeting.transcribed', meeting_id: meetingId })
+  if (!result.success) throw new Error(`fireflies-import failed: ${result.errors.join('; ')}`)
+  console.log(`fireflies-import: meeting ${result.meetingId} ${result.skipped === 'duplicate' ? 'was already saved' : 'saved'}`)
+}
+
 async function requeueFirefliesRetry(row, message) {
   try {
     must(await crm('fireflies_retry').update({
@@ -2101,10 +2110,11 @@ export async function main(argv = process.argv, env = process.env, overrides = {
   if (command === 'outlook-ingest') await outlookIngest()
   else if (command === 'reroute') await reroute()
   else if (command === 'fireflies-server') await firefliesServer()
+  else if (command === 'fireflies-import') await firefliesImport(argv[3])
   else if (command === 'contact-sync') await contactSync()
   else if (command === 'summarize') await summarize()
   else if (command === 'apply-ignore-rules') await applyIgnoreRules()
-  else console.log('Usage: node workers/crm-worker-supabase.mjs <outlook-ingest|reroute|fireflies-server|contact-sync|summarize|apply-ignore-rules>')
+  else console.log('Usage: node workers/crm-worker-supabase.mjs <outlook-ingest|reroute|fireflies-server|fireflies-import <meeting id>|contact-sync|summarize|apply-ignore-rules>')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
