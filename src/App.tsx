@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from '@/auth/auth'
+import { PersonData } from '@/auth/PersonData'
 import { readAuthCallbackError } from '@/auth/callbackError'
 import { takeSignInDestination } from '@/auth/signInDestination'
 import { LoginPage } from '@/pages/LoginPage'
@@ -92,7 +93,9 @@ export default function App() {
   return (
     <ErrorBoundary area="root">
       <AuthProvider>
-        <Gate />
+        <PersonData>
+          <Gate />
+        </PersonData>
       </AuthProvider>
     </ErrorBoundary>
   )

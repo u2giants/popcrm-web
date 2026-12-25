@@ -11,6 +11,9 @@ interface AuthState {
   user: AppUser | null
   /** The actual signed-in account, regardless of impersonation. */
   realUser: AppUser | null
+  /** Sign-in id of the real account. Unlike `realUser.id`, a failed profile
+   *  check never changes it, so it tells whether the person changed. */
+  signInId: string | null
   /** True when the real signed-in account is an administrator. */
   isAdmin: boolean
   /** The user currently being impersonated (null when not impersonating). */
@@ -96,6 +99,7 @@ function loadStoredImpersonation(): AppUser | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [realUser, setRealUser] = useState<AppUser | null>(null)
+  const [signInId, setSignInId] = useState<string | null>(null)
   const [impersonatingState, setImpersonatingState] = useState<AppUser | null>(loadStoredImpersonation)
   const [loading, setLoading] = useState(true)
 
@@ -126,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (gate.accepts(token, null)) {
         heldProfileRef.current = null
         setRealUser(null)
+        setSignInId(null)
       }
       return
     }
@@ -142,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const nextUser = toAppUser(profile, fallback)
       heldProfileRef.current = profile ? { authUserId: session.user.id, user: nextUser } : null
       setRealUser(nextUser)
+      setSignInId(session.user.id)
     } catch (error) {
       // Session is valid but the profile contract failed. Keep the user signed
       // in on the auth identity alone — but never silently: a degraded profile
@@ -158,6 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (held?.authUserId !== session.user.id) {
         heldProfileRef.current = null
         setRealUser(toAppUser(null, fallback))
+        setSignInId(session.user.id)
         return
       }
       setRealUser(held.user)
@@ -205,6 +212,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         gate.invalidate()
         forgetHeldProfile()
         setRealUser(null)
+        setSignInId(null)
         stopImpersonation()
         return
       }
@@ -251,7 +259,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   function stopImpersonation() {
     setImpersonatingState(null)
-    sessionStorage.removeItem(IMPERSONATE_KEY)
+    try {
+      sessionStorage.removeItem(IMPERSONATE_KEY)
+    } catch {
+      // Blocked storage never held the value; sign-out must still finish.
+    }
   }
 
   async function login(email: string, password: string) {
@@ -283,6 +295,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       stopImpersonation()
       setRealUser(null)
+      setSignInId(null)
     }
   }
 
@@ -293,6 +306,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         realUser,
+        signInId,
         isAdmin,
         impersonating,
         loading,
