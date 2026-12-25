@@ -23,7 +23,9 @@ npm test
 ```
 
 Lint should pass cleanly; do not add new warnings in changed code. All four run
-in CI's `verify` job, in that order, before any image is built — see
+in CI from `.github/workflows/checks.yml`: on every pull request that changes
+code, and again before any release image is built. On a pull request the result is
+advisory and never blocks merging; before a release a failure stops it. See
 `docs/deployment.md`.
 
 ### Coverage and the quality report
