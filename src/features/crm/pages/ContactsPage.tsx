@@ -13,6 +13,9 @@ import { ErrorState } from '@/components/app/states'
 import { CreateContactDialog } from '@/features/crm/components/CreateContactDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
+import { fetchContactById } from '@/features/crm/api'
 import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { customerLabel, idOf, relatedName, textOf } from '@/features/crm/format'
@@ -55,7 +58,11 @@ export function ContactsPage() {
   const contacts = listData(activeContactsQuery.data)
   const retailers = listData(retailersQuery.data)
   const departments = listData(departmentsQuery.data)
-  const [selected, select] = useRecordSelection<CrmContact>('contact', contacts)
+  const [selected, select, link] = useRecordSelection<CrmContact>('contact', contacts, {
+    list: activeContactsQuery,
+    family: crmFamilies.ingestedContacts,
+    fetchById: fetchContactById,
+  })
   const retailerById = useMemo(
     () => buildRetailerById(retailers, contacts.map((b) => (typeof b.retailer === 'object' ? b.retailer : null))),
     [retailers, contacts],
@@ -250,6 +257,7 @@ export function ContactsPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {activeContactsQuery.isError ? (
         <ErrorState onRetry={() => void activeContactsQuery.refetch()} />
       ) : (

@@ -12,6 +12,8 @@ import { CrmStatusBadge } from '@/features/crm/components/CrmStatusBadge'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { EmailDrawer } from '@/features/crm/components/EmailDrawer'
 import { DomainRoutingPanel, useUnroutedCustomerDomains } from '@/features/crm/components/DomainRoutingPanel'
 import { ROUTING_STATUSES, WORKER_CADENCE } from '@/features/crm/constants'
@@ -21,7 +23,7 @@ import { healthLabel, healthTone } from '@/features/crm/health'
 import { customerEditOptions, withCurrentCustomer, buildRetailerById, domainOfAddress } from '@/features/crm/pages/_shared'
 import { useAuth } from '@/auth/auth'
 import { Button } from '@/components/ui/button'
-import { fetchSenderDepartmentBacklog, type EmailStage } from '@/features/crm/api'
+import { fetchEmailById, fetchSenderDepartmentBacklog, type EmailStage } from '@/features/crm/api'
 import {
   listData,
   useDepartmentsQuery,
@@ -100,7 +102,11 @@ export function EmailRoutingPage() {
     ),
     [emails, routingCustomers],
   )
-  const [selected, select] = useRecordSelection<CrmEmailMessage>('message', emails)
+  const [selected, select, link] = useRecordSelection<CrmEmailMessage>('message', emails, {
+    list: emailsQuery,
+    family: crmFamilies.emails,
+    fetchById: fetchEmailById,
+  })
   const retailerById = useMemo(
     () => buildRetailerById(retailers, emails.map((e) => (typeof e.retailer === 'object' ? e.retailer : null))),
     [retailers, emails],
@@ -371,6 +377,7 @@ export function EmailRoutingPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {segment === 'domains' ? (
         <DomainRoutingPanel query={query} />
       ) : error ? (
