@@ -11,7 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrmDepartment, CrmOpportunity } from '@/lib/types'
-import { crmKeys } from '@/features/crm/queries'
+import { crmFamilies } from '@/features/crm/queryKeys'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
 vi.mock('sonner', () => ({ toast: toasts }))
@@ -127,8 +127,8 @@ describe('DataAdmin division rename (issue #62)', () => {
     expect(updateOpportunity).toHaveBeenCalledTimes(1)
     // The cache is never snapshotted back: both feeds are invalidated so the
     // table refetches the true server state, including the failed remainder.
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [...crmKeys.all, 'departments'] })
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [...crmKeys.all, 'opportunities'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: crmFamilies.departments })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: crmFamilies.opportunities })
   })
 
   it('renames every record and clears the form when all updates succeed', async () => {

@@ -112,8 +112,8 @@ describe('useUpdateCustomerMutation cache invalidation (#41)', () => {
 
     // Each key is invalidated exactly once per settle, alongside the segment feeds.
     const keyOf = (call: unknown): string => String((call as { queryKey?: readonly unknown[] })?.queryKey?.join('.'))
-    const brandCalls = invalidate.mock.calls.filter((call) => keyOf(call[0]) === [...crmKeys.all, 'customerBrands'].join('.'))
-    const pickerCalls = invalidate.mock.calls.filter((call) => keyOf(call[0]) === [...crmKeys.all, 'customerPicker'].join('.'))
+    const brandCalls = invalidate.mock.calls.filter((call) => keyOf(call[0]) === crmKeys.customerBrands().join('.'))
+    const pickerCalls = invalidate.mock.calls.filter((call) => keyOf(call[0]) === ['crm', 'customerPicker'].join('.'))
     expect(brandCalls).toHaveLength(1)
     expect(pickerCalls).toHaveLength(1)
   })

@@ -10,7 +10,8 @@ read-when: Starting work or recovering a decision
 Check the linked section and its exceptions before applying a decision.
 
 - [approval stage free form](../docs/quirks.md#crm_licensor_approval_threadstage-is-free-form) — Treat crm_licensor_approval_thread.stage as free-form keyword-matched text; never hard-code an unverified status enum.
-- [bootstrap all settled](../docs/quirks.md#bootstrap-loader-tolerates-a-failing-collection) — CrmDataContext.load() uses Promise.allSettled per collection so one failing view never blanks the whole CRM.
+- [one failing list](../docs/architecture.md#data-loading) — Each CRM page loads its own lists through separate hooks, so one failing list shows its own error and never blanks the app.
+- [refresh map](../docs/architecture.md#data-loading) — Which lists refresh after a change is decided only in src/features/crm/cacheMap.ts, used by save hooks and realtime.
 - [select-all bulk overwrite](../docs/critical-incidents.md#2026-10-27-select-all-bulk-action-overwrote-447-email-domain-classifications) — Bulk actions apply only to rows visible on the page and confirm the exact count; recover overwrites from a point-in-time copy, never live rollback.
 - [ci build arg commit stamp](../docs/quirks.md#commit-stamp-comes-from-build-args-not-git-in-ci) — vite.config.ts reads COMMIT_HASH and COMMIT_DATE build args before falling back to git because Docker excludes .git.
 - [contacts zero page timeout](../docs/critical-incidents.md#2026-06-22-contacts-zero-after-supabase-cutover--contact-view-timeoutaccess-gate) — Verify authenticated REST page loads and app.profile.auth_user_id mapping before changing contact segmentation.

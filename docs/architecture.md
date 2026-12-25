@@ -1,5 +1,5 @@
 ---
-summary: System design of the SPA: Vite/React shell, CrmDataContext loading, Supabase api.* contracts, workers, auth and impersonation, key files per layer.
+summary: System design of the SPA: Vite/React shell, page-scoped loading, refresh map, Supabase api.* contracts, workers, auth and impersonation.
 kind: living
 status: current
 read-when: changing data flow, app structure, auth, or Supabase read/write contracts
@@ -106,8 +106,19 @@ Reads in `src/features/crm/api.ts` go through browser-safe `api.crm_*` views.
 Core customer/contact writes use guarded RPCs (`api.crm_update_customer`,
 `api.crm_update_contact`); CRM-owned rows write to `crm.*` tables or narrower RPCs.
 Write operations use mutation hooks in `queries.ts`, with optimistic query-cache
-updates where the UI already had instant behavior. Related queries are invalidated
-after writes so joined view rows reconcile with Supabase.
+updates where the UI already had instant behavior.
+
+What refreshes after a change is decided in one place,
+`src/features/crm/cacheMap.ts` (issue #103). `AFFECTED_BY` names, for each kind
+of record, every list that shows it, including lists that show only its name.
+Save hooks call `refreshAfter(queryClient, 'email')`, and realtime uses the same
+map, so never refresh a list by hand. Every list's cache address is in
+`queryKeys.ts`; a new list fails `cacheMap.test.ts` until it is in the map or on
+the explained exception list. Lists on screen reload at once, others when next
+opened. The full contact lists are too large to reload because a customer or
+department was renamed: `showInContactLists` writes the saved values into them
+and they load when next opened. Merges, imports, and adding or archiving a
+customer use `refreshEverything`.
 
 Every instant edit goes through `optimisticUpdate`
 (`src/features/crm/optimisticUpdate.ts`), called from the hook's `onMutate`; pages
@@ -146,10 +157,14 @@ text you throw names a customer, contact or other record, throw
 `PrivateMessageError` instead of `Error`: staff still see the text and the report
 leaves it out. Nothing is sent while `CLIENT_ERROR_URL` is null (issue #138).
 
-Realtime frontend scaffolding lives in `src/features/crm/realtime.ts`. It listens
-for base-table changes, debounces bursty tables, and invalidates the relevant
-query keys so the app refetches browser-safe `api.crm_*` views instead of trying
-to render raw realtime payloads. Supabase publication/RLS enablement is shared-db
+Realtime lives in `src/features/crm/realtime.ts`. It listens for base-table
+changes, groups bursts, and refreshes the lists `cacheMap.ts` gives for that kind
+of record, so the app reloads browser-safe `api.crm_*` views instead of rendering
+raw realtime rows. The one value taken from a realtime row is a department's new
+name, for open contact lists. A contact change reloads only the contact lists and
+counts; its other lists wait until next opened. `core.customer` sends no realtime
+changes, so a customer renamed by someone else shows after a later refresh.
+Supabase publication/RLS enablement is shared-db
 work and must follow `shared-db/AGENTS.md`.
 
 Contacts are intentionally special after the 2026-06-22 incidents. The frontend
@@ -175,6 +190,18 @@ known, use `useContactsByEmailQuery`, `useContactsForCustomerQuery` or
 lowercased address, because every contact write stores addresses lowercase.
 `api.crm_contact_segment_list` is `api.crm_contact_list` plus a group column with
 no extra filter, so both return the same people.
+
+Each CRM page loads its own lists through separate hooks, so one failing list shows its own error and never blanks the app.
+
+Evidence: src/features/crm/queries.ts
+
+<!-- kb-decision {"id":"popcrm-web.bootstrap-all-settled-one-failing-list-never-blanks-the-app","kind":"incident","scope":"bootstrap-all-settled","authority":"application","date":"2026-12-24","status":"settled","source":"docs/architecture.md#data-loading","terms":["one failing list","page-scoped loading","bootstrap all settled"],"bindings":[],"includes":["Each CRM page loads its own lists through separate hooks, so one failing list shows its own error and never blanks the app."],"excludes":[],"exception_to":[],"supersedes":["popcrm-web.bootstrap-all-settled-bootstrap-loader-tolerates-a-failing-collection"]} -->
+
+Which lists refresh after a change is decided only in src/features/crm/cacheMap.ts, used by save hooks and realtime.
+
+Evidence: src/features/crm/cacheMap.test.ts
+
+<!-- kb-decision {"id":"popcrm-web.refresh-map-refresh-map","kind":"incident","scope":"refresh-map","authority":"application","date":"2026-12-24","status":"settled","source":"docs/architecture.md#data-loading","terms":["refresh map","stale list after a change","cacheMap"],"bindings":[],"includes":["Which lists refresh after a change is decided only in src/features/crm/cacheMap.ts, used by save hooks and realtime."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Data model: customer vs. company vs. ingested domain
 
@@ -230,7 +257,7 @@ target.
 | `src/lib/types.ts` | Frontend domain types/adapters used by components |
 | `src/features/crm/api.ts` | All Supabase view/RPC/table reads and writes |
 | `src/features/crm/queries.ts` | TanStack Query keys, full/segmented read hooks, mutation hooks, Fireflies health query |
-| `src/features/crm/realtime.ts` | Debounced Supabase Realtime invalidation scaffold. Reports a lost connection once and reloads open lists when it returns |
+| `src/features/crm/realtime.ts` | Refreshes lists after a change by anyone, using `cacheMap.ts`. Reports a lost connection once and reloads open lists when it returns |
 | `src/lib/report.ts` | Cleans browser failures and sends them to the maintainers. The one place that decides what may leave the browser |
 | `src/features/crm/constants.ts` | Enums, stage lists, tone/status helpers |
 | `src/features/crm/format.ts` | Display formatters: `label()`, `formatDate()`, `relatedName()`, etc. |

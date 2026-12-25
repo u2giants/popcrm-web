@@ -22,6 +22,7 @@ const api = {
 vi.mock('@/features/crm/api', () => api)
 
 const queryClient = {
+  getQueriesData: () => [],
   setQueriesData: vi.fn(),
   setQueryData: vi.fn(),
   invalidateQueries: vi.fn(),

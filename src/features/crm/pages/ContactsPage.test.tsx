@@ -6,6 +6,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
+import { refreshAfter } from '@/features/crm/cacheMap'
 import type { CrmContact } from '@/features/crm/contact'
 import { idOf } from '@/features/crm/format'
 import {
@@ -57,6 +58,20 @@ function holdRefreshes() {
 }
 
 describe('ContactsPage', () => {
+  // Why the refresh map lists only defunctContacts for this change (#103).
+  it('a defunct mark shows without loading contacts again', async () => {
+    mockContacts()
+    const { queryClient } = renderPage(<ContactsPage />)
+    const row = await findRow('Dana Reed')
+    expect(within(row).queryByText('Defunct')).toBeNull()
+
+    vi.mocked(api.fetchDefunctContacts).mockResolvedValue({ k1: 'quit' })
+    refreshAfter(queryClient, 'defunctContact')
+    expect(await within(row).findByText('Defunct')).toBeTruthy()
+    expect(api.fetchContactSegment).toHaveBeenCalledTimes(1)
+    expect(api.fetchContactSegmentCounts).toHaveBeenCalledTimes(1)
+  })
+
   it('each tab loads its own list', async () => {
     mockContacts()
     const inDepartment = fakeContact({ id: 'k4', name: 'Only In Departments', retailer: harbor, department: bedding })

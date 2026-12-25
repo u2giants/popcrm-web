@@ -2,17 +2,26 @@
  * @vitest-environment happy-dom
  *
  * Issue #114: live refresh groups quick changes and stops when staff leave.
+ * Issue #103: which lists a live change refreshes comes from cacheMap.ts.
  * Issue #138: lost live updates are reported once, and lists catch up afterwards.
  */
-import { act } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
+import { relatedName } from '@/features/crm/format'
 import { reportError } from '@/lib/report'
-import { mockCrmData, renderPage } from '@/test/renderPage'
-import { useDepartmentsQuery, useNotesQuery } from './queries'
+import { fakeContact, fakeDepartment, mockCrmData, renderPage } from '@/test/renderPage'
+import {
+  useAllContactsQuery,
+  useDepartmentsQuery,
+  useEmailsForQuery,
+  useEmailStageCountsQuery,
+  useEmailStagePageQuery,
+  useNotesQuery,
+} from './queries'
 import { useCrmRealtimeInvalidation } from './realtime'
 
-type Listener = { filter: { schema: string; table: string }; notify: () => void }
+type Listener = { filter: { schema: string; table: string }; notify: (change: { new: object }) => void }
 
 const live = vi.hoisted(() => ({
   listeners: [] as Listener[],
@@ -35,10 +44,10 @@ function Shell({ signedIn }: { signedIn: boolean }) {
 }
 
 /** Report one changed row, as the database would. */
-function change(table: string) {
+function change(table: string, row: object = {}) {
   const matches = live.listeners.filter((l) => l.filter.table === table)
   expect(matches).toHaveLength(1)
-  matches[0].notify()
+  matches[0].notify({ new: row })
 }
 
 /** Report the state of the live connection, as the Supabase client would. */
@@ -54,7 +63,7 @@ const departmentLoads = () => vi.mocked(api.fetchDepartments).mock.calls.length
 beforeEach(() => {
   vi.useFakeTimers()
   live.listeners.length = 0
-  live.channel.on.mockImplementation((_event: string, filter: Listener['filter'], notify: () => void) => {
+  live.channel.on.mockImplementation((_event: string, filter: Listener['filter'], notify: Listener['notify']) => {
     live.listeners.push({ filter, notify })
     return live.channel
   })
@@ -93,8 +102,82 @@ describe('useCrmRealtimeInvalidation', () => {
     change('department')
     await advance(5_000)
 
-    expect(noteLoads()).toBe(2)
+    // Once for the note, and once because notes show their department's name.
+    expect(noteLoads()).toBe(3)
     expect(departmentLoads()).toBe(2)
+  })
+
+  it('a burst of email changes refreshes the email lists, panel emails and stage counts once', async () => {
+    vi.mocked(api.fetchEmailStagePage).mockResolvedValue([])
+    vi.mocked(api.fetchEmailsFor).mockResolvedValue({ rows: [], total: 0 })
+    vi.mocked(api.fetchEmailStageCounts).mockResolvedValue({} as Awaited<ReturnType<typeof api.fetchEmailStageCounts>>)
+    function EmailLists() {
+      useCrmRealtimeInvalidation(true)
+      useEmailStagePageQuery('all', 50, 0)
+      useEmailsForQuery({ companyId: 'c1' }, 6)
+      useEmailStageCountsQuery()
+      return null
+    }
+    renderPage(<EmailLists />)
+    await advance(0)
+
+    for (let i = 0; i < 5; i++) {
+      change('email_message')
+      await advance(200)
+    }
+    await advance(5_000)
+    expect(api.fetchEmailStagePage).toHaveBeenCalledTimes(2)
+    expect(api.fetchEmailsFor).toHaveBeenCalledTimes(2)
+    expect(api.fetchEmailStageCounts).toHaveBeenCalledTimes(2)
+  })
+
+  describe('with a full contact list open', () => {
+    const names = () => screen.getByRole('list').textContent
+    function ContactList() {
+      useCrmRealtimeInvalidation(true)
+      useDepartmentsQuery(-1)
+      const contacts = useAllContactsQuery(-1).data ?? []
+      return <ul>{contacts.map((c) => <li key={c.id}>{relatedName(c.department)};</li>)}</ul>
+    }
+
+    beforeEach(async () => {
+      const bedding = fakeDepartment({ id: 'd1', name: 'Bedding' })
+      const lighting = fakeDepartment({ id: 'd2', name: 'Lighting' })
+      mockCrmData({
+        departments: [bedding, lighting],
+        contacts: [
+          fakeContact({ id: 'k1', name: 'Dana Reed', department: bedding }),
+          fakeContact({ id: 'k2', name: 'Lee Park', department: lighting }),
+        ],
+      })
+      renderPage(<ContactList />)
+      await advance(0)
+      expect(names()).toBe('Bedding;Lighting;')
+    })
+
+    it('departments renamed by someone else show there without downloading it', async () => {
+      change('department', { id: 'd1', name: 'Bath' })
+      change('department', { id: 'd2', name: 'Lamps' })
+      change('department', { id: 'd1', name: 'Bed and Bath' })
+      await advance(5_000)
+      expect(names()).toBe('Bed and Bath;Lamps;')
+      expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
+      expect(departmentLoads()).toBe(2)
+    })
+
+    it('a change that carries no name leaves it as it is', async () => {
+      change('department')
+      await advance(5_000)
+      expect(names()).toBe('Bedding;Lighting;')
+      expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
+    })
+
+    it('a contact changed by someone else reloads the contact list only', async () => {
+      change('contact', { id: 'k1' })
+      await advance(5_000)
+      expect(api.fetchAllContacts).toHaveBeenCalledTimes(2)
+      expect(departmentLoads()).toBe(1)
+    })
   })
 
   it('signing out cancels pending refreshes', async () => {

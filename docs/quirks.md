@@ -11,24 +11,11 @@ Moved out of AGENTS.md so the always-load guide stays a router. Load this file w
 
 ### Bootstrap loader tolerates a failing collection
 
-Looks like:
-`CrmDataContext.load()` uses `Promise.allSettled` and per-collection setters instead of one `Promise.all`.
+Superseded on 2026-12-24 (issue #103): the start-up load this described no longer
+exists. Each page loads its own lists, so one failing list shows its own error and
+never blanks the app. See [Data loading](architecture.md#data-loading).
 
-Actually:
-Each Supabase view/table/RPC load runs independently; a failing one leaves its
-section empty and a hard error shows only if everything fails.
-
-Why:
-A single 403 on one legacy collection previously blanked the entire app. See Critical incidents 2026-06-12.
-
-Do not change because:
-Reverting to all-or-nothing makes one bad collection take down every page.
-
-CrmDataContext.load() uses Promise.allSettled per collection so one failing view never blanks the whole CRM.
-
-Evidence: docs/quirks.md
-
-<!-- kb-decision {"id":"popcrm-web.bootstrap-all-settled-bootstrap-loader-tolerates-a-failing-collection","kind":"incident","scope":"bootstrap-all-settled","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#bootstrap-loader-tolerates-a-failing-collection","terms":["bootstrap all settled","Bootstrap loader tolerates a failing collection"],"bindings":["src/"],"includes":["CrmDataContext.load() uses Promise.allSettled per collection so one failing view never blanks the whole CRM."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"popcrm-web.bootstrap-all-settled-bootstrap-loader-tolerates-a-failing-collection","kind":"incident","scope":"bootstrap-all-settled","authority":"application","date":"2026-12-19","status":"superseded","source":"docs/quirks.md#bootstrap-loader-tolerates-a-failing-collection","terms":["bootstrap all settled","Bootstrap loader tolerates a failing collection"],"bindings":["src/"],"includes":["CrmDataContext.load() uses Promise.allSettled per collection so one failing view never blanks the whole CRM."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### Commit stamp comes from build args, not git, in CI
 
@@ -307,7 +294,7 @@ segments; All is lazy-loaded only when opened.
 Why:
 The original `security_invoker` view plus PostgREST ordering/filtering on derived
 fields (`name`, `company_customer_status`) timed out during the paged browser
-load (page `2000-2999`), so `CrmDataContext` set contacts empty and the UI showed
+load (page `2000-2999`), so the app set contacts empty and the UI showed
 all contact counts as 0 even though 8,654 contacts existed. Later, trying to cap
 contact lists client-side hid most records. Server segments give each visible tab
 complete data without forcing the All list to load immediately.
