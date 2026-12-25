@@ -1416,6 +1416,19 @@ async function customerForDomain(domain) {
   return AMBIGUOUS_DOMAIN
 }
 
+// Existing contacts for up to CONTACT_ID_BATCH addresses, and their buyer links.
+async function contactsWithBuyerLinks(addresses) {
+  const contacts = must(await core('contact').select('id,email').in('email', addresses))
+  const links = contacts.length
+    ? must(await core('contact_company').select('contact_id,company_id')
+      .in('contact_id', contacts.map(({ id }) => id)).eq('relationship_type', 'buyer'))
+    : []
+  return {
+    contactIds: new Map(contacts.map(({ id, email }) => [email.toLowerCase(), id])),
+    links: new Set(links.map((link) => `${link.contact_id}:${link.company_id}`)),
+  }
+}
+
 async function contactSync() {
   const rows = await fetchAllRows(() => crm('email_message').select('id,subject,sender,recipients'))
   const subjectByDomain = new Map()
@@ -1440,7 +1453,15 @@ async function contactSync() {
   let retailersCreated = 0
   let buyersCreated = 0
   let failures = 0
+  const addressFailed = (address, error) => {
+    failures += 1
+    log('error', 'contact_sync_address_failed', { domain: domainOf(address), ...errorFields(error) })
+  }
+  // The stored domain ignores case; a Map does not, so keys are lower case.
+  const storedTotals = new Map((await fetchAllRows(() => crm('ingested_domain').select('id,domain,email_count')))
+    .map((row) => [row.domain.toLowerCase(), row.email_count]))
   const retailerByDomain = new Map()
+  const customerAddresses = []
   for (const address of addresses) {
     try {
       const domain = domainOf(address)
@@ -1450,46 +1471,63 @@ async function contactSync() {
           retailerByDomain.set(domain, null)
           continue
         }
-        if (!customerId) {
-          await recordIngestedDomain(domain, senderByDomain.get(domain) || address, subjectByDomain.get(domain) || null, domainToCompanyName(domain))
-          // The RPC adds 1 per call; a daily re-run must not inflate it, so pin the true email total.
-          must(await crm('ingested_domain').update({ email_count: emailCountByDomain.get(domain) || 1 }).eq('domain', domain))
+        const total = emailCountByDomain.get(domain) || 1
+        const stored = storedTotals.get(domain)
+        if (!customerId && stored !== total) {
+          // The RPC moves "last seen", so it runs only for a new domain or new
+          // mail. A total that went down is corrected without it.
+          if (stored === undefined || stored < total) {
+            await recordIngestedDomain(domain, senderByDomain.get(domain) || address, subjectByDomain.get(domain) || null, domainToCompanyName(domain))
+          }
+          // The RPC adds 1 per call, so pin the true email total.
+          must(await crm('ingested_domain').update({ email_count: total }).eq('domain', domain))
           retailersCreated += 1
         }
         retailerByDomain.set(domain, customerId)
       }
       const customerId = retailerByDomain.get(domain)
-      if (!customerId) continue
-      const existing = must(await core('contact').select('id').eq('email', address).limit(1))
-      let contactId = existing[0]?.id
-      if (!contactId) {
-        const contact = must(await core('contact').insert({
-          full_name: personNameFromEmail(address),
-          email: address,
-        }).select('id').single())
-        contactId = contact.id
-        buyersCreated += 1
-      }
-      // An existing contact is not enough: when the company-link write failed
-      // on an earlier run the contact existed unlinked and every later run
-      // skipped it. Check for the link itself and (re)create it when missing.
-      const linked = must(await core('contact_company')
-        .select('contact_id')
-        .eq('contact_id', contactId)
-        .eq('company_id', customerId)
-        .eq('relationship_type', 'buyer')
-        .limit(1))
-      if (linked.length) continue
-      must(await core('contact_company').upsert({
-        contact_id: contactId,
-        company_id: customerId,
-        relationship_type: 'buyer',
-        scope: 'COMPANY_WIDE',
-        contact_type: 'OTHER',
-      }, { onConflict: 'contact_id,company_id,relationship_type', ignoreDuplicates: true }))
+      if (customerId) customerAddresses.push({ address, customerId })
     } catch (error) {
-      failures += 1
-      log('error', 'contact_sync_address_failed', { domain: domainOf(address), ...errorFields(error) })
+      addressFailed(address, error)
+    }
+  }
+  for (let i = 0; i < customerAddresses.length; i += CONTACT_ID_BATCH) {
+    const group = customerAddresses.slice(i, i + CONTACT_ID_BATCH)
+    let known
+    try {
+      known = await contactsWithBuyerLinks(group.map(({ address }) => address))
+    } catch (error) {
+      // Unknown is not new: creating contacts here would duplicate them.
+      for (const { address } of group) addressFailed(address, error)
+      continue
+    }
+    for (const { address, customerId } of group) {
+      try {
+        let contactId = known.contactIds.get(address)
+        // No unique index guards the address, so look again just before creating.
+        contactId ||= must(await core('contact').select('id').eq('email', address).limit(1))[0]?.id
+        if (!contactId) {
+          const contact = must(await core('contact').insert({
+            full_name: personNameFromEmail(address),
+            email: address,
+          }).select('id').single())
+          contactId = contact.id
+          buyersCreated += 1
+        }
+        // An existing contact is not enough: when the company-link write failed
+        // on an earlier run the contact existed unlinked and every later run
+        // skipped it. Check for the link itself and (re)create it when missing.
+        if (known.links.has(`${contactId}:${customerId}`)) continue
+        must(await core('contact_company').upsert({
+          contact_id: contactId,
+          company_id: customerId,
+          relationship_type: 'buyer',
+          scope: 'COMPANY_WIDE',
+          contact_type: 'OTHER',
+        }, { onConflict: 'contact_id,company_id,relationship_type', ignoreDuplicates: true }))
+      } catch (error) {
+        addressFailed(address, error)
+      }
     }
   }
   log('info', 'contact_sync_done', {
