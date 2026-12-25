@@ -3,7 +3,6 @@ import { isBuyer } from '../buyerEligibility'
 import { BuyerExcelActions } from '../components/BuyerExcelActions'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { useQueryClient } from '@tanstack/react-query'
 import { Contact, UserPlus } from 'lucide-react'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
@@ -18,7 +17,6 @@ import { customerLabel, idOf, relatedName, textOf } from '@/features/crm/format'
 import { buildRetailerById, contactTitleOptions, isSelectableCustomer, withCurrentCustomer } from '@/features/crm/pages/_shared'
 import { NameAvatar } from '@/components/app/NameAvatar'
 import {
-  crmKeys,
   listData,
   useAllContactsQuery,
   useContactSegmentCountsQuery,
@@ -37,7 +35,6 @@ type Segment = 'customer' | 'department' | 'triage' | 'all'
 
 export function ContactsPage() {
   const customerName = useCustomerDisplayName()
-  const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
   const [segment, setSegment] = useState<Segment>('customer')
   const [hideDefunct, setHideDefunct] = useState(false)
@@ -103,7 +100,6 @@ export function ContactsPage() {
   )
 
   async function editCell(row: CrmContact, key: string, value: string, edit?: CellEditContext) {
-    const prev = (row as unknown as Record<string, unknown>)[key]
     const nextValue = value || null
     const expanded =
       key === 'retailer'
@@ -127,32 +123,14 @@ export function ContactsPage() {
     if (relationshipField) {
       patch.retailer = inferredRetailer
     }
-    const optimistic = (rows: CrmContact[] = []) =>
-      rows.map((b) =>
-        b.id === row.id
-          ? {
-              ...b,
-              [key]: expanded,
-              ...(relationshipField && inferredRetailer !== row.retailer ? { retailer: inferredRetailer } : {}),
-              ...(clearStaleDepartment ? { department: null } : {}),
-            }
-          : b,
-      )
-    queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'contactSegment'] }, optimistic)
-    queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'allContacts'] }, optimistic)
-    queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'ingestedContacts'] }, optimistic)
+    const display = {
+      [key]: expanded,
+      ...(relationshipField && inferredRetailer !== row.retailer ? { retailer: inferredRetailer } : {}),
+      ...(clearStaleDepartment ? { department: null } : {}),
+    } as Partial<CrmContact>
     try {
-      await updateContactMutation.mutateAsync({ id: row.id, values: patch })
+      await updateContactMutation.mutateAsync({ id: row.id, values: patch, display })
     } catch (error) {
-      const rollback = (rows: CrmContact[] = []) =>
-        rows.map((b) =>
-          b.id === row.id
-            ? { ...b, [key]: prev, ...(clearStaleDepartment ? { department: row.department } : {}) }
-            : b,
-        )
-      queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'contactSegment'] }, rollback)
-      queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'allContacts'] }, rollback)
-      queryClient.setQueriesData<CrmContact[]>({ queryKey: [...crmKeys.all, 'ingestedContacts'] }, rollback)
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error
       toast.error('Could not save change', { description: logError('ContactsPage.editCell', error) })

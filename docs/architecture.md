@@ -103,6 +103,18 @@ Write operations use mutation hooks in `queries.ts`, with optimistic query-cache
 updates where the UI already had instant behavior. Related queries are invalidated
 after writes so joined view rows reconcile with Supabase.
 
+Every instant edit goes through `optimisticUpdate`
+(`src/features/crm/optimisticUpdate.ts`), called from the hook's `onMutate`; pages
+never edit cached lists for a save themselves. It pauses running loads, changes
+only lists that have loaded (an unopened list must keep loading, not look empty),
+and returns the undo for `onError`. The undo restores every field the edit
+changed, except a field that has since been edited or refreshed. Contacts and
+Meetings pass the hook an optional `display` patch, so a cell shows a linked
+record's name while only its id is saved. Refreshing stays in `onSettled`, which
+must cover every list prefix passed to the helper, because paused loads start
+again only then. Deletes are never shown before the server confirms them.
+Data Admin still edits its own cached lists (issue #109).
+
 Contact writes have one extra wrinkle: CRM relationship attributes
 (`department`, `contact_type`, `scope`) live on `core.contact_company`, not
 `core.contact`. The frontend must send the current customer when editing those
