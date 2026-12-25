@@ -482,6 +482,20 @@ describe('routing lookups (#118)', () => {
       .toEqual(['COMPANY_ONLY EMAIL_DOMAIN acme - -'])
   })
 
+  it('keeps a customer chosen by a person final (#100)', async () => {
+    // Both senders point to acme; a person filed the first message under bolt.
+    const fake = fakeWith([byName('department: one match'), byName('department: two contacts of the same one')])
+    const rows = fake.rows.get('crm.email_message').filter((row) => row.id !== HISTORY.id)
+    Object.assign(rows[0], { routing_status: 'COMPANY_ONLY', routing_method: 'MANUAL', company_id: 'bolt' })
+    Object.assign(rows[1], { routing_status: 'COMPANY_ONLY', routing_method: 'MANUAL', company_id: 'acme' })
+    await runReroute(fake)
+    expect(rows.map((row) => [row.company_id, row.department_id])).toEqual([
+      ['bolt', null],
+      // Under the chosen customer, the department may still be filled in.
+      ['acme', 'acme-bath'],
+    ])
+  })
+
   it.each([
     ['core', 'customer'],
     ['core', 'contact'],
