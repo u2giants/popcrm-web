@@ -45,4 +45,16 @@ export default defineConfig([
       'react-hooks/set-state-in-effect': 'warn',
     },
   },
+  {
+    // Rules that need type information (issue #140). Limited to src/, which
+    // keeps lint fast and is the code a TypeScript project covers.
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      // Write `void doThing()` only when doThing handles its own failure.
+      '@typescript-eslint/no-floating-promises': 'error',
+    },
+  },
 ])

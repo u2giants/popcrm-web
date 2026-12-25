@@ -506,7 +506,7 @@ function ModalInner({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault()
-                      sendComment()
+                      void sendComment()
                     }
                   }}
                 />

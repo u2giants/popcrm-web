@@ -91,7 +91,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
   function go(to: string) {
     resetQuery()
     onClose()
-    navigate(to)
+    void navigate(to)
   }
 
   return (
