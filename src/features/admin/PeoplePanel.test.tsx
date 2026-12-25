@@ -42,7 +42,12 @@ const users: AdminUser[] = [
 
 vi.mock('@/lib/supabase', () => ({
   SUPABASE_URL: 'https://example.supabase.co',
-  supabase: null,
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+    },
+  },
 }))
 
 vi.mock('@/auth/auth', () => ({

@@ -1,4 +1,5 @@
-import { Pie, PieChart, Cell, ResponsiveContainer } from 'recharts'
+import { useMemo } from 'react'
+import { Pie, PieChart, ResponsiveContainer } from 'recharts'
 
 export interface DonutSlice {
   key: string
@@ -20,6 +21,8 @@ export function ChartDonut({
   centerSub?: string
   size?: number
 }) {
+  // Recharts colours each slice from its own `fill`.
+  const slices = useMemo(() => data.map((slice) => ({ ...slice, fill: slice.color })), [data])
   const total = data.reduce((s, d) => s + d.value, 0) || 1
   const inner = Math.round(size * 0.44)
   const outer = Math.round(size * 0.5)
@@ -30,7 +33,7 @@ export function ChartDonut({
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
-              data={data}
+              data={slices}
               dataKey="value"
               cx="50%"
               cy="50%"
@@ -39,11 +42,7 @@ export function ChartDonut({
               strokeWidth={0}
               startAngle={90}
               endAngle={-270}
-            >
-              {data.map((slice) => (
-                <Cell key={slice.key} fill={slice.color} />
-              ))}
-            </Pie>
+            />
           </PieChart>
         </ResponsiveContainer>
         {/* Centered label */}

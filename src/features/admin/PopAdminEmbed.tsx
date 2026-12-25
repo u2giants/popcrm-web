@@ -70,23 +70,20 @@ export function PopAdminEmbed({
     }
 
     window.addEventListener('message', onMessage)
-    const subscription =
-      typeof supabase?.auth?.onAuthStateChange === 'function'
-        ? supabase.auth.onAuthStateChange((_event, nextSession) => {
-            const targetWindow = iframeRef.current?.contentWindow
-            if (active && targetWindow && nextSession?.access_token) {
-              targetWindow.postMessage(
-                { type: 'pop-admin:auth', provider: 'supabase', accessToken: nextSession.access_token },
-                portalOrigin,
-              )
-            }
-          }).data.subscription
-        : null
+    const { subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const targetWindow = iframeRef.current?.contentWindow
+      if (active && targetWindow && nextSession?.access_token) {
+        targetWindow.postMessage(
+          { type: 'pop-admin:auth', provider: 'supabase', accessToken: nextSession.access_token },
+          portalOrigin,
+        )
+      }
+    }).data
 
     return () => {
       active = false
       window.removeEventListener('message', onMessage)
-      subscription?.unsubscribe()
+      subscription.unsubscribe()
     }
   }, [minHeight, portalOrigin, sendToken])
 
