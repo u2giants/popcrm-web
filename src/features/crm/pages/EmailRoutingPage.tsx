@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { MailWarning } from 'lucide-react'
 import { AppPage, ListBar, SectionHeader } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { runBatch } from '@/features/crm/cacheMap'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { ErrorState } from '@/components/app/states'
@@ -170,12 +171,14 @@ export function EmailRoutingPage() {
             const loadingId =
               targets.length > 50 ? toast.loading(`Routing ${targets.length} messages from this sender…`) : undefined
             let failed = 0
-            for (let i = 0; i < targets.length; i += 25) {
-              const results = await Promise.allSettled(
-                targets.slice(i, i + 25).map((id) => updateEmailMutation.mutateAsync({ id, values })),
-              )
-              failed += results.filter((r) => r.status === 'rejected').length
-            }
+            await runBatch(async () => {
+              for (let i = 0; i < targets.length; i += 25) {
+                const results = await Promise.allSettled(
+                  targets.slice(i, i + 25).map((id) => updateEmailMutation.mutateAsync({ id, values })),
+                )
+                failed += results.filter((r) => r.status === 'rejected').length
+              }
+            })
             const done = targets.length - failed
             if (done > 0) {
               toast.success(`Routed ${done} more ${done === 1 ? 'message' : 'messages'} from this sender`, {
@@ -399,6 +402,7 @@ export function EmailRoutingPage() {
             getRowId={(e) => e.id}
             onRowClick={(e) => select(e)}
             onCellEdit={editCell}
+            runBulk={runBatch}
             selectable
             loading={loading}
             emptyIcon={<MailWarning className="size-5" />}

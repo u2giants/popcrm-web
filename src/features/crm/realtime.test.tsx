@@ -19,6 +19,7 @@ import {
   useEmailStagePageQuery,
   useNotesQuery,
 } from './queries'
+import { runBatch } from './cacheMap'
 import { useCrmRealtimeInvalidation } from './realtime'
 
 type Listener = { filter: { schema: string; table: string }; notify: (change: { new: object }) => void }
@@ -92,6 +93,22 @@ describe('useCrmRealtimeInvalidation', () => {
     expect(noteLoads()).toBe(2)
     // Only the list that changed is loaded again.
     expect(departmentLoads()).toBe(1)
+  })
+
+  it('live updates during a job are applied at the end', async () => {
+    renderPage(<Shell signedIn />)
+    await advance(0)
+
+    let end!: () => void
+    const job = runBatch(() => new Promise<void>((resolve) => { end = resolve }))
+    change('note')
+    await advance(5_000)
+    expect(noteLoads()).toBe(1)
+
+    end()
+    await job
+    await advance(0)
+    expect(noteLoads()).toBe(2)
   })
 
   it('changes to two lists refresh both', async () => {
@@ -170,6 +187,14 @@ describe('useCrmRealtimeInvalidation', () => {
       await advance(5_000)
       expect(names()).toBe('Bedding;Lighting;')
       expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
+    })
+
+    it('one contact save, announced by two tables, reloads the contact list once', async () => {
+      change('contact', { id: 'k1' })
+      await advance(300)
+      change('contact_company')
+      await advance(5_000)
+      expect(api.fetchAllContacts).toHaveBeenCalledTimes(2)
     })
 
     it('a contact changed by someone else reloads the contact list only', async () => {

@@ -152,6 +152,22 @@ describe('DataTable drag-copy over several rows', () => {
     expect(toast.error).not.toHaveBeenCalled()
   })
 
+  it('only a drag-copy over several rows runs as one job (issue #119)', async () => {
+    let jobs = 0
+    const runBulk = <R,>(job: () => Promise<R>) => { jobs++; return job() }
+    const onCellEdit = vi.fn(async () => {})
+    render(<DataTable rows={MANY} columns={COLUMNS} getRowId={(r) => r.id} onCellEdit={onCellEdit} runBulk={runBulk} />)
+    dragTo(1)
+    fireEvent.mouseUp(window)
+    await vi.waitFor(() => expect(onCellEdit).toHaveBeenCalledTimes(1))
+    expect(jobs).toBe(0)
+
+    dragTo(4)
+    fireEvent.mouseUp(window)
+    await vi.waitFor(() => expect(onCellEdit).toHaveBeenCalledTimes(4))
+    expect(jobs).toBe(1)
+  })
+
   it('failed drag-copy rows are reported once and stay selected', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const onCellEdit = vi.fn(async (row: Row, _key?: string, _value?: string, edit?: { bulk: boolean }) => {

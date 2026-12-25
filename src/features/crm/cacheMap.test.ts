@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from './api'
-import { AFFECTED_BY, LOAD_WHEN_NEXT_OPENED, NOT_REFRESHED, refreshAfter, showInContactLists, WAIT_AFTER_LIVE_CHANGE, type RecordType } from './cacheMap'
+import { AFFECTED_BY, LOAD_WHEN_NEXT_OPENED, NOT_REFRESHED, refreshAfter, refreshAfterLiveChange, refreshEverything, runBatch, showInContactLists, WAIT_AFTER_LIVE_CHANGE, type RecordType } from './cacheMap'
 import { fakeContact, fakeCustomer, fakeDepartment } from '@/test/renderPage'
 import * as queries from './queries'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
@@ -108,6 +108,116 @@ describe('refreshAfter', () => {
 
     act(() => refreshAfter(queryClient, 'contact', 'department'))
     await waitFor(() => expect(api.fetchAllContacts).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('runBatch (issue #119)', () => {
+  const refreshes = () => {
+    const calls = vi.spyOn(queryClient, 'invalidateQueries').mock.calls
+    return (family: QueryFamily) =>
+      calls.filter(([f]) => f?.queryKey === crmFamilies[family]).map(([f]) => f?.refetchType ?? 'now')
+  }
+  function startJob() {
+    let end!: () => void
+    const ended = runBatch(() => new Promise<void>((resolve) => { end = resolve }))
+    return { end: () => { end(); return ended } }
+  }
+
+  it('a single edit refreshes immediately', () => {
+    const seen = refreshes()
+    refreshAfter(queryClient, 'email')
+    expect(seen('emails')).toEqual(['now'])
+  })
+
+  it('refreshes each list once, when the job ends', async () => {
+    const seen = refreshes()
+    const result = await runBatch(async () => {
+      for (let i = 0; i < 20; i++) refreshAfter(queryClient, 'email')
+      expect(seen('emails')).toEqual([])
+      return 'done'
+    })
+    expect(result).toBe('done')
+    for (const family of AFFECTED_BY.email) expect(seen(family), family).toEqual(['now'])
+  })
+
+  it('a list asked both to reload and to wait reloads, in either order', async () => {
+    const seen = refreshes()
+    await runBatch(async () => {
+      refreshAfter(queryClient, 'department') // the full contact list may wait
+      refreshAfter(queryClient, 'contact') // and here it may not
+      refreshAfterLiveChange(queryClient, 'contact') // departments may wait
+    })
+    expect(seen('allContacts')).toEqual(['now'])
+    expect(seen('departments')).toEqual(['now'])
+
+    await runBatch(async () => refreshAfter(queryClient, 'department'))
+    expect(seen('allContacts')).toEqual(['now', 'none'])
+  })
+
+  it('a failed job does not leave refreshes paused', async () => {
+    const seen = refreshes()
+    await expect(
+      runBatch(async () => {
+        refreshAfter(queryClient, 'note')
+        throw new Error('stopped')
+      }),
+    ).rejects.toThrow('stopped')
+    expect(seen('notes')).toEqual(['now'])
+
+    refreshAfter(queryClient, 'note')
+    expect(seen('notes')).toEqual(['now', 'now'])
+  })
+
+  it('overlapping jobs refresh after the last one', async () => {
+    const seen = refreshes()
+    const first = startJob()
+    const second = startJob()
+    refreshAfter(queryClient, 'note')
+    await first.end()
+    expect(seen('notes')).toEqual([])
+    refreshAfter(queryClient, 'task')
+    await second.end()
+    expect(seen('notes')).toEqual(['now'])
+    expect(seen('tasks')).toEqual(['now'])
+  })
+
+  it('a save that never returns does not hold refreshes for ever', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen = refreshes()
+      const stuck = startJob()
+      refreshAfter(queryClient, 'note')
+      vi.advanceTimersByTime(20_000)
+      refreshAfter(queryClient, 'note')
+      expect(seen('notes')).toEqual([])
+      // Counted from the first held refresh, not the latest.
+      vi.advanceTimersByTime(10_000)
+      expect(seen('notes')).toEqual(['now'])
+
+      // It goes on collecting, and sends again.
+      refreshAfter(queryClient, 'note')
+      refreshAfter(queryClient, 'note')
+      expect(seen('notes')).toEqual(['now'])
+      vi.advanceTimersByTime(30_000)
+      expect(seen('notes')).toEqual(['now', 'now'])
+
+      // A job that ends normally leaves no timer behind.
+      refreshAfter(queryClient, 'note')
+      expect(vi.getTimerCount()).toBe(1)
+      await stuck.end()
+      expect(seen('notes')).toEqual(['now', 'now', 'now'])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a new customer or a merge still refreshes everything at once', async () => {
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const running = startJob()
+    refreshEverything(queryClient)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: crmKeys.all })
+    await running.end()
   })
 })
 

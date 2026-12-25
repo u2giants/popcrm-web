@@ -5,6 +5,7 @@ import { planDepartmentImport } from '@/features/crm/departmentImport'
 import { toast } from 'sonner'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { runBatch } from '@/features/crm/cacheMap'
 import { writeRows } from '@/components/app/writeRows'
 import { ErrorState } from '@/components/app/states'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
@@ -78,13 +79,13 @@ export function DepartmentsPage() {
       // One bad row must not discard the rest: create every department
       // independently and report what actually happened (#58). Only a few are
       // sent at a time, so a large file cannot overload the database (#116).
-      const result = await writeRows(
+      const result = await runBatch(() => writeRows(
         plan.toCreate,
         async (item) => {
           await createDepartment.mutateAsync({ name: item.name, retailer: item.customerId, active: true })
         },
         { concurrency: IMPORT_CONCURRENCY },
-      )
+      ))
       const failed = result.failed.length
       const created = result.saved.length
       const notes: string[] = []
@@ -216,6 +217,7 @@ export function DepartmentsPage() {
           getRowId={(d) => d.id}
           onRowClick={(d) => select(d)}
           onCellEdit={editCell}
+          runBulk={runBatch}
           selectable
           loading={departmentsQuery.isPending}
           groupBy={(d) => customerName(d.retailer)}
