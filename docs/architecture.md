@@ -61,6 +61,13 @@ retry runs about two seconds later (issue #126). The comparison uses the sign-in
 id (`auth_user_id`), never the CRM profile id, which is a different value. A
 different person, or anyone after a sign-out, never inherits a held profile.
 
+Loaded CRM lists live in one query store for the life of the tab.
+`src/auth/PersonData.tsx` empties it when the sign-in id changes to another
+person or to none (issue #139): it takes the screens down, cancels running
+requests, clears the store, then shows the app again. It follows the sign-in id,
+not `realUser.id`, because a failed profile check can change the latter for the
+same person. "View as" does not clear anything, because the data is the same.
+
 With no profile held, the user stays signed in on their auth identity alone. That
 is deliberate, but it is
 logged rather than swallowed: a degraded profile means role-gated UI disappears
