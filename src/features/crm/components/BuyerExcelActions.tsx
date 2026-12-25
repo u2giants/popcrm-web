@@ -3,9 +3,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { refreshEverything } from '../cacheMap'
+import { useCanEditCustomers } from '../customerEditRights'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
 export function BuyerExcelActions() {
+  const canEdit = useCanEditCustomers()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [question, setQuestion] = useState<{ count: number; answer: (confirmed: boolean) => void } | null>(null)
@@ -30,12 +32,12 @@ export function BuyerExcelActions() {
   }
   return <>
     <Button disabled={busy} size="sm" variant="outline" title="Export buyers at active or potential customers" onClick={() => run()}>{busy ? 'Working…' : 'Export buyers'}</Button>
-    <Button disabled={busy} size="sm" variant="outline" onClick={() => input.current?.click()}>Import buyer Excel</Button>
-    <input hidden type="file" accept=".xlsx" ref={input} onChange={event => {
+    {canEdit ? <Button disabled={busy} size="sm" variant="outline" onClick={() => input.current?.click()}>Import buyer Excel</Button> : null}
+    {canEdit ? <input hidden type="file" accept=".xlsx" ref={input} onChange={event => {
       const file = event.target.files?.[0]
       event.target.value = ''
       if (file) void run(file)
-    }} />
+    }} /> : null}
     {question ? <ConfirmDeleteDialog
       open
       title="Update department assignments?"

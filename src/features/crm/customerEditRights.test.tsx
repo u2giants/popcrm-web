@@ -1,0 +1,157 @@
+/**
+ * @vitest-environment happy-dom
+ *
+ * Company rules library, Customers, contacts and organizations → Who may add and
+ * change customers and contacts in CRM: administrators, sales and sales
+ * assistants. Everyone else sees the same records without the edit controls.
+ */
+import { fireEvent, screen, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '@/features/crm/api'
+import { BuyerExcelActions } from '@/features/crm/components/BuyerExcelActions'
+import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
+import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
+import { DomainRoutingPanel } from '@/features/crm/components/DomainRoutingPanel'
+import { canEditCustomers } from '@/features/crm/customerEditRights'
+import { ContactsPage } from '@/features/crm/pages/ContactsPage'
+import { CustomersPage } from '@/features/crm/pages/CustomersPage'
+import { TriagePage } from '@/features/crm/pages/TriagePage'
+import type { CrmIngestedDomain } from '@/lib/types'
+import { fakeContact, fakeCustomer, fakeDepartment, findRow, mockCrmData, renderPage } from '@/test/renderPage'
+
+const auth = vi.hoisted(() => ({ roles: [] as string[] }))
+vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/features/crm/api')
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: auth.roles } }) }))
+
+const EDITORS = [['administrator'], ['sales'], ['sales_assistant'], ['viewer', 'sales_assistant']]
+const READERS = [['viewer'], ['licensing'], []]
+const everyone = [
+  ...EDITORS.map((roles) => ({ roles, edits: true })),
+  ...READERS.map((roles) => ({ roles, edits: false })),
+]
+
+const prospect = fakeCustomer({
+  id: 'c1',
+  name: 'Harbor Goods',
+  status: 'potential',
+  customer_status: 'POTENTIAL_CUSTOMER',
+  domain: 'harbor.example',
+  routing_aliases: 'harbor-two.example',
+})
+const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', retailer: prospect })
+const dana = fakeContact({ id: 'k1', name: 'Dana Reed', job_title: 'BUYER', retailer: prospect, department: bedding })
+const ana = fakeContact({ id: 'k2', name: 'Ana Cole', retailer: prospect })
+const newDomain: CrmIngestedDomain = {
+  id: 'dom1',
+  domain: 'newshop.example',
+  display_name: null,
+  status: 'POTENTIAL_CUSTOMER',
+  email_count: 1,
+  first_seen_at: null,
+  last_seen_at: null,
+  last_sender: null,
+  sample_subject: null,
+  updated_at: null,
+  customer_id: null,
+  customer_name: null,
+}
+
+const buttons = (name: string | RegExp) => screen.queryAllByRole('button', { name }).length
+
+beforeEach(() => {
+  mockCrmData({ customers: [prospect], contacts: [dana, ana], departments: [bedding] })
+  vi.mocked(api.fetchCustomerSegment).mockResolvedValue([prospect])
+  vi.mocked(api.fetchIngestedDomains).mockResolvedValue([newDomain])
+  vi.mocked(api.fetchCustomerIngestedDomains).mockResolvedValue([])
+  vi.mocked(api.fetchMeetingNotes).mockResolvedValue([])
+  vi.mocked(api.fetchEmailsFor).mockResolvedValue({ rows: [], total: 0 })
+  vi.mocked(api.fetchCustomerCounts).mockResolvedValue(new Map())
+})
+
+describe('canEditCustomers', () => {
+  it.each(everyone)('$roles → $edits', ({ roles, edits }) => {
+    expect(canEditCustomers({ roles })).toBe(edits)
+  })
+  it('is false with nobody signed in', () => {
+    expect(canEditCustomers(null)).toBe(false)
+    expect(canEditCustomers({})).toBe(false)
+  })
+})
+
+describe.each(everyone)('screens for $roles (edits: $edits)', ({ roles, edits }) => {
+  beforeEach(() => {
+    auth.roles = roles
+  })
+  const shown = edits ? 1 : 0
+
+  it('customer panel', async () => {
+    renderPage(<CustomerDrawer row={prospect} onClose={() => {}} />)
+    // Everyone still reads the record.
+    expect((await screen.findAllByText('Harbor Goods')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('harbor.example').length).toBeGreaterThan(0)
+    expect(screen.getByText('harbor-two.example')).toBeTruthy()
+    expect(screen.getByText('On')).toBeTruthy()
+
+    expect(buttons('Rename')).toBe(shown)
+    expect(buttons('Edit')).toBe(shown)
+    expect(buttons('Switch off')).toBe(shown)
+    expect(buttons('Remove routing alias harbor-two.example')).toBe(shown)
+    expect(screen.queryAllByRole('textbox', { name: 'Add routing alias' })).toHaveLength(shown)
+    expect(buttons('Upload logo')).toBe(shown)
+    expect(buttons('Use an image URL')).toBe(shown)
+  })
+
+  it('contact panel', async () => {
+    renderPage(<ContactDrawer row={dana} onClose={() => {}} />)
+    expect((await screen.findAllByRole('heading', { name: 'Dana Reed' })).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('BUYER').length).toBeGreaterThan(0)
+    const department = await screen.findByRole<HTMLButtonElement>('button', { name: 'Bedding' })
+    expect(department.disabled).toBe(!edits)
+    expect(screen.getByRole<HTMLSelectElement>('combobox').disabled).toBe(!edits)
+    expect(buttons('Edit')).toBe(shown)
+  })
+
+  it('contacts list', async () => {
+    renderPage(<ContactsPage />)
+    const row = await findRow('Dana Reed')
+    expect(buttons('Add contact')).toBe(shown)
+    expect(buttons('Import buyer Excel')).toBe(shown)
+    expect(buttons('Export buyers')).toBe(1)
+    expect(within(row).queryAllByRole('checkbox')).toHaveLength(shown)
+    // The value stays readable; only editors get a list of titles to pick from.
+    const inputs = screen.queryAllByRole('textbox').length
+    fireEvent.click(within(row).getByText('BUYER'))
+    expect(screen.queryAllByRole('textbox').length > inputs).toBe(edits)
+  })
+
+  it('customers list', async () => {
+    renderPage(<CustomersPage />)
+    const row = await findRow('Harbor Goods')
+    fireEvent.click(within(row).getByText('Potential Customer'))
+    expect(buttons('Active Customer')).toBe(shown)
+  })
+
+  it('domain routing', async () => {
+    renderPage(<DomainRoutingPanel query="" />)
+    const row = await findRow('newshop.example')
+    expect(within(row).queryAllByRole('checkbox')).toHaveLength(shown)
+    fireEvent.click(within(row).getByText('Not routed'))
+    expect(buttons('+ Create new customer…')).toBe(shown)
+  })
+
+  it('quick triage', async () => {
+    renderPage(<TriagePage />)
+    expect(await screen.findByRole('heading', { name: 'Ana Cole' })).toBeTruthy()
+    expect(buttons('Skip')).toBe(1)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Choose department' }).disabled).toBe(!edits)
+    expect(buttons('Assign department')).toBe(shown)
+    expect(buttons('Create department')).toBe(shown)
+  })
+
+  it('buyer Excel buttons', () => {
+    const { container } = renderPage(<BuyerExcelActions />)
+    expect(buttons('Export buyers')).toBe(1)
+    expect(container.querySelectorAll('input[type=file]')).toHaveLength(shown)
+  })
+})

@@ -12,6 +12,7 @@ import { MergeContactsDialog } from '@/features/crm/components/MergeContactsDial
 import { useLatestContact } from '@/features/crm/components/useLatestContact'
 import type { CrmContact } from '@/features/crm/contact'
 import { changeDepartment, changeForDisplay } from '@/features/crm/customerDepartment'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { idOf } from '@/features/crm/format'
 import { buildRetailerById } from '@/features/crm/pages/_shared'
 import {
@@ -43,6 +44,7 @@ export function ContactDrawer({
   const retailers = listData(useCustomerPickerQuery(-1).data)
   const defunctMap = useDefunctContactsQuery().data ?? {}
   const updateContactMutation = useUpdateContactMutation()
+  const canEdit = useCanEditCustomers()
   const [contact, applySaved] = useLatestContact(row)
   const { draft, setDraft, start } = useContactDraft(contact)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -94,7 +96,7 @@ export function ContactDrawer({
         ) : contact ? (
           <ContactActions
             email={contact.email}
-            onEdit={start}
+            onEdit={canEdit ? start : undefined}
             onMerge={() => setMerging(true)}
             onDelete={() => setConfirmingDelete(true)}
           />
@@ -121,7 +123,7 @@ export function ContactDrawer({
                 departments={departments}
                 showCustomer={!draft}
                 focusDepartment={focusDepartment}
-                disabled={saving}
+                disabled={saving || !canEdit}
                 onScope={(scope) => void save({ scope: scope || null }, 'Could not save scope', 'ContactDrawer.setScope')}
                 onDepartment={(id) =>
                   void save(changeDepartment(contact, id, departments), 'Could not save department', 'ContactDrawer.setDepartment')
@@ -157,15 +159,18 @@ function ContactActions({
   onDelete,
 }: {
   email: string | null
-  onEdit: () => void
+  /** Left out for people who may not change contacts. */
+  onEdit?: () => void
   onMerge: () => void
   onDelete: () => void
 }) {
   return (
     <div className="flex gap-2">
-      <Button variant="outline" onClick={onEdit}>
-        <Pencil className="size-4" /> Edit
-      </Button>
+      {onEdit ? (
+        <Button variant="outline" onClick={onEdit}>
+          <Pencil className="size-4" /> Edit
+        </Button>
+      ) : null}
       <Button variant="outline" onClick={onMerge}>Merge</Button>
       <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete}>
         <Trash2 className="size-4" /> Delete

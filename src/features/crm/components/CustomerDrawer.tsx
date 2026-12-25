@@ -25,6 +25,7 @@ import { ChainBadge, StageBadge } from '@/features/crm/components/CrmStatusBadge
 import { CustomerLogoField } from '@/features/crm/components/CustomerLogoField'
 import { StatCard } from '@/features/crm/components/StatCard'
 import { customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { effectiveCustomerStatus, isSelectableCustomer, splitAliases } from '@/features/crm/pages/_shared'
 import { customerLabel, formatAmount, idOf } from '@/features/crm/format'
 import type { Retailer } from '@/lib/types'
@@ -317,6 +318,7 @@ export function CustomerDrawer({ row, onClose }: { row: Retailer | null; onClose
  * app offers it in a customer picker (owner, 2026-12-20).
  */
 function ProspectSwitch({ customer }: { customer: Retailer }) {
+  const canEdit = useCanEditCustomers()
   const setEnabled = useSetProspectEnabledMutation()
   const on = isSelectableCustomer(customer.status)
 
@@ -335,7 +337,7 @@ function ProspectSwitch({ customer }: { customer: Retailer }) {
         {on ? 'On' : 'Off'}
       </StatusBadge>
       {/* The server only moves a prospect between off and potential. */}
-      {customer.status === 'inactive' || customer.status === 'potential' ? (
+      {canEdit && (customer.status === 'inactive' || customer.status === 'potential') ? (
         <Button
           size="sm"
           variant="outline"
@@ -352,6 +354,7 @@ function ProspectSwitch({ customer }: { customer: Retailer }) {
 }
 
 export function CustomerNameField({ customerId, name }: { customerId: string; name: string }) {
+  const canEdit = useCanEditCustomers()
   const updateCustomer = useUpdateCustomerMutation()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -374,6 +377,8 @@ export function CustomerNameField({ customerId, name }: { customerId: string; na
       toast.error('Could not rename the customer', { description: logError('CustomerNameField.save', error) })
     }
   }
+
+  if (!canEdit) return <span>{name}</span>
 
   if (editing) {
     return (
@@ -437,6 +442,7 @@ function DomainField({
   domain: string | null
   suggestion: string | null
 }) {
+  const canEdit = useCanEditCustomers()
   const updateCustomer = useUpdateCustomerMutation()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
@@ -459,6 +465,9 @@ function DomainField({
       toast.error('Could not save the domain', { description: logError('DomainField.save', error) })
     }
   }
+
+  const shown = domain ? <span className="font-mono text-[11.5px]">{domain}</span> : <span>—</span>
+  if (!canEdit) return shown
 
   if (editing) {
     return (
@@ -487,7 +496,7 @@ function DomainField({
 
   return (
     <div className="flex flex-wrap items-center gap-[6px]">
-      {domain ? <span className="font-mono text-[11.5px]">{domain}</span> : <span>—</span>}
+      {shown}
       <Button
         size="sm"
         variant="ghost"
@@ -523,6 +532,7 @@ function DomainField({
  * against email subjects instead.
  */
 function RoutingAliasesField({ customerId, aliases }: { customerId: string; aliases: string[] }) {
+  const canEdit = useCanEditCustomers()
   const updateCustomer = useUpdateCustomerMutation()
   const [draft, setDraft] = useState('')
 
@@ -559,39 +569,43 @@ function RoutingAliasesField({ customerId, aliases }: { customerId: string; alia
               className="flex items-center gap-[5px] rounded-[5px] border bg-muted/50 py-[2px] pl-[7px] pr-[3px] font-mono text-[11px] text-muted-foreground"
             >
               {a}
-              <button
-                type="button"
-                aria-label={`Remove routing alias ${a}`}
-                className="rounded-[3px] p-[2px] hover:bg-accent hover:text-foreground"
-                disabled={updateCustomer.isPending}
-                onClick={() => void write(aliases.filter((x) => x !== a), `Routing alias ${a} removed`)}
-              >
-                <X className="size-[10px]" />
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  aria-label={`Remove routing alias ${a}`}
+                  className="rounded-[3px] p-[2px] hover:bg-accent hover:text-foreground"
+                  disabled={updateCustomer.isPending}
+                  onClick={() => void write(aliases.filter((x) => x !== a), `Routing alias ${a} removed`)}
+                >
+                  <X className="size-[10px]" />
+                </button>
+              ) : null}
             </span>
           ))}
         </div>
       ) : (
         <p className="text-[12px] text-muted-foreground">
-          No aliases. Add another domain here to route its email to this customer too.
+          No aliases.{canEdit ? ' Add another domain here to route its email to this customer too.' : null}
         </p>
       )}
-      <div className="flex items-center gap-[6px]">
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') add()
-            if (e.key === 'Escape') setDraft('')
-          }}
-          placeholder="another-domain.com or a subject word"
-          aria-label="Add routing alias"
-          className="h-[26px] flex-1 font-mono text-[11.5px]"
-        />
-        <Button size="sm" variant="outline" className="h-[26px]" disabled={!draft.trim() || updateCustomer.isPending} onClick={add}>
-          Add
-        </Button>
-      </div>
+      {canEdit ? (
+        <div className="flex items-center gap-[6px]">
+          <Input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') add()
+              if (e.key === 'Escape') setDraft('')
+            }}
+            placeholder="another-domain.com or a subject word"
+            aria-label="Add routing alias"
+            className="h-[26px] flex-1 font-mono text-[11.5px]"
+          />
+          <Button size="sm" variant="outline" className="h-[26px]" disabled={!draft.trim() || updateCustomer.isPending} onClick={add}>
+            Add
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

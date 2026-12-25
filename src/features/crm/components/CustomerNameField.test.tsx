@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const mutateAsync = vi.fn(() => Promise.resolve())
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/features/crm/queries', () => ({
   useUpdateCustomerMutation: () => ({ mutateAsync, isPending: false }),
 }))

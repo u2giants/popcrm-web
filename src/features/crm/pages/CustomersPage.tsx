@@ -18,6 +18,7 @@ import { MergeCustomersDialog } from '@/features/crm/components/MergeCustomersDi
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { ChainBadge } from '@/features/crm/components/CrmStatusBadge'
 import { CHAIN_TYPES, CUSTOMER_STATUSES, customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, formatDateTime, label, textOf } from '@/features/crm/format'
 import {
   listData,
@@ -66,6 +67,7 @@ const prospectLabel = (r: Retailer) =>
   r.customer_status !== 'POTENTIAL_CUSTOMER' ? '—' : isSelectableCustomer(r.status) ? 'On' : 'Off'
 
 export function CustomersPage() {
+  const canEdit = useCanEditCustomers()
   const [query, setQuery] = useState('')
   const [segment, setSegment] = useState<Segment>('active')
   // One fetch feeds every company segment, so counts and rows share a source.
@@ -393,9 +395,9 @@ export function CustomersPage() {
             rows={filteredDomains}
             columns={domainColumns}
             getRowId={(r) => r.id}
-            onCellEdit={(row, _key, value, edit) => classifyDomain(row, value, edit)}
+            onCellEdit={canEdit ? (row, _key, value, edit) => classifyDomain(row, value, edit) : undefined}
             runBulk={runBatch}
-            selectable
+            selectable={canEdit}
             loading={visibleFetch.isPending}
             emptyIcon={<Building2 className="size-5" />}
             emptyTitle="Triage queue is clear"
@@ -427,7 +429,7 @@ export function CustomersPage() {
           columns={customerColumns}
           getRowId={(r) => r.id}
           onRowClick={(r) => select(r)}
-          onCellEdit={editCell}
+          onCellEdit={canEdit ? editCell : undefined}
           runBulk={runBatch}
           selectable
           selectionActions={(rows) => (

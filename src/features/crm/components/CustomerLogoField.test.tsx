@@ -9,6 +9,7 @@ import * as api from '@/features/crm/api'
 import { fakeCustomer, renderPage } from '@/test/renderPage'
 import { CustomerLogoField } from './CustomerLogoField'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/api')
 

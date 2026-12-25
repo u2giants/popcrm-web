@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { Globe } from 'lucide-react'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
 import { runBatch } from '@/features/crm/cacheMap'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, formatDateTime, textOf } from '@/features/crm/format'
 import { customerEditOptions, buildRetailerById, splitAliases } from '@/features/crm/pages/_shared'
 import {
@@ -65,6 +66,7 @@ export function useUnroutedCustomerDomains(): RoutedDomain[] {
 }
 
 export function DomainRoutingPanel({ query }: { query: string }) {
+  const canEdit = useCanEditCustomers()
   const domainsQuery = useIngestedDomainsQuery(-1)
   const customersQuery = useRetailersQuery(-1)
   const allCustomersQuery = useCustomerSegmentQuery('all')
@@ -259,15 +261,18 @@ export function DomainRoutingPanel({ query }: { query: string }) {
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground">
         <span className="font-medium text-foreground">Route sender domains.</span>{' '}
-        Customer domains not yet tied to a customer. Pick one and the domain leaves this list; its emails — and any earlier ones skipped as not customer-related — are routed to that customer on the next pass.
+        Customer domains not yet tied to a customer.
+        {canEdit
+          ? ' Pick one and the domain leaves this list; its emails — and any earlier ones skipped as not customer-related — are routed to that customer on the next pass.'
+          : null}
       </p>
       <DataTable
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id}
-        onCellEdit={route}
+        onCellEdit={canEdit ? route : undefined}
         runBulk={runBatch}
-        selectable
+        selectable={canEdit}
         loading={domainsQuery.isPending || customersQuery.isPending || allCustomersQuery.isPending || pickerQuery.isPending}
         emptyIcon={<Globe className="size-5" />}
         emptyTitle={query ? 'No domains match your search' : 'Every customer domain is routed'}
