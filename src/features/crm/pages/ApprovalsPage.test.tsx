@@ -6,6 +6,7 @@
  * predicate, so clicking through shows that exact number; All shows every
  * thread.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -64,9 +65,11 @@ const { ApprovalsPage } = await import('./ApprovalsPage')
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <ApprovalsPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ApprovalsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
