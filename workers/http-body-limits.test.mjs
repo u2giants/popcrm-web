@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createWorkerHttpHandler, verifyDatabaseHealth } from './crm-worker-supabase.mjs'
+import { createWorkerHttpHandler, verifyDatabaseHealth, workerCommit } from './crm-worker-supabase.mjs'
 import {
   readJsonBody,
   resolveHttpBodyLimits,
@@ -131,6 +131,7 @@ describe('public worker routes', () => {
       checkHealth: vi.fn(async () => true),
       chat: vi.fn(async () => 'answer'),
       processFireflies: vi.fn(async () => ({ success: true })),
+      commit: 'abc1234',
       logWarn: vi.fn(),
       logError: vi.fn(),
       ...overrides,
@@ -143,8 +144,19 @@ describe('public worker routes', () => {
     try {
       const response = await fetch(`${local.url}/health`)
       expect(response.status).toBe(200)
-      await expect(response.json()).resolves.toEqual({ ok: true })
+      await expect(response.json()).resolves.toEqual({ ok: true, git_sha: 'abc1234' })
       expect(deps.checkHealth).toHaveBeenCalledOnce()
+    } finally {
+      await local.close()
+    }
+  })
+
+  it('answers the release check, which adds a query string', async () => {
+    const local = await listen(createWorkerHttpHandler(dependencies()))
+    try {
+      const response = await fetch(`${local.url}/health?_v=abc1234-1`)
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({ ok: true, git_sha: 'abc1234' })
     } finally {
       await local.close()
     }
@@ -156,7 +168,7 @@ describe('public worker routes', () => {
     try {
       const response = await fetch(`${local.url}/health`)
       expect(response.status).toBe(503)
-      await expect(response.json()).resolves.toEqual({ ok: false })
+      await expect(response.json()).resolves.toEqual({ ok: false, git_sha: 'abc1234' })
       expect(deps.logError).toHaveBeenCalledWith('database health check failed', {
         name: 'Error',
         code: undefined,
@@ -259,5 +271,13 @@ describe('database health probe', () => {
       .rejects.toThrow('relation missing')
     await expect(verifyDatabaseHealth(async () => ({ data: [], error: null })))
       .rejects.toThrow('database_health_empty')
+  })
+})
+
+describe('worker version', () => {
+  it('reports the commit from the image, or says it is unknown', () => {
+    expect(workerCommit({ CRM_WORKER_COMMIT: ' abc1234 ' })).toBe('abc1234')
+    expect(workerCommit({ CRM_WORKER_COMMIT: '' })).toBe('unknown')
+    expect(workerCommit({})).toBe('unknown')
   })
 })

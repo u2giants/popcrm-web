@@ -79,6 +79,12 @@ let scaledownMinConfidence
 let runtimeEnv = process.env
 let boundaries = createWorkerBoundaries()
 
+// The commit this code was built from. Dockerfile.worker bakes it into the
+// image; a run straight from a checkout has none and says so.
+export function workerCommit(env = process.env) {
+  return env.CRM_WORKER_COMMIT?.trim() || 'unknown'
+}
+
 function loadEnvironmentFile(env = process.env) {
   if (!env.POPPIM_ENV_FILE) return
   for (const line of readFileSync(env.POPPIM_ENV_FILE, 'utf8').split('\n')) {
@@ -1910,6 +1916,7 @@ export function createWorkerHttpHandler({
   chat = chatOpportunity,
   processFireflies = receiveFirefliesDelivery,
   trackWork = () => {},
+  commit = workerCommit(runtimeEnv),
   logWarn = console.warn,
   logError = console.error,
 } = {}) {
@@ -1924,18 +1931,18 @@ export function createWorkerHttpHandler({
     }
     try {
       if (req.method === 'OPTIONS') { res.writeHead(204, jsonHeaders); res.end(); return }
-      if (req.method === 'GET' && req.url === '/health') {
+      if (req.method === 'GET' && req.url?.split('?')[0] === '/health') {
         try {
           await checkHealth()
           res.writeHead(200, jsonHeaders)
-          res.end(JSON.stringify({ ok: true }))
+          res.end(JSON.stringify({ ok: true, git_sha: commit }))
         } catch (error) {
           logError('database health check failed', {
             name: typeof error?.name === 'string' ? error.name : 'Error',
             code: typeof error?.code === 'string' ? error.code : undefined,
           })
           res.writeHead(503, jsonHeaders)
-          res.end(JSON.stringify({ ok: false }))
+          res.end(JSON.stringify({ ok: false, git_sha: commit }))
         }
         return
       }
@@ -2080,6 +2087,7 @@ const TIMER_COMMANDS = new Set(['outlook-ingest', 'reroute', 'contact-sync', 'su
 export async function main(argv = process.argv, env = process.env, overrides = {}) {
   const command = argv[2] || 'help'
   loadEnvironmentFile(env)
+  console.log(`crm-worker ${command}: commit ${workerCommit(env)}`)
   validateCommandEnvironment(command, env)
   initializeRuntime(env, overrides)
   if (TIMER_COMMANDS.has(command)) {
