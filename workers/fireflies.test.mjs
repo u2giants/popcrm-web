@@ -76,6 +76,48 @@ describe('Fireflies ingest dedupe (#68)', () => {
     expect([first, second].every((r) => r.success)).toBe(true)
   })
 
+  it('refuses an upsert that no full unique index covers, as Postgres does', async () => {
+    const fake = createFakeSupabase({})
+    const row = { fireflies_transcript_id: MEETING, external_source: 'fireflies', external_id: MEETING }
+    const upsert = (onConflict) => fake.schema('crm').from('meeting_note').upsert(row, { onConflict, ignoreDuplicates: true })
+
+    expect((await upsert('fireflies_transcript_id')).error).toEqual({
+      code: '42P10',
+      message: 'there is no unique or exclusion constraint matching the ON CONFLICT specification',
+    })
+    expect((await upsert('external_source,external_id')).error).toBeNull()
+  })
+
+  it('treats an older meeting that slips past the first lookup as a duplicate', async () => {
+    // Older notes carry the transcript id but another external_id, so only the
+    // partial transcript index stops the second note.
+    const older = { id: 'older-note', fireflies_transcript_id: MEETING, external_source: 'legacy', external_id: 'legacy-1' }
+    const fake = createFakeSupabase({})
+    const schema = fake.schema
+    fake.schema = (name) => {
+      const client = schema(name)
+      return {
+        ...client,
+        from: (table) => {
+          const chain = client.from(table)
+          if (table !== 'meeting_note') return chain
+          const upsert = chain.upsert
+          chain.upsert = (...args) => {
+            fake.rows.set('crm.meeting_note', [older])
+            return upsert(...args)
+          }
+          return chain
+        },
+      }
+    }
+    initializeRuntime(ENV, { supabaseClient: fake })
+
+    expect(await handleFirefliesPayload(webhookPayload())).toEqual({
+      success: true, meetingId: MEETING, noteIds: ['older-note'], skipped: 'duplicate',
+    })
+    expect(meetingNotes(fake)).toEqual([older])
+  })
+
   it('ignores malformed participant addresses instead of failing the meeting', async () => {
     const fake = createFakeSupabase({})
     initializeRuntime(ENV, { supabaseClient: fake })
