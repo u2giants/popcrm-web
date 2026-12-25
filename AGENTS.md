@@ -39,7 +39,7 @@ Before selecting records for a feature, report, export or import, use the pop-bu
 It **stores no data of its own** — every read/write goes through the shared Supabase project (`https://qsllyeztdwjgirsysgai.supabase.co`). The CRM backend is a Supabase/Postgres port of the retired CRM data model. The outcome that matters: a fast, dense operations console over that shared data.
 
 - Production: `https://crm.designflow.app` · Preview: `https://crm-dev.designflow.app`
-- Fireflies webhook/health: `https://crm-fireflies.designflow.app`
+- Meetings (Fireflies webhook) and Ask AI: `https://crm-fireflies.designflow.app`, served by the Coolify app `popcrm-worker`, which every release replaces. Never start or restart the old container `popcrm-fireflies` ([why](docs/deployment.md#the-meetings-service-popcrm-worker))
 - Sibling frontends (separate repos): `poppim-web` (PIM), `popdam-web` (DAM)
 
 ## AI tool notes

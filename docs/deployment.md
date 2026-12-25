@@ -67,8 +67,8 @@ the next release. The time spent waiting for a GitHub machine does not count.
 | `quality-report` (advisory) | 5 minutes | 48 seconds |
 | `build-and-push` | 20 minutes | 118 seconds |
 | `deploy` | 10 minutes | 37 seconds |
-| `worker-image` | 15 minutes | not measured yet |
-| `deploy-worker` | 10 minutes | not measured yet |
+| `worker-image` | 15 minutes | 56 seconds (first release, 2026-12-25) |
+| `deploy-worker` | 10 minutes | 25 seconds (first release, 2026-12-25) |
 | each call to Coolify | 30 seconds | not measured |
 
 A call with no answer after 30 seconds fails the `deploy` job. If the failed step is
@@ -87,12 +87,11 @@ failed:
 1. If `deploy` passed, the website is live. Do not roll the website back.
 2. Rerun the failed job once, unless a newer commit has reached `main`.
 3. Still red after 30 minutes: revert the change that broke the worker, by pull
-   request. If that is the change that added these two jobs, the revert removes
-   them and the next release is website only.
+   request.
 
-Until the meetings service has moved (step 5 of #102), `popcrm-worker` receives no
-traffic, so a failure there loses nothing: `popcrm-fireflies` and the timers do not
-depend on it. After the move, first put the last good version back: redeploy
+Coolify removes a new container that does not become healthy and keeps the old
+one, so meetings and Ask AI normally keep working while the job is red. If the
+new version did start but is wrong, first put the last good one back: redeploy
 `popcrm-worker` in Coolify with the previous `sha-<commit>` image.
 
 Before touching `.github/workflows/*.yml`, run the shell gate locally:
@@ -130,6 +129,7 @@ correct, not a failed release: compare it with the last commit that released.
 | Project | POP Creations CRM (`yp84tp0tmmshhcebgsd4j463`) |
 | Environment | production |
 | Coolify application | `popcrm-web` — uuid `a1vb55by4benmh25nd4ga8pt` |
+| Second Coolify application | `popcrm-worker` — uuid `q22em1knlyspwejtaylgwnc8`, image `ghcr.io/u2giants/popcrm-worker` (private package); see [below](#the-meetings-service-popcrm-worker) |
 | Server (runtime host) | localhost (`onwp0kd7w1w74w9yeotnoihp`) |
 | Registry image | `ghcr.io/u2giants/popcrm-web` (public package) |
 | Image tag pattern | `latest`, `main`, `sha-<commit-sha>` |
@@ -150,7 +150,12 @@ POP CRM also owns host-side maintenance workers for the shared Supabase backend:
 | Contact sync | `systemd/popcrm-contact-sync.*` -> `workers/crm-worker-supabase.mjs contact-sync` | daily |
 | Opportunity summaries | `systemd/popcrm-summarize.*` -> `workers/crm-worker-supabase.mjs summarize` | every 6 hours |
 | Ignore-rule sweep | `systemd/popcrm-apply-ignore-rules.*` -> `workers/crm-worker-supabase.mjs apply-ignore-rules` | every 6 hours |
-| Fireflies webhook/chat | Docker container `popcrm-fireflies` -> `workers/crm-worker-supabase.mjs fireflies-server` | always on |
+| Meetings (Fireflies webhook) and Ask AI | Coolify app `popcrm-worker` -> `workers/crm-worker-supabase.mjs fireflies-server`; see [below](#the-meetings-service-popcrm-worker) | always on |
+
+The five scheduled jobs still run from the server folder `/worksp/popcrm-web`,
+which follows `main`, until step 6 of
+[issue 102](https://github.com/u2giants/popcrm-web/issues/102) moves them to the
+released image. The meetings service no longer uses that folder.
 
 Each scheduled one-shot unit has a `TimeoutStartSec` ceiling so a stuck network
 call or process cannot occupy the service forever. The checked-in ceilings are
@@ -167,24 +172,52 @@ Installing changed unit files requires `systemctl daemon-reload`; existing
 installed units do not inherit repository changes automatically. Never install,
 reload, or restart production units without exact authorization.
 
-**Standing permission for one restart (Albert Hazan, 2026-12-24, "Q104: A").**
-The coordinating chat, which means the coordinator of issues 99 to 110 (review
-[111](https://github.com/u2giants/popcrm-web/issues/111)) and no other chat, may
-restart the `popcrm-fireflies` container to load a CRM job fix that it has itself
-checked and merged. Other chats send it their pull request. Use
-`docker restart --timeout 30 popcrm-fireflies`: the service finishes work in
-progress for up to 20 seconds, but Docker kills it after 10 seconds by default.
-Check that the service is healthy after each restart. This lasts until
-[issue 102](https://github.com/u2giants/popcrm-web/issues/102) replaces these
-restarts with tracked releases. It covers that container only, not stopping or
-killing it for a test, starting a timer job by hand or any other server change.
+### The meetings service, popcrm-worker
+
+Since 12:40 PM EST on 2026-12-25 the Coolify app `popcrm-worker` (uuid
+`q22em1knlyspwejtaylgwnc8`) answers at `https://crm-fireflies.designflow.app`,
+for Fireflies meetings, Ask AI and browser error reports. Every release replaces
+it with the image of that commit, and `/health` shows the commit in `git_sha`.
+
+**Never start or restart `popcrm-fireflies`.** That is the old container, stopped
+and kept only for switching back. If it runs, it answers at the same address with
+older settings and without a version. A fix reaches the service by release. The
+permission to restart it (Albert Hazan, 2026-12-24, "Q104: A") has ended.
+
+**Settings** are in Coolify, runtime only. The five scheduled jobs read
+`/home/ai/.crm-worker.env`, so a key that both use must be changed in both places.
+
+**Health check:** Coolify must ask `127.0.0.1`, not `localhost`. In this image
+`localhost` means the IPv6 address first, and the service listens on IPv4 only, so
+the check is refused and Coolify removes a healthy new container. That failed the
+first release on 2026-12-25.
+
+**A release can cost one request.** Coolify starts the new container before it
+stops the old one, and the old one finishes its open requests. Still, one health
+request timed out after 10 seconds during a swap on 2026-12-25. If a meeting is
+missing after a release, import it by its Fireflies id. Repeating an import is safe:
+
+```bash
+docker exec <popcrm-worker container> node workers/crm-worker-supabase.mjs fireflies-import <meeting id>
+```
+
+**Switching back to the old container** is a production action and needs its own
+authorization:
+
+1. Start `popcrm-fireflies` and check `/health` inside it, at `127.0.0.1`.
+2. In Coolify, remove `https://crm-fireflies.designflow.app` from `popcrm-worker`,
+   keep `https://crm-worker.designflow.app`, and redeploy.
+3. Set `WORKER_HEALTH_URL` in the GitHub environment `worker-release` to
+   `https://crm-worker.designflow.app/health`.
+
+Saved deliveries stay in the database either way.
 
 Secrets stay outside git in mode-600 `/home/ai/.crm-worker.env` and in
 1Password item `POP CRM Supabase Worker Env - hetz /home/ai/.crm-worker.env`.
 The active workers must not reference any retired backend.
 
-Before starting or restarting the Fireflies container, confirm its environment
-contains non-blank `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or the old
+Before starting the meetings service with changed settings, confirm that they
+contain non-blank `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or the old
 `SUPABASE_SERVICE_ROLE_KEY`, until issue #127 is finished),
 `FIREFLIES_API_KEY`, `FIREFLIES_WEBHOOK_SECRET`, and `OPENROUTER_API_KEY`, `SCALEDOWN_API_KEY`
 without printing their values. `fireflies-server` validates these before
@@ -220,6 +253,7 @@ proves the delivery was saved, not that the meeting is in the CRM.
 - `COOLIFY_API_TOKEN` — Coolify API token used to trigger the deploy (deploy/read only; do not widen it)
 - `COOLIFY_WRITE_TOKEN` — write-only Coolify token scoped to the popcrm-web application, used only by the immutable image-pin PATCH. 1Password `vibe_coding`: "Coolify API token - popcrm-web immutable image pin (resource scoped)", field `COOLIFY_WRITE_TOKEN`
 - `COOLIFY_SERVER_UUID` — the Coolify **application** uuid (`a1vb55by4benmh25nd4ga8pt`)
+- In the GitHub environment `worker-release`, which only `main` can use, never as repository secrets: `COOLIFY_WORKER_WRITE_TOKEN` (write-only, limited to `popcrm-worker`), `COOLIFY_WORKER_APP_UUID`, and the variable `WORKER_HEALTH_URL`
 - `VITE_SUPABASE_URL` — Supabase project URL baked into the static bundle
 - `VITE_SUPABASE_PUBLISHABLE_KEY` — Supabase publishable key baked into the static
   bundle; preferred over the old key below (issue #127)
@@ -232,7 +266,8 @@ proves the delivery was saved, not that the meeting is in the CRM.
 
 The image is pushed to GHCR with the workflow's built-in `GITHUB_TOKEN`
 (`packages: write`); no registry PAT is stored. Because `popcrm-web` is a public
-repo, its GHCR package is public, so Coolify pulls it anonymously.
+repo, its GHCR package is public, so Coolify pulls it anonymously. The worker's
+package, `popcrm-worker`, is private; the server pulls it with its stored GHCR login.
 
 ### Runtime config note (static SPA)
 
@@ -248,13 +283,14 @@ server-side runtime env. No service-role keys or backend secrets are baked in.
 Preferred (CI/CD rules §6.3): in Coolify, redeploy the `popcrm-web` application
 pinned to a previous immutable tag, e.g. `ghcr.io/u2giants/popcrm-web:sha-<old>`.
 Do **not** roll back by hand-editing containers or running `docker run` on the host.
+The meetings service rolls back the same way, as the app `popcrm-worker`.
 
 ## Verify a release
 
 ```bash
 curl -fsS https://crm.designflow.app | rg -o '<title>[^<]+'      # <title>POP CRM
 curl -fsS https://crm.designflow.app/assets/<current-index>.js | rg '<short-sha>'
-curl -fsS https://crm-fireflies.designflow.app/health            # Fireflies webhook
+curl -fsS https://crm-fireflies.designflow.app/health            # meetings service: git_sha is the released commit
 # The header in the app shows the deployed commit + NYC time.
 ```
 

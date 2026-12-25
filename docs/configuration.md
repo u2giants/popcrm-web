@@ -109,7 +109,7 @@ Do not put secrets in this repo.
 
 ## Host Worker Environment
 
-The host workers read mode-600 `/home/ai/.crm-worker.env`; their documented
+The scheduled host workers read mode-600 `/home/ai/.crm-worker.env`; their documented
 1Password item is
 `POP CRM Supabase Worker Env - hetz /home/ai/.crm-worker.env` in the
 `vibe_coding` vault. Secret values must never be copied into this repository or
@@ -134,7 +134,7 @@ The always-on `fireflies-server` additionally requires:
 - `SUMMARY_MODE` — `batch` (default): opportunity summaries go through the direct provider's batch API from the `summarize` timer only, never Straitly; per-email summary refresh is off. `live`: old immediate per-call summaries.
 - `SCALEDOWN_API_KEY` for the email and meeting routing fallback (ScaleDown Decisions API, model `classify-1`). Without it the fallback is skipped with a logged warning.
 - `SCALEDOWN_ROUTING_MIN_CONFIDENCE` optional, default `0.93` (calibrated on live routed emails, issue #22); ScaleDown retailer picks below it are ignored.
-- The `popcrm-fireflies` container has its environment fixed at creation; a changed value needs the container recreated, not just restarted. It received `SCALEDOWN_API_KEY` on 2026-11-04.
+- `fireflies-server` runs as the Coolify app `popcrm-worker` and reads its settings from Coolify, not from `/home/ai/.crm-worker.env`. A changed value takes effect when the app is redeployed. A key that the scheduled jobs also use must be changed in both places.
 
 These requirements are checked before the HTTP server opens its listening
 port. A missing or whitespace-only value therefore stops startup with a
