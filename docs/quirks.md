@@ -404,11 +404,15 @@ auto-linked `customer_id`, and then leaves the tab.
 
 The worker (`routeEmail`, email task only) skips mail with no customer domain
 on it as `SKIPPED` / `routing_method = NO_CUSTOMER_DOMAIN`. A customer domain
-matches a customer (domain or alias) or is a classified customer ingested
-domain. `reroute` (timer 00/06/12/18:05) also demotes unassigned `UNROUTED`
+equals, or is a subdomain of, a customer's domain or alias, or a classified
+customer ingested domain. That rule has one home, `shared/crm-rules/domains.mjs`,
+used by the worker and the website; never decide ownership with a database text
+search, which filed mail from look-alike domains under the wrong customer (#99).
+`reroute` (timer 00/06/12/18:05) also demotes unassigned `UNROUTED`
 mail that fails that gate and rechecks every `NO_CUSTOMER_DOMAIN` row, so
-routing a domain pulls earlier mail back that night. An exact alias match wins
-over a customer whose own domain merely contains the sender domain.
+routing a domain pulls earlier mail back that night. When
+several customers own a domain, an exact alias wins, then an exact own domain;
+otherwise the mail stays unrouted.
 
 The tab's Classification column reclassifies a mistaken customer tag. Its
 "Create new customer" option calls `api.crm_create_customer`
@@ -610,7 +614,7 @@ three must be present or the pair silently mis-routes:
    so two customers holding one domain would make that link a coin toss.
 2. **The banner carries the domain as a routing alias.** dd's has `ros.com` in
    `routing_aliases`, which makes it a *candidate* for the domain
-   (`domainOrClause` searches `domain` and `routing_aliases`) without claiming
+   (`customerOwnsDomain` reads `domain` and `routing_aliases`) without claiming
    ownership. An alias containing `.` or `@` is deliberately ignored by
    `aliasMatchesSubject`, so a domain alias never leaks into subject matching.
 3. **A shared-domain rule picks between the candidates per message.**
@@ -650,7 +654,7 @@ dialog explains both in plain language rather than failing silently.
 
 Consolidating routing onto one customer does not require a database merge:
 `domain` holds one domain, and `routing_aliases` (editable in the customer
-drawer) holds any number more. Both are searched by `domainOrClause`, so a
+drawer) holds any number more. Both are read by `customerOwnsDomain`, so a
 second domain added as an alias routes its email to that customer. An alias
 containing `.` or `@` is domain matching only; a plain word is subject matching
 only. The merge UI is for true duplicate records, not routing consolidation.
@@ -701,16 +705,16 @@ database — a suspiciously round or small evaluated count means the cap is back
 Clearing a Customer domain writes an **empty string**, not `null`:
 `api.crm_update_customer` coalesces every argument, so `null` means "leave
 unchanged" and there is no way to express "clear it". Verified harmless inside
-this app — `core.match_customer` uses `nullif(...)` on the probe, the worker's
-contains-ilike never matches an empty stored value, and every frontend check is
+this app — `core.match_customer` uses `nullif(...)` on the probe, the shared
+domain rule never matches an empty stored value, and every frontend check is
 falsy-based — but unverifiable for PM/DAM/PLM, which share `core.customer`.
 Tracked as shared-db issue #1615 (add `p_clear_domain`, following the
 `p_clear_*` precedent from `20260623024500`); until it lands, do not write code
 that treats `domain is not null` as "has a domain".
 
 `core.customer.domain` is stored bare (`target.com`), never scheme-prefixed.
-64 legacy rows held `https://target.com`, which still matched the workers'
-contains-ilike routing but could never match `core.match_customer`'s exact
+64 legacy rows held `https://target.com`, which email routing still accepts
+but could never match `core.match_customer`'s exact
 domain compare, so ERP/PLM auto-linking silently failed for every one of them.
 The Domain input normalizes scheme, `www.`, path, and a pasted address away,
 and rejects anything that is not domain-shaped.

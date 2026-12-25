@@ -85,6 +85,11 @@ Focused worker tests run as part of `npm test`. Injectable boundaries for
 service authentication, HTTP body reads, Fireflies signatures, upstream fetch,
 Graph cursor storage, and current time live in `workers/lib/worker-foundation.mjs`.
 
+Which customer a sender belongs to is decided by `customerOwnsDomain` in
+`shared/crm-rules/domains.mjs`, the same rule the website uses: equal to, or a
+subdomain of, the customer's domain or an alias. The worker needs that folder
+beside `workers/` on the host.
+
 Subject ignore rules have one matcher, `matchingSubjectRule`, used both when an
 email arrives (`routeEmail`) and by the `apply-ignore-rules` sweep. Patterns are
 trimmed and lower-cased, reply and forward prefixes are ignored, and a blank

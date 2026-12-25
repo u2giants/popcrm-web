@@ -30,13 +30,21 @@ import { pathToFileURL } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import WebSocket from 'ws'
 import {
+  CONTACT_SYNC_NOISE_DOMAINS,
+  INTERNAL_DOMAIN,
+  ROUTING_NOISE_DOMAINS,
+  customerOwnsDomain,
+  domainMatches,
+  domainOf,
+  normalizeSubject,
+  registrableDomain,
+  splitAliases,
+} from '../shared/crm-rules/domains.mjs'
+import {
   createUserScopedSupabaseClient,
   createWorkerBoundaries,
-  domainCandidates,
-  domainOf,
   extractAddresses,
   normalizeFirefliesWebhookPayload,
-  normalizeSubject,
   fetchWithPolicy,
   resolveHttpBodyLimits,
   resolveUpstreamSettings,
@@ -196,7 +204,6 @@ async function cachedReference(key, load) {
 }
 
 const AMBIGUOUS_DOMAIN = Symbol('ambiguous customer domain')
-const INTERNAL_DOMAIN = 'popcre.com'
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
 const LOGIN_BASE = 'https://login.microsoftonline.com'
 const PAGE_SIZE = 50
@@ -211,16 +218,7 @@ const OUTLOOK_QUARANTINE_ERROR_MAX = 500
 const FIREFLIES_BASE = 'https://api.fireflies.ai/graphql'
 const CUSTOMERS = ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER']
 
-const NOISE_DOMAINS = new Set([
-  'gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'clickup.com',
-  'teams.mail.microsoft.com', 'fireflies.ai', 'sharepointonline.com', 'avanan-mail.net',
-])
 const NOISE_PREFIXES = ['notification.', 'news.', 'nl.']
-const CONTACT_SYNC_NOISE_DOMAINS = new Set([
-  ...NOISE_DOMAINS, 'live.com', 'aol.com', 'icloud.com', 'me.com', 'mac.com', 'msn.com',
-  'ymail.com', 'googlemail.com', 'protonmail.com', 'proton.me', 'zoho.com', 'mail.com',
-  'gmx.com', 'fastmail.com',
-])
 const NOISE_SENDER_PATTERNS = ['no-reply@', 'noreply@', 'donotreply@', 'notifications@', 'support@', 'billing@']
 const PO_PATTERN = /\b([DS]\d{4})\b/gi
 const DEFAULT_SO_PATTERNS = [
@@ -254,7 +252,7 @@ const COMPANY_NAME_STOPWORDS = new Set([
 ])
 
 // --- Pure helpers retained from the legacy worker; no backend coupling --------
-function isNoiseDomain(domain) { return NOISE_DOMAINS.has(domain) || NOISE_PREFIXES.some((p) => domain.startsWith(p)) }
+function isNoiseDomain(domain) { return ROUTING_NOISE_DOMAINS.has(domain) || NOISE_PREFIXES.some((p) => domain.startsWith(p)) }
 function isNoiseSender(address, isCustomerDomain = false) {
   const lower = String(address || '').toLowerCase()
   if (lower.startsWith('info@') && !isCustomerDomain) return true
@@ -317,7 +315,6 @@ function displayNameMap(message) {
   for (const r of message.ccRecipients || []) add(r.emailAddress)
   return map
 }
-function splitAliases(value) { return String(value || '').split(/[,\n;]/).map((x) => x.trim()).filter(Boolean) }
 function aliasMatchesSubject(alias, normalizedSubject) {
   const a = String(alias || '').trim().toLowerCase()
   if (!a || a.includes('@') || a.includes('.')) return false
@@ -349,37 +346,44 @@ function pickUniqueBest(scoredRows, threshold) {
 }
 
 // --- Supabase query helpers ---------------------------------------------------
-// PostgREST `or` clause escapes commas/parens poorly, so candidates are simple
-// domain fragments; ilike uses * as the wildcard.
-function domainOrClause(candidates) {
-  return candidates.flatMap((c) => [`domain.ilike.*${c}*`, `routing_aliases.ilike.*${c}*`]).join(',')
+
+// Every Active/Potential customer, read in full once and shared by the domain
+// match, the name match and the AI fallback. The array is cached: callers must
+// not sort or change it in place.
+function activeCustomers() {
+  return cachedReference('customers:active', () => fetchAllRows(() =>
+    core('customer').select('id,name,domain,routing_aliases,customer_status').in('customer_status', CUSTOMERS)))
+}
+
+// The customers that own a sender's domain: equal to, or a subdomain of, their
+// domain or an alias. The rule itself lives in shared/crm-rules, never here and
+// never in a database text search, which also finds unrelated domains that
+// merely contain the same letters (#99).
+function customersOwningDomain(domain) {
+  return cachedReference(`customers:domain:${domain}`, async () =>
+    (await activeCustomers()).filter((customer) => customerOwnsDomain(customer, domain)))
 }
 
 async function matchingRetailersByDomain(domain, displayNames = {}) {
-  const candidates = domainCandidates(domain)
-  if (!candidates.length) return null
-  // The candidate rows depend only on the domain, so they are cacheable; only
-  // the banner choice below depends on this message's display names. Without
-  // this, reroute issued one customer query per message (12k+ per run) and
-  // ingest re-queried the same handful of domains all day.
-  const rows = await cachedReference(`customers:domain:${domain}`, async () => must(await core('customer')
-    .select('id,name,domain,routing_aliases,customer_status')
-    .in('customer_status', CUSTOMERS)
-    .or(domainOrClause(candidates))
-    .limit(20)))
-  if (rows.length === 1) return rows[0]
-  const banner = candidates.map((c) => applySharedDomainRule(c, rows, displayNames)).find(Boolean)
+  const owners = await customersOwningDomain(domain)
+  if (owners.length <= 1) return owners[0] || null
+  const banner = [domain, registrableDomain(domain)].map((d) => applySharedDomainRule(d, owners, displayNames)).find(Boolean)
   if (banner) return banner
-  // A domain routed by hand (listed in a customer's routing aliases from the
-  // Email Routing page) beats the customer whose own domain merely contains it.
-  const routed = rows.filter((r) => splitAliases(r.routing_aliases).some((a) => candidates.includes(a.toLowerCase())))
-  if (routed.length === 1) return routed[0]
-  // No banner signal — which is normal on reroute, where the stored message has
-  // no sender display names to read. Fall back to the customer that owns the
-  // domain outright rather than dropping the message; a banner still wins when
-  // its own signal is present. Genuinely ambiguous domains (nobody owns it)
-  // stay unrouted rather than being guessed at.
-  return rows.find((r) => candidates.includes(String(r.domain || '').toLowerCase())) || null
+  // Tie-breaks, exact matches first: a domain routed by hand (listed in a
+  // customer's routing aliases from the Email Routing page), then the customer
+  // that has it as its own domain. Anything left is ambiguous and stays unrouted
+  // rather than being guessed at.
+  const aliases = (r) => splitAliases(r.routing_aliases)
+  const ownDomain = (r) => [r.domain]
+  return soleOwner(domain, owners, aliases, isExactDomain) || soleOwner(domain, owners, ownDomain, isExactDomain) ||
+    soleOwner(domain, owners, aliases) || soleOwner(domain, owners, ownDomain)
+}
+
+function isExactDomain(domain, own) { return domain === String(own || '').trim().toLowerCase() }
+
+function soleOwner(domain, owners, domainsOf, matches = domainMatches) {
+  const found = owners.filter((r) => domainsOf(r).some((own) => matches(domain, own)))
+  return found.length === 1 ? found[0] : null
 }
 
 async function matchRetailerByAlias(normalizedSubject) {
@@ -391,15 +395,8 @@ async function matchRetailerByAlias(normalizedSubject) {
   return matches.length === 1 ? matches[0] : null
 }
 
-// Every Active/Potential customer, shared by the name match and the AI fallback.
-// The array is cached: callers must not sort or change it in place.
-function customerNames() {
-  return cachedReference('customers:names', () => fetchAllRows(() =>
-    core('customer').select('id,name,domain').in('customer_status', CUSTOMERS)))
-}
-
 async function matchRetailerByCompanyName(subject) {
-  const rows = await customerNames()
+  const rows = await activeCustomers()
   return pickUniqueBest(rows.map((r) => ({ row: r, score: companyNameScore(subject, r.name) })), 0.7)
 }
 
@@ -528,7 +525,7 @@ async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
     scaledownKeyMissingLogged = true
     return null
   }
-  const retailers = [...await customerNames()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+  const retailers = [...await activeCustomers()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
   if (!retailers.length) return null
   const options = retailerOptions(retailers)
   let res
@@ -1296,7 +1293,7 @@ async function hasClassifiedCustomerDomain(domains) {
   const classified = await cachedReference('ingested_domains:customer', async () => new Set(
     (await fetchAllRows(() => crm('ingested_domain').select('id,domain').in('status', ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER'])))
       .map((r) => String(r.domain || '').toLowerCase())))
-  return domains.some((d) => domainCandidates(d).some((c) => classified.has(c)))
+  return domains.some((d) => [...classified].some((c) => domainMatches(d, c)))
 }
 
 async function recordIngestedDomain(domain, sender = null, subject = null, displayName = null) {
@@ -1314,17 +1311,13 @@ async function recordIngestedDomain(domain, sender = null, subject = null, displ
 // so it must never guess: it owns the domain to whichever customer carries it as
 // its own `domain`, and otherwise reports the ambiguity instead of picking one.
 async function customerForDomain(domain) {
-  const candidates = domainCandidates(domain)
-  const existing = must(await core('customer')
-    .select('id,name,domain,routing_aliases,customer_status')
-    .in('customer_status', CUSTOMERS)
-    .or(domainOrClause(candidates))
-    .limit(20))
-  if (!existing.length) return null
-  if (existing.length === 1) return existing[0].id
-  const owner = existing.find((r) => candidates.includes(String(r.domain || '').toLowerCase()))
-  if (owner) return owner.id
-  console.warn(`contact-sync: ${domain} matches ${existing.length} customers and none owns it as its domain (${existing.map((r) => r.name).join(', ')}); leaving its contacts alone`)
+  const owners = await customersOwningDomain(domain)
+  if (!owners.length) return null
+  if (owners.length === 1) return owners[0].id
+  const ownDomain = (r) => [r.domain]
+  const holder = soleOwner(domain, owners, ownDomain, isExactDomain) || soleOwner(domain, owners, ownDomain)
+  if (holder) return holder.id
+  console.warn(`contact-sync: ${domain} matches ${owners.length} customers and no single one has it as its domain (${owners.map((r) => r.name).join(', ')}); leaving its contacts alone`)
   return AMBIGUOUS_DOMAIN
 }
 

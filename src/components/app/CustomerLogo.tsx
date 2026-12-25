@@ -10,7 +10,7 @@ import { NameAvatar } from '@/components/app/NameAvatar'
 // the initials avatar — nothing breaks.
 export const LOGODEV_TOKEN = import.meta.env.VITE_LOGODEV_TOKEN as string | undefined
 
-export function rootDomain(domain: string | null | undefined): string | null {
+export function logoHost(domain: string | null | undefined): string | null {
   if (!domain) return null
   const d = domain
     .trim()
@@ -43,7 +43,7 @@ export function logoDevImageUrl(
 ): string | null {
   const raw = value?.trim()
   if (!LOGODEV_TOKEN || !raw) return null
-  const target = mode === 'domain' ? rootDomain(raw) : raw
+  const target = mode === 'domain' ? logoHost(raw) : raw
   if (!target) return null
   const params = new URLSearchParams({ token: LOGODEV_TOKEN, format, fallback })
   if (size) params.set('size', String(size))
@@ -77,7 +77,7 @@ export function CustomerLogo({
   // stored logo is a different URL and gets a fresh attempt (#59). Keying the
   // failure on the source URL is what resets it when the record changes.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const host = rootDomain(domain)
+  const host = logoHost(domain)
   const storedLogo = logoUrl?.trim()
 
   if (variant === 'full') {

@@ -107,7 +107,7 @@ describe('CRM contact title helpers', () => {
 })
 
 describe('splitAliases matches the email worker (#55)', () => {
-  // The worker's rule (workers/crm-worker-supabase.mjs splitAliases): split on
+  // The worker's rule (shared/crm-rules/domains.mjs splitAliases): split on
   // comma / newline / semicolon, trim, drop blanks — nothing friendlier. Every
   // screen reads aliases through this so none can disagree with real routing.
   it.each([

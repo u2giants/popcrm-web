@@ -16,7 +16,7 @@ import { DomainRoutingPanel, useUnroutedCustomerDomains } from '@/features/crm/c
 import { ROUTING_STATUSES, WORKER_CADENCE } from '@/features/crm/constants'
 import { formatDateTime, idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { healthLabel, healthTone } from '@/features/crm/health'
-import { customerEditOptions, withCurrentCustomer, buildRetailerById, customerDomainSet, domainOfAddress } from '@/features/crm/pages/_shared'
+import { customerEditOptions, withCurrentCustomer, buildRetailerById, domainOfAddress } from '@/features/crm/pages/_shared'
 import { useAuth } from '@/auth/auth'
 import { Button } from '@/components/ui/button'
 import { fetchSenderDepartmentBacklog, type EmailStage } from '@/features/crm/api'
@@ -34,6 +34,7 @@ import {
 } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import type { CrmEmailMessage } from '@/lib/types'
+import { customerOwnsDomain } from '../../../../shared/crm-rules/domains.mjs'
 
 // Every message is routed in three levels: company -> department -> program.
 // A message's stage is the first level it is still missing.
@@ -102,7 +103,16 @@ export function EmailRoutingPage() {
   // above always include them either way.
   const [showOtherSenders, setShowOtherSenders] = useState(false)
   const routingCustomers = listData(useRetailersQuery(-1).data)
-  const customerDomains = useMemo(() => customerDomainSet(routingCustomers), [routingCustomers])
+  // The loaded senders' domains that belong to a customer, by the same rule the
+  // email worker files mail with (subdomains included). Worked out once per
+  // distinct domain, not on every keystroke in the search box.
+  const customerSenderDomains = useMemo(
+    () => new Set(
+      [...new Set(emails.map((e) => domainOfAddress(e.sender)))]
+        .filter((domain) => routingCustomers.some((c) => customerOwnsDomain(c, domain))),
+    ),
+    [emails, routingCustomers],
+  )
   const [selected, select] = useRecordSelection<CrmEmailMessage>('message', emails)
   const retailerById = useMemo(
     () => buildRetailerById(retailers, emails.map((e) => (typeof e.retailer === 'object' ? e.retailer : null))),
@@ -239,15 +249,15 @@ export function EmailRoutingPage() {
       return true
     })
   }, [emails, query, customerName])
-  // Only filter once the customer domains are actually loaded; an empty set
+  // Only filter once the customers are actually loaded; an empty list
   // would otherwise hide the whole table for a beat (or for good on a failed load).
-  const domainsLoaded = customerDomains.size > 0
+  const domainsLoaded = routingCustomers.length > 0
   const filtered = useMemo(
     () =>
       showOtherSenders || !domainsLoaded
         ? searched
-        : searched.filter((e) => customerDomains.has(domainOfAddress(e.sender))),
-    [searched, showOtherSenders, domainsLoaded, customerDomains],
+        : searched.filter((e) => customerSenderDomains.has(domainOfAddress(e.sender))),
+    [searched, showOtherSenders, domainsLoaded, customerSenderDomains],
   )
   const hiddenBySender = searched.length - filtered.length
 

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { CustomerLogo, LOGODEV_TOKEN, logoDevImageUrl, rootDomain } from '@/components/app/CustomerLogo'
+import { CustomerLogo, LOGODEV_TOKEN, logoDevImageUrl, logoHost } from '@/components/app/CustomerLogo'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import {
   createDepartment,
@@ -167,7 +167,7 @@ export function DataAdminPage() {
     const candidates: LogoCandidate[] = []
     const seen = new Set<string>()
     const addDomain = (raw: string | null | undefined, candidateLabel: string) => {
-      const domain = rootDomain(raw)
+      const domain = logoHost(raw)
       const url = logoDevImageUrl(domain, { width: 192, height: 64, format: 'png', theme: 'dark', fallback: '404' })
       if (!domain || !url || seen.has(`domain:${domain}`)) return
       seen.add(`domain:${domain}`)
@@ -315,7 +315,7 @@ export function DataAdminPage() {
 
   async function saveTokenDomain(domain: string) {
     if (!selectedLogoCustomer) return
-    const normalized = rootDomain(domain)
+    const normalized = logoHost(domain)
     if (!normalized) {
       toast.error('Enter a domain like target.com')
       return

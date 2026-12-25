@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.{ts,tsx}', 'workers/**/*.test.mjs'],
+    include: ['src/**/*.test.{ts,tsx}', 'workers/**/*.test.mjs', 'shared/**/*.test.mjs'],
     exclude: ['node_modules', 'dist', 'shared-db/**'],
   },
 })
