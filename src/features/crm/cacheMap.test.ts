@@ -181,6 +181,37 @@ describe('runBatch (issue #119)', () => {
     expect(seen('tasks')).toEqual(['now'])
   })
 
+  it('a save that never returns does not hold refreshes for ever', async () => {
+    vi.useFakeTimers()
+    try {
+      const seen = refreshes()
+      const stuck = startJob()
+      refreshAfter(queryClient, 'note')
+      vi.advanceTimersByTime(20_000)
+      refreshAfter(queryClient, 'note')
+      expect(seen('notes')).toEqual([])
+      // Counted from the first held refresh, not the latest.
+      vi.advanceTimersByTime(10_000)
+      expect(seen('notes')).toEqual(['now'])
+
+      // It goes on collecting, and sends again.
+      refreshAfter(queryClient, 'note')
+      refreshAfter(queryClient, 'note')
+      expect(seen('notes')).toEqual(['now'])
+      vi.advanceTimersByTime(30_000)
+      expect(seen('notes')).toEqual(['now', 'now'])
+
+      // A job that ends normally leaves no timer behind.
+      refreshAfter(queryClient, 'note')
+      expect(vi.getTimerCount()).toBe(1)
+      await stuck.end()
+      expect(seen('notes')).toEqual(['now', 'now', 'now'])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a new customer or a merge still refreshes everything at once', async () => {
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
     const running = startJob()

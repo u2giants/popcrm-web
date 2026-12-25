@@ -109,6 +109,7 @@ function refresh(queryClient: QueryClient, types: RecordType[], waiting: (typeof
     const held = heldRefreshes.get(queryClient) ?? new Map<QueryFamily, boolean>()
     for (const [family, now] of reloadNow) held.set(family, held.get(family) || now)
     heldRefreshes.set(queryClient, held)
+    sendTimer ??= setTimeout(sendHeld, LONGEST_HOLD_MS)
     return
   }
   send(queryClient, reloadNow)
@@ -123,23 +124,30 @@ function send(queryClient: QueryClient, lists: Map<QueryFamily, boolean>): void 
 
 let runningBatches = 0
 const heldRefreshes = new Map<QueryClient, Map<QueryFamily, boolean>>()
+/** Saves have no time limit, so one that never returns must not leave every list old. */
+const LONGEST_HOLD_MS = 30_000
+let sendTimer: ReturnType<typeof setTimeout> | undefined
+
+function sendHeld(): void {
+  clearTimeout(sendTimer)
+  sendTimer = undefined
+  const held = [...heldRefreshes]
+  heldRefreshes.clear()
+  for (const [queryClient, lists] of held) send(queryClient, lists)
+}
 
 /**
  * Run a job that saves many records, and refresh each affected list once when
  * it ends, even if it fails (issue #119). While any batch runs, every
- * `refreshAfter` and `refreshAfterLiveChange` waits for the last one to end.
- * `refreshEverything` never waits.
+ * `refreshAfter` and `refreshAfterLiveChange` waits for the last one to end, or
+ * 30 seconds if that comes first. `refreshEverything` never waits.
  */
 export async function runBatch<R>(job: () => Promise<R>): Promise<R> {
   runningBatches++
   try {
     return await job()
   } finally {
-    if (--runningBatches === 0) {
-      const held = [...heldRefreshes]
-      heldRefreshes.clear()
-      for (const [queryClient, lists] of held) send(queryClient, lists)
-    }
+    if (--runningBatches === 0) sendHeld()
   }
 }
 

@@ -79,13 +79,13 @@ export function DepartmentsPage() {
       // One bad row must not discard the rest: create every department
       // independently and report what actually happened (#58). Only a few are
       // sent at a time, so a large file cannot overload the database (#116).
-      const result = await writeRows(
+      const result = await runBatch(() => writeRows(
         plan.toCreate,
         async (item) => {
           await createDepartment.mutateAsync({ name: item.name, retailer: item.customerId, active: true })
         },
         { concurrency: IMPORT_CONCURRENCY },
-      )
+      ))
       const failed = result.failed.length
       const created = result.saved.length
       const notes: string[] = []
