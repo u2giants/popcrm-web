@@ -1,0 +1,170 @@
+/**
+ * @vitest-environment happy-dom
+ *
+ * Issue #114: what staff do on the Contacts screen.
+ */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import * as api from '@/features/crm/api'
+import {
+  expectKnownFault,
+  fakeContact,
+  fakeCustomer,
+  fakeDepartment,
+  findRow,
+  mockCrmData,
+  renderPage,
+} from '@/test/renderPage'
+import { ContactsPage } from './ContactsPage'
+
+vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/features/crm/api')
+// The contact panel shows some actions to administrators only.
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
+
+const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods' })
+const northwind = fakeCustomer({ id: 'c2', name: 'Northwind Shops' })
+const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', retailer: harbor })
+const lighting = fakeDepartment({ id: 'd2', name: 'Lighting', retailer: northwind })
+
+const dana = fakeContact({ id: 'k1', name: 'Dana Reed', job_title: 'BUYER', retailer: harbor, department: bedding })
+const lee = fakeContact({ id: 'k2', name: 'Lee Park', retailer: northwind })
+const sam = fakeContact({ id: 'k3', name: 'Sam Fox' })
+
+function mockContacts() {
+  mockCrmData({
+    customers: [harbor, northwind],
+    departments: [bedding, lighting],
+    contacts: [dana, lee, sam],
+  })
+}
+
+// Radix tabs activate on mousedown, not click.
+const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole('tab', { name }))
+
+/** Click the cell showing `from`, then pick `to` from the list it opens. */
+function editCell(row: HTMLElement, from: string, to: string) {
+  fireEvent.click(within(row).getByText(from))
+  fireEvent.click(screen.getByRole('button', { name: to }))
+}
+
+/** From here on a list refresh never answers, so only the screen's own undo can restore a value. */
+function holdRefreshes() {
+  const never = () => new Promise<never>(() => {})
+  vi.mocked(api.fetchContactSegment).mockImplementation(never)
+  vi.mocked(api.fetchAllContacts).mockImplementation(never)
+}
+
+describe('ContactsPage', () => {
+  it('each tab loads its own list', async () => {
+    mockContacts()
+    const inDepartment = fakeContact({ id: 'k4', name: 'Only In Departments', retailer: harbor, department: bedding })
+    const everyone = fakeContact({ id: 'k5', name: 'Only In All' })
+    vi.mocked(api.fetchContactSegment).mockImplementation(
+      async (segment) => ({ customer: [dana], department: [inDepartment], triage: [sam] })[segment],
+    )
+    vi.mocked(api.fetchAllContacts).mockResolvedValue([everyone])
+    renderPage(<ContactsPage />)
+
+    expect(await findRow('Dana Reed')).toBeTruthy()
+    // A tab nobody opened is not downloaded.
+    expect(vi.mocked(api.fetchContactSegment).mock.calls.map(([segment]) => segment)).toEqual(['customer'])
+    expect(api.fetchAllContacts).not.toHaveBeenCalled()
+
+    openTab(/Dept\. Contacts/)
+    expect(await findRow('Only In Departments')).toBeTruthy()
+    expect(screen.queryByText('Dana Reed')).toBeNull()
+
+    openTab(/Triage/)
+    expect(await findRow('Sam Fox')).toBeTruthy()
+    expect(screen.queryByText('Only In Departments')).toBeNull()
+
+    openTab(/All/)
+    expect(await findRow('Only In All')).toBeTruthy()
+    expect(screen.queryByText('Sam Fox')).toBeNull()
+  })
+
+  it('changing the customer clears a department that no longer belongs', async () => {
+    mockContacts()
+    renderPage(<ContactsPage />)
+    const row = await findRow('Dana Reed')
+    holdRefreshes()
+
+    editCell(row, 'Harbor Goods', 'Northwind Shops')
+
+    await waitFor(() =>
+      expect(api.updateContact).toHaveBeenCalledWith('k1', { retailer: 'c2', department: null }),
+    )
+    expect(within(row).getByText('Northwind Shops')).toBeTruthy()
+    expect(within(row).queryByText('Bedding')).toBeNull()
+  })
+
+  describe('a failed edit puts the old value back', () => {
+    it('for a title', async () => {
+      mockContacts()
+      let failSave: (error: Error) => void = () => {}
+      vi.mocked(api.updateContact).mockImplementation(() => new Promise((_, reject) => { failSave = reject }))
+      renderPage(<ContactsPage />)
+      const row = await findRow('Dana Reed')
+      holdRefreshes()
+
+      editCell(row, 'BUYER', 'DMM')
+
+      // The new value shows while the save is still running.
+      expect(await within(row).findByText('DMM')).toBeTruthy()
+      await waitFor(() => expect(api.updateContact).toHaveBeenCalledWith('k1', { job_title: 'DMM' }))
+      failSave(new Error('connection lost'))
+      expect(await screen.findByText('Could not save change')).toBeTruthy()
+      expect(within(row).getByText('BUYER')).toBeTruthy()
+      expect(within(row).queryByText('DMM')).toBeNull()
+    })
+
+    it('for a customer, together with the department it cleared', async () => {
+      mockContacts()
+      vi.mocked(api.updateContact).mockRejectedValue(new Error('connection lost'))
+      renderPage(<ContactsPage />)
+      const row = await findRow('Dana Reed')
+      holdRefreshes()
+
+      editCell(row, 'Harbor Goods', 'Northwind Shops')
+
+      expect(await screen.findByText('Could not save change')).toBeTruthy()
+      expect(within(row).getByText('Harbor Goods')).toBeTruthy()
+      expect(within(row).getByText('Bedding')).toBeTruthy()
+    })
+
+    // Issue #113 fixes the rest: the customer that was filled in stays behind.
+    it('for a department (known fault: not the customer it filled in)', async () => {
+      mockContacts()
+      vi.mocked(api.updateContact).mockRejectedValue(new Error('connection lost'))
+      renderPage(<ContactsPage />)
+      await findRow('Dana Reed')
+      openTab(/Triage/)
+      const row = await findRow('Sam Fox')
+      holdRefreshes()
+
+      const departmentCell = within(row).getAllByRole('cell').at(-1)!
+      fireEvent.click(departmentCell)
+      fireEvent.click(screen.getByRole('button', { name: 'Bedding' }))
+
+      expect(await screen.findByText('Could not save change')).toBeTruthy()
+      expect(within(row).queryByText('Bedding')).toBeNull()
+      expectKnownFault('issue #113', () => expect(within(row).queryByText('Harbor Goods')).toBeNull())
+    })
+  })
+
+  it('Hide defunct removes only defunct contacts', async () => {
+    mockContacts()
+    vi.mocked(api.fetchDefunctContacts).mockResolvedValue({ k2: 'quit' })
+    renderPage(<ContactsPage />)
+    const row = await findRow('Lee Park')
+    expect(await within(row).findByText('Defunct')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide defunct' }))
+    expect(screen.queryByText('Lee Park')).toBeNull()
+    expect(screen.getByText('Dana Reed')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hide defunct' }))
+    expect(screen.getByText('Lee Park')).toBeTruthy()
+  })
+})
