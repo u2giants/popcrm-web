@@ -23,9 +23,14 @@ on:
       - 'shared-db/**'
   workflow_dispatch:
 
+# A running release always finishes (#135): stopping it between "choose this image"
+# and "start it" leaves Coolify naming a version that is not running. The newest
+# push waits for it, and GitHub drops older waiting ones. The next release waits
+# for every job here, so each one needs a time limit under 30 minutes, at least
+# twice its slowest normal run (docs/deployment.md, "Time limits").
 concurrency:
   group: deploy-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -38,7 +43,8 @@ permissions:
 
 jobs:
   # The checks live in checks.yml, which pull requests also run (#137). No
-  # `secrets:` line here on purpose: the checks must never receive any.
+  # `secrets:` line here on purpose: the checks must never receive any. Their time
+  # limit is in checks.yml too; GitHub does not allow one on a job that calls a file.
   verify:
     uses: ./.github/workflows/checks.yml
 
@@ -67,6 +73,7 @@ jobs:
     # any other branch stops here: verify still runs, nothing is published.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -134,7 +141,8 @@ jobs:
           IMAGE_TAG: sha-${{ github.sha }}
         run: |
           echo "Pinning Coolify to ghcr.io/u2giants/popcrm-web:${IMAGE_TAG}..."
-          response=$(curl -s -w "\n%{http_code}" \
+          # No answer in 30 seconds stops this step here (curl exit 28).
+          response=$(curl -sS --max-time 30 -w "\n%{http_code}" \
             -X PATCH \
             -H "Authorization: Bearer ${COOLIFY_WRITE_TOKEN}" \
             -H "Accept: application/json" \
@@ -156,7 +164,7 @@ jobs:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
           COOLIFY_APP_UUID: ${{ secrets.COOLIFY_SERVER_UUID }}
         run: |
-          curl -fsS -X POST \
+          curl -fsS --max-time 30 -X POST \
             "${COOLIFY_BASE_URL}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=true" \
             -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
             -H "Content-Type: application/json"

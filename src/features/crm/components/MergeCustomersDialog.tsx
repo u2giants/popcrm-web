@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { previewCustomerMerge } from '@/features/crm/api'
 import { useCustomerMergePreviewsQuery, useMergeCustomersMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
+import { PrivateMessageError } from '@/lib/report'
 import type { Retailer } from '@/lib/types'
 
 const label = (r: Retailer) => r.display_name || r.name || 'Untitled customer'
@@ -85,7 +86,7 @@ export function MergeCustomersDialog({
         // before each operation instead of reusing the dialog's preflight token.
         const fresh = await previewCustomerMerge(survivor.id, loser.id)
         if (!fresh.ok || fresh.conflicts.length || !fresh.previewToken) {
-          throw new Error(
+          throw new PrivateMessageError(
             GATE_MESSAGE[fresh.code ?? ''] ?? fresh.message ??
             `${label(loser)} now has a conflict that must be resolved before it can be merged.`,
           )
@@ -98,7 +99,7 @@ export function MergeCustomersDialog({
           reason: reason.trim(),
         })
         if (!result.ok) {
-          throw new Error(GATE_MESSAGE[result.code ?? ''] ?? result.message ?? result.code ?? 'Merge did not run.')
+          throw new PrivateMessageError(GATE_MESSAGE[result.code ?? ''] ?? result.message ?? result.code ?? 'Merge did not run.')
         }
         completed += 1
       }
