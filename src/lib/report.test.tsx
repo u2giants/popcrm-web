@@ -106,7 +106,7 @@ describe('reportError', () => {
     expect(new Headers(send.mock.calls[0][1]?.headers).get('authorization')).toBe('Bearer signed-in')
   })
 
-  it.each(['P0001', '23505', '22023', '42501'])(
+  it.each(['P0001', '23505', '22023', '42501', 'PGRST100'])(
     'withholds the text our own database functions may put a name in: %s',
     async (code) => {
       reportError('CreateCustomerDialog.save', { code, message: 'a customer named Acme Stores already exists' })

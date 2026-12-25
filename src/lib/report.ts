@@ -24,7 +24,8 @@ const KEPT_REPORT_KEY = 'popcrm_kept_error_report'
 /**
  * An error whose text names a customer, contact or other record. Staff still see
  * the text; a report leaves it out. Throw this instead of Error in that case,
- * because no pattern can recognise an ordinary name.
+ * because no pattern can recognise an ordinary name. The code of its `cause` is
+ * still reported.
  */
 export class PrivateMessageError extends Error {
   name = 'PrivateMessageError'
@@ -70,8 +71,9 @@ function field(value: unknown, key: string): string {
 
 const DATABASE_CODE = /^(?:[0-9A-Z]{5}|PGRST\w+)$/
 // Codes whose text the database server writes itself: connection, resources,
-// timeouts, missing tables or functions.
-const SERVER_WRITTEN_CODE = /^(?:PGRST\w+|(?:08|53|57|58|XX)\w{3}|42(?!501)\w{3})$/
+// timeouts, missing tables or functions. PGRST1xx is left out: it repeats the
+// request, which can hold search text.
+const SERVER_WRITTEN_CODE = /^(?:PGRST[023]\w+|(?:08|53|57|58|XX)\w{3}|42(?!501)\w{3})$/
 
 function messageOf(error: unknown, code: string): string {
   if (error instanceof PrivateMessageError) return '[message withheld]'
@@ -95,7 +97,7 @@ function pagePath(): string {
 }
 
 function describe(area: string, error: unknown) {
-  const code = field(error, 'code')
+  const code = field(error instanceof PrivateMessageError ? error.cause : error, 'code')
   return {
     area: identifier(area, 'unknown'),
     name: identifier(field(error, 'name'), 'Error'),

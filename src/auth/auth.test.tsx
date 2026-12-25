@@ -50,7 +50,10 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 
+vi.mock('@/lib/report')
+
 const { AuthProvider, useAuth } = await import('./auth')
+const { reportError } = await import('@/lib/report')
 
 function Probe() {
   const { user, loading, isAdmin } = useAuth()
@@ -102,6 +105,7 @@ beforeEach(() => {
   profileRoles = ['sales']
   profileAuthUserId = 'user-a'
   rpc.mockClear()
+  vi.mocked(reportError).mockClear()
   sessionStorage.clear()
 })
 
@@ -215,6 +219,15 @@ describe('AuthProvider', () => {
     await advance(0)
     expect(screen.getByText('user:user-a')).toBeTruthy()
     expect(screen.getByText('admin:no')).toBeTruthy()
+  })
+
+  it('tells the maintainers when the profile check fails (#138)', async () => {
+    await renderAdministrator()
+    expect(reportError).not.toHaveBeenCalled()
+
+    profileMode = 'fail'
+    await fireAuth('TOKEN_REFRESHED', 'user-a')
+    expect(reportError).toHaveBeenCalledWith('auth.profile', { message: 'network blip' })
   })
 
   it('schedules one retry at a time', async () => {
