@@ -30,10 +30,11 @@ const live = vi.hoisted(() => ({
   listeners: [] as Listener[],
   channel: { on: vi.fn(), subscribe: vi.fn() },
   removeChannel: vi.fn(),
+  setAuth: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: { channel: () => live.channel, removeChannel: live.removeChannel },
+  supabase: { channel: () => live.channel, removeChannel: live.removeChannel, realtime: { setAuth: live.setAuth } },
 }))
 vi.mock('@/features/crm/api')
 vi.mock('@/lib/report')
@@ -55,7 +56,7 @@ function change(table: string, row: object = {}) {
 
 /** Report the state of the live connection, as the Supabase client would. */
 function connection(status: string, error?: Error) {
-  const report = live.channel.subscribe.mock.calls[0][0] as (status: string, error?: Error) => void
+  const report = live.channel.subscribe.mock.calls.at(-1)![0] as (status: string, error?: Error) => void
   report(status, error)
 }
 
@@ -348,6 +349,37 @@ describe('useCrmRealtimeInvalidation', () => {
     await advance(5_000)
     expect(reportError).toHaveBeenCalledTimes(2)
     expect(noteLoads()).toBe(3)
+  })
+
+  it('a connection closed by the service is opened again with a fresh sign-in', async () => {
+    const { unmount } = renderPage(<Shell signedIn />)
+    connection('SUBSCRIBED')
+    await advance(0)
+
+    live.listeners.length = 0
+    connection('CLOSED')
+    await advance(29_000)
+    expect(live.channel.subscribe).toHaveBeenCalledTimes(1)
+    await advance(1_000)
+    expect(live.setAuth).toHaveBeenCalledTimes(1)
+    expect(live.channel.subscribe).toHaveBeenCalledTimes(2)
+    expect(live.setAuth.mock.invocationCallOrder[0]).toBeLessThan(live.channel.subscribe.mock.invocationCallOrder[1])
+
+    // Changes made meanwhile were missed, so open lists reload; then live changes work again.
+    connection('SUBSCRIBED')
+    await advance(5_000)
+    expect(noteLoads()).toBe(2)
+    change('note')
+    await advance(5_000)
+    expect(noteLoads()).toBe(3)
+    expect(reportError).not.toHaveBeenCalled()
+
+    // Leaving while it waits opens nothing.
+    connection('CLOSED')
+    unmount()
+    await advance(60_000)
+    expect(live.channel.subscribe).toHaveBeenCalledTimes(2)
+    expect(live.removeChannel).not.toHaveBeenCalled()
   })
 
   it('a normal connection and signing out report nothing', async () => {

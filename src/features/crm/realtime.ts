@@ -27,6 +27,9 @@ const SUBSCRIPTIONS: SubscriptionSpec[] = [
   { schema: 'core', table: 'contact_company', record: 'contact', debounceMs: 1_250 },
 ]
 
+/** The service closes the channel for good when a background tab's sign-in expires. */
+const REOPEN_AFTER_MS = 30_000
+
 export function useCrmRealtimeInvalidation(enabled: boolean) {
   const queryClient = useQueryClient()
   // One per kind of record: a contact save changes two tables, and must not reload the lists twice.
@@ -36,8 +39,6 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
     if (!enabled) return
 
     const activeTimers = timers.current
-    const channel = supabase.channel('popcrm-live-data')
-
     // The newest name of each department changed since the last refresh.
     const departmentNames = new Map<string, string>()
 
@@ -53,60 +54,83 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
       return Math.max(0, last + everyMs - now, Math.min(debounceMs, first + everyMs - now))
     }
 
-    for (const spec of SUBSCRIPTIONS) {
-      channel.on(
-        'postgres_changes',
-        { event: '*', schema: spec.schema ?? 'crm', table: spec.table },
-        (change: { new: object }) => {
-          if (spec.record === 'department') {
-            const { id, name } = change.new as { id?: unknown; name?: unknown }
-            if (typeof id === 'string' && typeof name === 'string') departmentNames.set(id, name)
-          }
-          const previous = activeTimers.get(spec.record)
-          if (previous) window.clearTimeout(previous)
-          const next = window.setTimeout(() => {
-            if (spec.record === 'department') {
-              departmentNames.forEach((name, id) => showInContactLists(queryClient, 'department', id, { name }))
-              departmentNames.clear()
-            }
-            refreshAfterLiveChange(queryClient, spec.record)
-            activeTimers.delete(spec.record)
-            waitingSince.delete(spec.record)
-            refreshedAt.set(spec.record, performance.now())
-          }, delayFor(spec))
-          activeTimers.set(spec.record, next)
-        },
-      )
-    }
-
     let active = true
-    let interrupted = false
-    // SUBSCRIBED only means connected. This says whether database changes are being sent.
-    channel.on('system', {}, (message: { extension?: string; status?: string }) => {
-      if (active && message.extension === 'postgres_changes') setLive(message.status === 'ok')
-    })
-    void channel.subscribe((status, error) => {
-      // Closing the channel ourselves is not an outage.
-      if (!active) return
-      if (status !== 'SUBSCRIBED') setLive(false)
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        // The client keeps retrying and says so each time: one report per outage.
-        if (interrupted) return
-        interrupted = true
-        logError('realtime', error ?? new Error(`Live updates stopped: ${status}`))
-      } else if (status === 'SUBSCRIBED' && interrupted) {
-        // Changes made during the outage were never announced, so reload what is open.
-        interrupted = false
-        void queryClient.invalidateQueries({ queryKey: crmKeys.all })
+    let reported = false
+    let missedChanges = false
+    let channel: ReturnType<typeof supabase.channel> | undefined
+    let reopenTimer: number | undefined
+
+    const open = () => {
+      const opened = supabase.channel('popcrm-live-data')
+      channel = opened
+      for (const spec of SUBSCRIPTIONS) {
+        opened.on(
+          'postgres_changes',
+          { event: '*', schema: spec.schema ?? 'crm', table: spec.table },
+          (change: { new: object }) => {
+            if (spec.record === 'department') {
+              const { id, name } = change.new as { id?: unknown; name?: unknown }
+              if (typeof id === 'string' && typeof name === 'string') departmentNames.set(id, name)
+            }
+            const previous = activeTimers.get(spec.record)
+            if (previous) window.clearTimeout(previous)
+            const next = window.setTimeout(() => {
+              if (spec.record === 'department') {
+                departmentNames.forEach((name, id) => showInContactLists(queryClient, 'department', id, { name }))
+                departmentNames.clear()
+              }
+              refreshAfterLiveChange(queryClient, spec.record)
+              activeTimers.delete(spec.record)
+              waitingSince.delete(spec.record)
+              refreshedAt.set(spec.record, performance.now())
+            }, delayFor(spec))
+            activeTimers.set(spec.record, next)
+          },
+        )
       }
-    })
+      // SUBSCRIBED only means connected. This says whether database changes are being sent.
+      opened.on('system', {}, (message: { extension?: string; status?: string }) => {
+        if (active && message.extension === 'postgres_changes') setLive(message.status === 'ok')
+      })
+      void opened.subscribe((status, error) => {
+        // Closing the channel ourselves is not an outage.
+        if (!active) return
+        if (status !== 'SUBSCRIBED') setLive(false)
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          // The client keeps retrying and says so each time: one report per outage.
+          missedChanges = true
+          if (reported) return
+          reported = true
+          logError('realtime', error ?? new Error(`Live updates stopped: ${status}`))
+        } else if (status === 'SUBSCRIBED' && missedChanges) {
+          // Changes made during the outage were never announced, so reload what is open.
+          missedChanges = false
+          reported = false
+          void queryClient.invalidateQueries({ queryKey: crmKeys.all })
+        } else if (status === 'CLOSED') {
+          // The client does not retry this one. It has already removed the channel.
+          missedChanges = true
+          channel = undefined
+          window.clearTimeout(reopenTimer)
+          reopenTimer = window.setTimeout(() => void reopen(), REOPEN_AFTER_MS)
+        }
+      })
+    }
+    open()
+    const reopen = async () => {
+      // Join with a fresh sign-in, not the expired one.
+      await supabase.realtime.setAuth()
+      if (active) open()
+    }
 
     return () => {
       active = false
       setLive(false)
+      window.clearTimeout(reopenTimer)
       activeTimers.forEach((timer) => window.clearTimeout(timer))
       activeTimers.clear()
-      void supabase.removeChannel(channel)
+      // The client removes by name, so removing a closed channel could drop its successor.
+      if (channel) void supabase.removeChannel(channel)
     }
   }, [enabled, queryClient])
 }
