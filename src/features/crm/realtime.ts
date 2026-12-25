@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { logError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { crmKeys } from './queries'
 
@@ -78,9 +79,25 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
       )
     }
 
-    void channel.subscribe()
+    let active = true
+    let interrupted = false
+    void channel.subscribe((status, error) => {
+      // Closing the channel ourselves is not an outage.
+      if (!active) return
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        // The client keeps retrying and says so each time: one report per outage.
+        if (interrupted) return
+        interrupted = true
+        logError('realtime', error ?? new Error(`Live updates stopped: ${status}`))
+      } else if (status === 'SUBSCRIBED' && interrupted) {
+        // Changes made during the outage were never announced, so reload what is open.
+        interrupted = false
+        void queryClient.invalidateQueries({ queryKey: crmKeys.all })
+      }
+    })
 
     return () => {
+      active = false
       activeTimers.forEach((timer) => window.clearTimeout(timer))
       activeTimers.clear()
       void supabase.removeChannel(channel)
