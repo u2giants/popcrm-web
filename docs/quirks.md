@@ -827,6 +827,12 @@ Evidence: src/features/crm/cacheMap.test.ts
 
 <!-- kb-decision {"id":"popcrm-web.grouped-list-refresh-many-saves-at-once-refresh-the-lists-once","kind":"rule","scope":"grouped-list-refresh","authority":"application","date":"2026-12-25","status":"settled","source":"docs/quirks.md#a-drag-copy-over-several-rows-is-a-bulk-edit","terms":["bulk edit","runBatch","runBulk","grouped refresh","reload after each row"],"bindings":[],"includes":["Bulk edits, many-row drag-copies, the Departments import and the Email Routing sender sweep run inside runBatch (src/features/crm/cacheMap.ts), so each list refreshes once when the job ends, even if rows fail. Until the last job ends, or for 30 seconds, refreshAfter and refreshAfterLiveChange wait, for every kind of record; refreshEverything does not. A page passing onCellEdit to DataTable must also pass runBatch as runBulk, or each saved row reloads the lists. Live updates then reload them once more."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+In DataTable, drag-copy and its keyboard version write a value only to rows whose own choices include it, or to any row of a column that accepts typed values. An empty value is copied only where the row offers an empty choice. Other rows are left alone and one message gives the number skipped, so one customer's department, program or contact cannot land on another customer's row.
+
+Evidence: src/components/app/DataTable.fill.test.tsx
+
+<!-- kb-decision {"id":"popcrm-web.table-drag-copy-choices-drag-copy-writes-only-choices-the-row-offers","kind":"incident","scope":"table-drag-copy-choices","authority":"application","date":"2026-12-25","status":"settled","source":"docs/quirks.md#a-drag-copy-over-several-rows-is-a-bulk-edit","terms":["drag-copy","fill handle","skipped rows","editOptions"],"bindings":[],"includes":["In DataTable, drag-copy and its keyboard version write a value only to rows whose own choices include it, or to any row of a column that accepts typed values. An empty value is copied only where the row offers an empty choice. Other rows are left alone and one message gives the number skipped, so one customer's department, program or contact cannot land on another customer's row."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### "Delete" archives contacts/customers/programs but hard-deletes notes/tasks/meetings
 
 Looks like:

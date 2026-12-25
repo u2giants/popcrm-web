@@ -231,3 +231,111 @@ describe('DataTable drag-copy over several rows', () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 })
+
+// Issue #128: a copied value must be one staff could have picked on that row.
+describe('DataTable drag-copy only writes choices the row offers', () => {
+  type Mail = { id: string; customer: 'a' | 'b'; program: string; tag: string; status: string }
+  const mail = (id: string, customer: 'a' | 'b', program = ''): Mail => ({ id, customer, program, tag: '', status: 'NEW' })
+
+  // Like Email Routing: each row offers only its own customer's programs.
+  const programsOf = (m: Mail) => [
+    { value: '', label: 'Unassigned' },
+    { value: `${m.customer}1`, label: `Program ${m.customer}1` },
+    { value: `${m.customer}2`, label: `Program ${m.customer}2` },
+  ]
+  const PROGRAM: Column<Mail> = {
+    key: 'program', header: 'Program', editValue: (m) => m.program, editOptions: programsOf, cell: (m) => m.program,
+  }
+
+  function renderMail(rows: Mail[], column: Column<Mail> = PROGRAM) {
+    const onCellEdit = vi.fn<(row: Mail, key: string, value: string) => Promise<void>>(async () => {})
+    render(<DataTable rows={rows} columns={[column]} getRowId={(m) => m.id} onCellEdit={onCellEdit} />)
+    return onCellEdit
+  }
+
+  async function dragFirstRowTo(index: number) {
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(rowTd(index))
+    fireEvent.mouseDown(fillHandle())
+    fireEvent.mouseMove(window, { clientX: 20, clientY: 20 })
+    fireEvent.mouseUp(window)
+    // Let every save and the message after it finish.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  const writes = (onCellEdit: ReturnType<typeof renderMail>) =>
+    onCellEdit.mock.calls.map(([row, , value]) => [row.id, value])
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.clearAllMocks()
+  })
+
+  it('skips a row that does not offer the value', async () => {
+    const onCellEdit = renderMail([mail('1', 'a', 'a1'), mail('2', 'b', 'b1')])
+    await dragFirstRowTo(1)
+    expect(writes(onCellEdit)).toEqual([])
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(toast.info).toHaveBeenCalledWith('1 row skipped: that choice is not available for it.')
+  })
+
+  it('still fills a row that offers the value', async () => {
+    const onCellEdit = renderMail([mail('1', 'a', 'a1'), mail('2', 'a', 'a2'), mail('3', 'b'), mail('4', 'a')])
+    await dragFirstRowTo(3)
+    expect(writes(onCellEdit)).toEqual([['2', 'a1'], ['4', 'a1']])
+    expect(toast.success).toHaveBeenCalledWith('Set 2 rows to Program a1')
+  })
+
+  it('can clear rows that offer an empty choice', async () => {
+    const onCellEdit = renderMail([mail('1', 'a'), mail('2', 'a', 'a1'), mail('3', 'b', 'b1')])
+    await dragFirstRowTo(2)
+    expect(writes(onCellEdit)).toEqual([['2', ''], ['3', '']])
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('does not clear a row that offers no empty choice', async () => {
+    const rows = [{ ...mail('1', 'a'), status: '' }, mail('2', 'a')]
+    const onCellEdit = renderMail(rows, {
+      key: 'status', header: 'Status', editValue: (m) => m.status, cell: (m) => m.status,
+      editOptions: [{ value: 'NEW', label: 'New' }],
+    })
+    await dragFirstRowTo(1)
+    expect(writes(onCellEdit)).toEqual([])
+    expect(toast.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('still copies a typed value', async () => {
+    const rows = [{ ...mail('1', 'a'), tag: 'Typed' }, mail('2', 'b')]
+    const onCellEdit = renderMail(rows, {
+      key: 'tag', header: 'Tag', editValue: (m) => m.tag, cell: (m) => m.tag,
+      editOptions: [{ value: '', label: 'None' }], allowCustomEditValue: true,
+    })
+    await dragFirstRowTo(1)
+    expect(writes(onCellEdit)).toEqual([['2', 'Typed']])
+  })
+
+  it('keyboard copy obeys the same rule', () => {
+    const onCellEdit = renderMail([mail('1', 'a', 'a1'), mail('2', 'a'), mail('3', 'b')])
+    const handles = screen.getAllByRole('button', { name: 'Drag to copy down' })
+    fireEvent.keyDown(handles[0], { key: 'Enter' })
+    expect(writes(onCellEdit)).toEqual([['2', 'a1']])
+    expect(toast.info).not.toHaveBeenCalled()
+    cleanup()
+
+    const blocked = renderMail([mail('1', 'a', 'a1'), mail('2', 'b')])
+    fireEvent.keyDown(fillHandle(), { key: 'Enter' })
+    expect(writes(blocked)).toEqual([])
+    expect(toast.info).toHaveBeenCalledWith('1 row skipped: that choice is not available for it.')
+  })
+
+  it('reports skipped rows once', async () => {
+    const onCellEdit = renderMail([
+      mail('1', 'a', 'a1'), mail('2', 'b'), mail('3', 'a'), mail('4', 'b', 'b1'), mail('5', 'a', 'a2'), mail('6', 'b'),
+    ])
+    await dragFirstRowTo(5)
+    expect(writes(onCellEdit)).toEqual([['3', 'a1'], ['5', 'a1']])
+    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(toast.info).toHaveBeenCalledTimes(1)
+    expect(toast.info).toHaveBeenCalledWith('3 rows skipped: that choice is not available for them.')
+  })
+})
