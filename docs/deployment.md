@@ -211,7 +211,8 @@ and only then answered `202 Accepted`; if it cannot be saved, the answer is
 `503`, and Fireflies sends it again. The always-on process then stores the
 meeting and removes the saved row. If it is interrupted or fails, the row stays,
 and the first timer job that starts at least 10 minutes after the save tries
-again. The worker logs nothing on success, so check CRM meeting rows: the `202`
+again. Later tries wait at most 30 minutes, and a meeting that keeps failing is
+reported and never blocks another (`workers/README.md`). The worker logs nothing on success, so check CRM meeting rows: the `202`
 proves the delivery was saved, not that the meeting is in the CRM.
 
 ### GitHub Actions secrets (CI/CD only)

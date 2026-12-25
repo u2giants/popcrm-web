@@ -69,8 +69,12 @@ delivery request open, satisfying V2's 10-second acknowledgement requirement.
 A failure after the 202 is parked (raw payload, attempts, last_error) in the
 worker-private `crm.fireflies_retry` table and retried by a bounded drain at
 the start of every timer command (`outlook-ingest`, `reroute`, `contact-sync`,
-`summarize`, `apply-ignore-rules`); still-failing meetings are re-parked with
-`attempts + 1`. Transcript ids are unique (`crm_meeting_note_fireflies_transcript_uidx`,
+`summarize`, `apply-ignore-rules`); still-failing meetings stay parked with
+`attempts + 1`. Each run tries at most ten, the longest untried first. A meeting
+waits 10 minutes before its first retry, then 5, 10, 20 and 30 minutes after
+each failed one, never longer, and is never given up. From 20 failed retries on,
+every run logs `fireflies_retry_keeps_failing` at error level with the meeting
+ids. Transcript ids are unique (`crm_meeting_note_fireflies_transcript_uidx`,
 shared-db `20261223010103`) and the note write is an upsert with
 on-conflict-do-nothing, so a redelivered or concurrently processed transcript
 lands exactly one meeting note. Participant entries the worker's address
