@@ -105,8 +105,41 @@ function refresh(queryClient: QueryClient, types: RecordType[], waiting: (typeof
       reloadNow.set(family, reloadNow.get(family) || !canWait)
     }
   }
-  for (const [family, now] of reloadNow) {
+  if (runningBatches > 0) {
+    const held = heldRefreshes.get(queryClient) ?? new Map<QueryFamily, boolean>()
+    for (const [family, now] of reloadNow) held.set(family, held.get(family) || now)
+    heldRefreshes.set(queryClient, held)
+    return
+  }
+  send(queryClient, reloadNow)
+}
+
+/** `true` reloads the list now if it is on screen; `false` only marks it old. */
+function send(queryClient: QueryClient, lists: Map<QueryFamily, boolean>): void {
+  for (const [family, now] of lists) {
     void queryClient.invalidateQueries({ queryKey: crmFamilies[family], ...(now ? {} : { refetchType: 'none' as const }) })
+  }
+}
+
+let runningBatches = 0
+const heldRefreshes = new Map<QueryClient, Map<QueryFamily, boolean>>()
+
+/**
+ * Run a job that saves many records, and refresh each affected list once when
+ * it ends, even if it fails (issue #119). While any batch runs, every
+ * `refreshAfter` and `refreshAfterLiveChange` waits for the last one to end.
+ * `refreshEverything` never waits.
+ */
+export async function runBatch<R>(job: () => Promise<R>): Promise<R> {
+  runningBatches++
+  try {
+    return await job()
+  } finally {
+    if (--runningBatches === 0) {
+      const held = [...heldRefreshes]
+      heldRefreshes.clear()
+      for (const [queryClient, lists] of held) send(queryClient, lists)
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import { planDepartmentImport } from '@/features/crm/departmentImport'
 import { toast } from 'sonner'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { runBatch } from '@/features/crm/cacheMap'
 import { writeRows } from '@/components/app/writeRows'
 import { ErrorState } from '@/components/app/states'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
@@ -216,6 +217,7 @@ export function DepartmentsPage() {
           getRowId={(d) => d.id}
           onRowClick={(d) => select(d)}
           onCellEdit={editCell}
+          runBulk={runBatch}
           selectable
           loading={departmentsQuery.isPending}
           groupBy={(d) => customerName(d.retailer)}
