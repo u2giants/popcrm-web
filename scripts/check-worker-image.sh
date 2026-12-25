@@ -30,7 +30,7 @@ echo "ok - runs as uid 1000"
 # The service answers, says which commit it is, and is honest that this
 # placeholder database is down.
 docker run -d --name "$name" --network none \
-  -e SUPABASE_URL=http://127.0.0.1:9 -e SUPABASE_SERVICE_ROLE_KEY=placeholder \
+  -e SUPABASE_URL=http://127.0.0.1:9 -e SUPABASE_SECRET_KEY=placeholder \
   -e FIREFLIES_API_KEY=placeholder -e FIREFLIES_WEBHOOK_SECRET=placeholder \
   -e OPENROUTER_API_KEY=placeholder -e SCALEDOWN_API_KEY=placeholder "$image" >/dev/null
 body=""

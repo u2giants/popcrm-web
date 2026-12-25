@@ -115,9 +115,16 @@ The host workers read mode-600 `/home/ai/.crm-worker.env`; their documented
 `vibe_coding` vault. Secret values must never be copied into this repository or
 browser configuration.
 
-All worker commands require non-blank `SUPABASE_URL` and
-`SUPABASE_SERVICE_ROLE_KEY`. The always-on `fireflies-server` additionally
-requires:
+All worker commands require non-blank `SUPABASE_URL` and `SUPABASE_SECRET_KEY`,
+POP CRM's own secret key. When that is blank they use the old
+`SUPABASE_SERVICE_ROLE_KEY`, until issue #127 is finished. A publishable or
+`anon` key in either setting is refused.
+
+`SUPABASE_PUBLISHABLE_KEY` is for Opportunity Chat's requests on behalf of a
+signed-in person. Set it wherever `fireflies-server` runs; when blank, the server
+key is used.
+
+The always-on `fireflies-server` additionally requires:
 
 - `FIREFLIES_WEBHOOK_SECRET` to authenticate webhook bodies;
 - `FIREFLIES_API_KEY` to retrieve Fireflies transcripts; and
