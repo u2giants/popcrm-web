@@ -66,6 +66,17 @@ on-conflict-do-nothing, so a redelivered or concurrently processed transcript
 lands exactly one meeting note. Participant entries the worker's address
 parser cannot reproduce verbatim are skipped, never fatal.
 
+To import one meeting that never arrived:
+`node workers/crm-worker-supabase.mjs fireflies-import <Fireflies meeting id>`.
+It fetches the meeting from Fireflies and is safe to repeat.
+
+When stopped, `fireflies-server` takes no new requests and finishes the meetings
+it has already accepted, for at most 20 seconds. The host's stop limit must be
+longer than that. A meeting it could not finish stays saved for a timer run.
+
+`GET /health` and each command's first log line name the commit the image was
+built from (`unknown` when run straight from a checkout).
+
 Both public POST routes stop buffering at a configurable raw-byte ceiling:
 
 - Opportunity Chat: `OPPORTUNITY_CHAT_MAX_BODY_BYTES` (default `65536`)

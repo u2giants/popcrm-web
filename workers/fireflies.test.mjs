@@ -426,3 +426,60 @@ describe('Fireflies webhook saves before answering (#129)', () => {
     expect(parkedRetries(fake)).toHaveLength(1)
   })
 })
+
+describe('importing one meeting by id (#102)', () => {
+  const env = { ...ENV, OPENROUTER_API_KEY: 'test-only-openrouter-key' }
+  const importMeeting = (fake, fetch, ...args) =>
+    main(['node', 'crm-worker-supabase.mjs', 'fireflies-import', ...args], env, { supabaseClient: fake, fetch })
+  const answer = (body) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }))
+  const found = () => answer({ data: { transcript: webhookPayload().transcript } })
+
+  it('fetches the meeting, saves it once, and leaves it alone when repeated', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const fake = createFakeSupabase({})
+      const fetch = found()
+      await importMeeting(fake, fetch, MEETING)
+      expect(JSON.parse(fetch.mock.calls[0][1].body).variables).toEqual({ transcriptId: MEETING })
+      expect(meetingNotes(fake)).toHaveLength(1)
+      expect(meetingNotes(fake)[0].fireflies_transcript_id).toBe(MEETING)
+      expect(logSpy).toHaveBeenCalledWith(`fireflies-import: meeting ${MEETING} saved`)
+
+      const again = found()
+      await importMeeting(fake, again, MEETING)
+      expect(again).not.toHaveBeenCalled()
+      expect(meetingNotes(fake)).toHaveLength(1)
+      expect(logSpy).toHaveBeenCalledWith(`fireflies-import: meeting ${MEETING} was already saved`)
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
+
+  it('does not duplicate a meeting that is still saved for retry', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const fake = createFakeSupabase({})
+      initializeRuntime(env, { supabaseClient: fake })
+      await receiveFirefliesDelivery(webhookPayload(), { handle: () => new Promise(() => {}) })
+      await importMeeting(fake, found(), MEETING)
+      expect(await drainFirefliesRetries({ now: later() })).toEqual({ drained: 1, recovered: 1, requeued: 0 })
+      expect(meetingNotes(fake)).toHaveLength(1)
+      expect(parkedRetries(fake)).toHaveLength(0)
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
+
+  it('fails loudly without an id, or when Fireflies does not know the meeting', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const fake = createFakeSupabase({})
+      await expect(importMeeting(fake, found())).rejects.toThrow('needs one Fireflies meeting id')
+      await expect(importMeeting(fake, answer({ data: { transcript: null } }), 'unknown'))
+        .rejects.toThrow('Fireflies transcript not found: unknown')
+      expect(meetingNotes(fake)).toHaveLength(0)
+    } finally {
+      logSpy.mockRestore()
+    }
+  })
+})

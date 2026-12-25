@@ -1,0 +1,11 @@
+# Allow-list: nothing enters the worker image unless it is named here.
+*
+!package.json
+!package-lock.json
+!shared
+!workers
+**/.env*
+**/*.test.mjs
+**/*.md
+workers/lib/fake-supabase.mjs
+workers/provider-registry-test-vectors.json
