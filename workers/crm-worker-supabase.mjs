@@ -383,18 +383,23 @@ async function matchingRetailersByDomain(domain, displayNames = {}) {
 }
 
 async function matchRetailerByAlias(normalizedSubject) {
-  const rows = await cachedReference('customers:aliases', async () => must(await core('customer')
+  const rows = await cachedReference('customers:aliases', () => fetchAllRows(() => core('customer')
     .select('id,name,routing_aliases')
     .in('customer_status', CUSTOMERS)
-    .not('routing_aliases', 'is', null)
-    .limit(5000)))
+    .not('routing_aliases', 'is', null)))
   const matches = rows.filter((r) => splitAliases(r.routing_aliases).some((a) => aliasMatchesSubject(a, normalizedSubject)))
   return matches.length === 1 ? matches[0] : null
 }
 
+// Every Active/Potential customer, shared by the name match and the AI fallback.
+// The array is cached: callers must not sort or change it in place.
+function customerNames() {
+  return cachedReference('customers:names', () => fetchAllRows(() =>
+    core('customer').select('id,name,domain').in('customer_status', CUSTOMERS)))
+}
+
 async function matchRetailerByCompanyName(subject) {
-  const rows = await cachedReference('customers:names', async () =>
-    must(await core('customer').select('id,name').in('customer_status', CUSTOMERS).limit(5000)))
+  const rows = await customerNames()
   return pickUniqueBest(rows.map((r) => ({ row: r, score: companyNameScore(subject, r.name) })), 0.7)
 }
 
@@ -523,7 +528,7 @@ async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
     scaledownKeyMissingLogged = true
     return null
   }
-  const retailers = must(await core('customer').select('id,name,domain').in('customer_status', CUSTOMERS).order('name').limit(1000))
+  const retailers = [...await customerNames()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
   if (!retailers.length) return null
   const options = retailerOptions(retailers)
   let res
@@ -768,18 +773,8 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   const bodyAddresses = extractAddresses(bodyText)
   const allAddresses = [...new Set([...addresses, ...bodyAddresses])].map((x) => x.toLowerCase())
 
-  const ignoreRules = await cachedReference('ignore_rules', async () =>
-    must(await crm('ignore_rule').select('id,pattern,match_type,rule_type').limit(5000)))
-  for (const rule of ignoreRules.filter((candidate) => ruleTypeOf(candidate) === 'SUBJECT')) {
-    const pattern = String(rule.pattern || '').toLowerCase()
-    if (!pattern) continue
-    const matchType = rule.match_type || 'CONTAINS'
-    if (
-      (matchType === 'EXACT' && normalizedSubject === pattern) ||
-      (matchType === 'STARTS_WITH' && normalizedSubject.startsWith(pattern)) ||
-      (matchType === 'CONTAINS' && normalizedSubject.includes(pattern))
-    ) return { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }
-  }
+  const ignoreRules = await cachedReference('ignore_rules', fetchIgnoreRules)
+  if (matchingSubjectRule(ignoreRules, subject)) return { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }
 
   let retailer = null
   let routingMethod = 'EMAIL_DOMAIN'
@@ -1284,7 +1279,7 @@ async function reroute() {
     ],
     routeMessage: async (row) => {
       const addresses = extractAddresses(`${row.sender || ''} ${row.recipients || ''}`)
-      return normalizeRoute(await routeEmail({ subject: row.subject || '', bodyText: row.body_preview || '', addresses, allowAi: process.env.CRM_REROUTE_AI === 'true' }))
+      return normalizeRoute(await routeEmail({ subject: row.subject || '', bodyText: row.body_preview || '', addresses, allowAi: runtimeEnv.CRM_REROUTE_AI === 'true' }))
     },
     updateRow: async (row, route) => {
       const written = must(await buildRerouteWrite(crm('email_message').update(routeColumns(route)), row))
@@ -1500,6 +1495,16 @@ async function summarize() {
   if (failed) throw new Error(`summarize: ${failed}/${due.length} opportunities failed`)
 }
 
+function fetchIgnoreRules() {
+  return fetchAllRows(() => crm('ignore_rule').select('id,pattern,match_type,rule_type'))
+}
+
+// The only subject-rule matcher: routeEmail (on arrival) and applyIgnoreRules
+// (the sweep) must always give the same email the same answer.
+function matchingSubjectRule(rules, subject) {
+  return rules.find((rule) => ruleTypeOf(rule) === 'SUBJECT' && subjectMatchesRule(subject, rule)) || null
+}
+
 function subjectMatchesRule(subject, rule) {
   const pattern = String(rule.pattern || '').trim().toLowerCase()
   if (!pattern) return false
@@ -1536,7 +1541,7 @@ export async function applyIgnoreRules() {
   // Read the rules first: with no SUBJECT rules nothing can match, so the
   // unrouted-email scan is skipped instead of competing for database time
   // (it timed out during database-wide load on 2026-11-18 with zero rules).
-  const rules = must(await crm('ignore_rule').select('id,pattern,match_type,rule_type').limit(5000))
+  const rules = await fetchIgnoreRules()
   if (!rules.some((r) => ruleTypeOf(r) === 'SUBJECT')) {
     console.log('apply-ignore-rules: 0 emails skipped by 0 rules (no subject rules)')
     return
@@ -1546,7 +1551,7 @@ export async function applyIgnoreRules() {
   let failed = 0
   const counts = new Map()
   for (const email of emails) {
-    const rule = rules.find((r) => ruleTypeOf(r) === 'SUBJECT' && subjectMatchesRule(email.subject, r))
+    const rule = matchingSubjectRule(rules, email.subject)
     if (!rule) continue
     try {
       must(await crm('email_message').update({ routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }).eq('id', email.id))

@@ -85,6 +85,15 @@ Focused worker tests run as part of `npm test`. Injectable boundaries for
 service authentication, HTTP body reads, Fireflies signatures, upstream fetch,
 Graph cursor storage, and current time live in `workers/lib/worker-foundation.mjs`.
 
+Subject ignore rules have one matcher, `matchingSubjectRule`, used both when an
+email arrives (`routeEmail`) and by the `apply-ignore-rules` sweep. Patterns are
+trimmed and lower-cased, reply and forward prefixes are ignored, and a blank
+pattern never matches. Customer lists and ignore rules are read in full with
+`fetchAllRows`, never with a large `.limit()`.
+
+Reroute uses the paid AI fallback only when `CRM_REROUTE_AI` is `true` in the
+worker environment; it is off otherwise.
+
 Reroute preserves a person's choice: it never changes the company of a row
 whose `routing_method` is `MANUAL` (department or program completion beneath
 that company is still allowed), and every write is a compare-and-set on the

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { initializeRuntime, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { applyIgnoreRules, initializeRuntime, main, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #66: routing must consider every open program and every classified customer
@@ -61,5 +61,133 @@ describe('classified-domain read for routing (#66)', () => {
     expect(route.routing_method).not.toBe('NO_CUSTOMER_DOMAIN')
     const reads = fake.calls.filter((call) => call.table === 'ingested_domain' && call.op === 'select')
     expect(reads.length).toBeGreaterThanOrEqual(21)
+  })
+})
+
+// #112: the customer and ignore-rule reads asked for up to 5,000 rows (1,000
+// for the AI options) in one response. The decisive row sits past that.
+describe('customer and ignore-rule reads for routing (#112)', () => {
+  const ROWS = 5200
+  const LAST = ROWS - 1
+  const CLASSIFIED = { id: 'dom-1', domain: 'classified.example', status: 'ACTIVE_CUSTOMER' }
+
+  afterEach(() => vi.unstubAllEnvs())
+
+  function manyCustomers() {
+    return Array.from({ length: ROWS }, (_, index) => ({
+      id: `customer-${String(index).padStart(4, '0')}`,
+      name: `Filler ${index}`,
+      domain: null,
+      routing_aliases: `filler-alias-${index}-end`,
+      customer_status: 'ACTIVE_CUSTOMER',
+    }))
+  }
+
+  function selects(fake, table) {
+    return fake.calls.filter((call) => call.table === table && call.op === 'select')
+  }
+
+  function scaledownFetch() {
+    return vi.fn(async () => new Response(JSON.stringify({ answers: {} }), { status: 200 }))
+  }
+
+  it('matches a customer name beyond the first page', async () => {
+    const customers = manyCustomers()
+    customers[LAST].name = 'Zephyr Outfitters'
+    const fake = createFakeSupabase({ tables: { 'core.customer': customers, 'crm.ingested_domain': [CLASSIFIED] } })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+
+    const route = await routeEmail({ subject: 'Zephyr Outfitters line review', bodyText: '', addresses: ['buyer@classified.example'] })
+
+    expect(route).toEqual({ routing_status: 'COMPANY_ONLY', routing_method: 'COMPANY_NAME_FUZZY', retailer: customers[LAST].id })
+  })
+
+  it('matches an alias beyond the first page', async () => {
+    const customers = manyCustomers()
+    customers[LAST].routing_aliases = 'zephyr'
+    const fake = createFakeSupabase({ tables: { 'core.customer': customers } })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+
+    const route = await routeEmail({ subject: 'Zephyr line review', bodyText: '', addresses: ['someone@gmail.com'] })
+
+    expect(route).toEqual({ routing_status: 'COMPANY_ONLY', routing_method: 'SUBJECT_ALIAS', retailer: customers[LAST].id })
+  })
+
+  it('applies a subject rule beyond the first page on arrival and in the sweep', async () => {
+    const rules = Array.from({ length: ROWS }, (_, index) => ({
+      id: `rule-${String(index).padStart(4, '0')}`,
+      pattern: index === LAST ? 'weekly digest' : `filler-pattern-${index}-end`,
+      match_type: 'CONTAINS',
+      rule_type: 'SUBJECT',
+    }))
+    const fake = createFakeSupabase({
+      tables: {
+        'crm.ignore_rule': rules,
+        'crm.ingested_domain': [CLASSIFIED],
+        'crm.email_message': [{ id: 'email-1', subject: 'Weekly digest', routing_status: 'UNROUTED' }],
+      },
+    })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+
+    const route = await routeEmail({ subject: 'Weekly digest', bodyText: '', addresses: ['buyer@classified.example'] })
+    await applyIgnoreRules()
+
+    expect(route).toEqual({ routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' })
+    expect(fake.rows.get('crm.email_message')[0].routing_status).toBe('SKIPPED')
+  })
+
+  it('offers every customer to the AI fallback, sorted by name', async () => {
+    const customers = manyCustomers()
+    customers[0].name = 'Zephyr Outfitters'
+    customers[LAST].name = 'Acorn Outfitters'
+    const fake = createFakeSupabase({ tables: { 'core.customer': customers, 'crm.ingested_domain': [CLASSIFIED] } })
+    const fetch = scaledownFetch()
+    initializeRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key' }, { supabaseClient: fake, fetch })
+
+    await routeEmail({ subject: 'Unrelated words', bodyText: '', addresses: ['buyer@classified.example'] })
+
+    const options = Object.keys(JSON.parse(fetch.mock.calls[0][1].body).questions.retailer.criteria)
+    // Every customer, then the "none of these" option.
+    expect(options).toHaveLength(ROWS + 1)
+    expect(options[0]).toBe('Acorn Outfitters')
+    expect(options.at(-2)).toBe('Zephyr Outfitters')
+  })
+
+  it('reads the reference lists once for several messages', async () => {
+    const fake = createFakeSupabase({
+      tables: { 'core.customer': manyCustomers().slice(0, 3), 'crm.ingested_domain': [CLASSIFIED] },
+    })
+    initializeRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key' }, { supabaseClient: fake, fetch: scaledownFetch() })
+    const message = { subject: 'Unrelated words', bodyText: '', addresses: ['buyer@classified.example'] }
+
+    await routeEmail(message)
+    const afterFirst = selects(fake, 'customer').length
+    await routeEmail(message)
+
+    expect(selects(fake, 'customer')).toHaveLength(afterFirst)
+    expect(selects(fake, 'ignore_rule')).toHaveLength(1)
+  })
+
+  it('reroute honours CRM_REROUTE_AI from the injected environment', async () => {
+    async function aiCallsDuringReroute(injected, ambient) {
+      vi.stubEnv('CRM_REROUTE_AI', ambient)
+      const fake = createFakeSupabase({
+        tables: {
+          'core.customer': manyCustomers().slice(0, 3),
+          'crm.ingested_domain': [CLASSIFIED],
+          'crm.email_message': [{
+            id: 'email-1', subject: 'Unrelated words', body_preview: '', sender: 'buyer@classified.example',
+            recipients: '', routing_status: 'UNROUTED', routing_method: null, company_id: null,
+          }],
+        },
+      })
+      const fetch = scaledownFetch()
+      const env = { ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key', ...injected }
+      await main(['node', 'worker', 'reroute'], env, { supabaseClient: fake, fetch })
+      return fetch.mock.calls.length
+    }
+
+    expect(await aiCallsDuringReroute({ CRM_REROUTE_AI: 'true' }, 'false')).toBe(1)
+    expect(await aiCallsDuringReroute({}, 'true')).toBe(0)
   })
 })

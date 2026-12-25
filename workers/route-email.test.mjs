@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initializeRuntime, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
+import { applyIgnoreRules, initializeRuntime, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #71 step 3: characterisation tests for the two functions that decide
@@ -128,6 +128,43 @@ describe('routeEmail decision table', () => {
       addresses: ['stranger@unknown.example'],
     })
     expect(route).toEqual({ routing_status: 'SKIPPED', routing_method: 'NO_CUSTOMER_DOMAIN' })
+  })
+})
+
+describe('subject ignore rules agree on arrival and in the sweep (#112)', () => {
+  // Runs one subject through both rule paths and returns what each decided.
+  async function decideBothWays(rule, subject) {
+    const fake = createFakeSupabase({
+      tables: {
+        'core.customer': [CUSTOMER_A],
+        'crm.ignore_rule': [{ id: 'rule-1', rule_type: 'SUBJECT', ...rule }],
+        'crm.email_message': [{ id: 'email-1', subject, routing_status: 'UNROUTED' }],
+      },
+    })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail({ subject, bodyText: '', addresses: ['buyer@customer-a.example'] })
+    await applyIgnoreRules()
+    return { arrival: route.routing_status, sweep: fake.rows.get('crm.email_message')[0].routing_status }
+  }
+
+  it.each(['CONTAINS', 'STARTS_WITH', 'EXACT'])('a padded subject rule skips mail on arrival and in the sweep (%s)', async (match_type) => {
+    expect(await decideBothWays({ pattern: ' Weekly Digest ', match_type }, 'Weekly digest'))
+      .toEqual({ arrival: 'SKIPPED', sweep: 'SKIPPED' })
+  })
+
+  it.each(['', '   ', null])('a blank subject rule never matches (%j)', async (pattern) => {
+    for (const match_type of ['CONTAINS', 'STARTS_WITH', 'EXACT']) {
+      // The empty subject is the hostile case for EXACT.
+      for (const subject of ['Spring line review', '']) {
+        expect(await decideBothWays({ pattern, match_type }, subject))
+          .toEqual({ arrival: 'COMPANY_ONLY', sweep: 'UNROUTED' })
+      }
+    }
+  })
+
+  it('reply prefixes are ignored by both rule paths', async () => {
+    expect(await decideBothWays({ pattern: 'weekly digest', match_type: 'EXACT' }, 'RE: Fwd: FW: re: Weekly digest'))
+      .toEqual({ arrival: 'SKIPPED', sweep: 'SKIPPED' })
   })
 })
 

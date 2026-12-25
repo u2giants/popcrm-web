@@ -691,7 +691,10 @@ Fixing the cap made the batch jobs much bigger, and two things had to follow.
 `routeEmail` re-read the ignore rules and the whole customer list *per message*,
 which was invisible at 1k messages and dominant at 12.8k, so reference reads go
 through `cachedReference` with a 60-second TTL. When changing a job's coverage,
-re-check its unit timeout and its per-row query count. Never reintroduce a bare high `.limit()` as a way to
+re-check its unit timeout and its per-row query count. The customer lists used
+to match a subject alias or company name, the customers offered to the AI
+fallback, and the ignore rules page the same way (issue #112); the arrays behind
+`cachedReference` are shared, so copy one before sorting it. Never reintroduce a bare high `.limit()` as a way to
 "get everything". After a change, run one-shot `systemctl start popcrm-<job>` and
 check the job's own counter line in `journalctl` against a `count(*)` in the
 database — a suspiciously round or small evaluated count means the cap is back.
