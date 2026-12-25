@@ -18,6 +18,8 @@ import {
 import { ErrorState } from '@/components/app/states'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { TaskDrawer } from '@/features/crm/components/TaskDrawer'
 import { listData, useTasksQuery, useUpdateTaskMutation,
   useCustomerDisplayName,
@@ -52,7 +54,10 @@ export function TasksPage() {
   const [scope, setScope] = useState<Scope>('open')
   const [view, setView] = useState<'table' | 'board'>('table')
   const [creating, setCreating] = useState(false)
-  const [selected, select] = useRecordSelection<CrmTask>('task', tasks)
+  const [selected, select, link] = useRecordSelection<CrmTask>('task', tasks, {
+    list: tasksQuery,
+    family: crmFamilies.tasks,
+  })
 
   const openCount = useMemo(() => tasks.filter((t) => isOpenTask(t.status)).length, [tasks])
   const filtered = useMemo(() => {
@@ -201,6 +206,7 @@ export function TasksPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {tasksQuery.isError ? (
         <ErrorState onRetry={() => void tasksQuery.refetch()} />
       ) : view === 'board' ? (

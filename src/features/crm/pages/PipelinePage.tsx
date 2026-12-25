@@ -7,6 +7,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Button } from '@/components/ui/button'
 import { ErrorState, CardGridSkeleton } from '@/components/app/states'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { CreateProgramDialog } from '@/features/crm/components/CreateProgramDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { OpportunityModal } from '@/features/crm/components/OpportunityModal'
@@ -32,7 +34,10 @@ export function PipelinePage() {
   const [division, setDivision] = useState('')
   const [view, setView] = useState<'board' | 'list'>('board')
   const [creating, setCreating] = useState(false)
-  const [selected, select] = useRecordSelection<CrmOpportunity>('opportunity', opportunities)
+  const [selected, select, link] = useRecordSelection<CrmOpportunity>('opportunity', opportunities, {
+    list: opportunitiesQuery,
+    family: crmFamilies.opportunities,
+  })
   const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
 
   const filtered = useMemo(() => {
@@ -186,6 +191,7 @@ export function PipelinePage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {opportunitiesQuery.isError ? (
         <div className="p-6">
           <ErrorState onRetry={() => void opportunitiesQuery.refetch()} />

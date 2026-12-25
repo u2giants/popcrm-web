@@ -11,6 +11,8 @@ import { ErrorState } from '@/components/app/states'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { DepartmentDrawer } from '@/features/crm/components/DepartmentDrawer'
 import { idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { StatusBadge } from '@/components/app/StatusBadge'
@@ -36,7 +38,10 @@ export function DepartmentsPage() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
   const [query, setQuery] = useState('')
-  const [selected, select] = useRecordSelection<CrmDepartment>('department', departments)
+  const [selected, select, link] = useRecordSelection<CrmDepartment>('department', departments, {
+    list: departmentsQuery,
+    family: crmFamilies.departments,
+  })
   const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
   const customerOptions = useMemo<EditOption[]>(() => customerEditOptions(retailers), [retailers])
   const categoryOptions = useMemo<EditOption[]>(() => distinctEditOptions(departments.map((d) => d.category)), [departments])
@@ -208,6 +213,7 @@ export function DepartmentsPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {departmentsQuery.isError ? (
         <ErrorState onRetry={() => void departmentsQuery.refetch()} />
       ) : (
