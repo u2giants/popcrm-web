@@ -9,7 +9,15 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 
-vi.mock('@/lib/supabase', () => ({ SUPABASE_URL: 'https://example.supabase.co', supabase: null }))
+vi.mock('@/lib/supabase', () => ({
+  SUPABASE_URL: 'https://example.supabase.co',
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+    },
+  },
+}))
 vi.mock('@/features/crm/components/IgnoreRulesPanel', () => ({
   IgnoreRulesPanel: () => null,
 }))
