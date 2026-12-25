@@ -86,6 +86,8 @@ export function customerStatusTone(status: string | null | undefined): StatusTon
       return 'warning'
     case 'OTHER':
       return 'neutral'
+    case null:
+    case undefined:
     default:
       // UNASSIGNED / empty / null = New Company
       return 'info'
@@ -132,6 +134,8 @@ export function stageChipClass(stage: string | null | undefined): string {
       return 'bg-stage-shipped text-stage-shipped-fg'
     case 'CLOSED':
       return 'bg-muted text-muted-foreground'
+    case null:
+    case undefined:
     default:
       return 'bg-muted text-muted-foreground'
   }
@@ -153,6 +157,8 @@ export function routingTone(status: string | null | undefined): StatusTone {
     case 'UNROUTED':
     case 'CUSTOMER_EMAIL_NO_COMPANY':
       return 'danger'
+    case null:
+    case undefined:
     default:
       return 'warning'
   }
@@ -166,6 +172,8 @@ export function taskTone(status: string | null | undefined): StatusTone {
       return 'info'
     case 'CANCELED':
       return 'neutral'
+    case null:
+    case undefined:
     default:
       return 'warning'
   }
