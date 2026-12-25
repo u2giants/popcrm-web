@@ -7,6 +7,7 @@
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query'
 import { act } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ErrorBoundary } from '@/components/app/ErrorBoundary'
@@ -184,9 +185,10 @@ describe('one failure gives one report', () => {
     // Inside act(), React hands the error to the test instead of to the handler.
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
     root = createRoot(document.createElement('div'), reactErrorHandlers)
-    root.render(<Broken />)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Draw now, not in the background: a slow draw could outlast a fixed wait.
+    flushSync(() => root.render(<Broken />))
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    await settle()
     expect(sent()).toEqual([expect.objectContaining({ area: 'react.uncaught' })])
     expect(console.error).toHaveBeenCalledWith('[react.uncaught]', expect.any(Error))
   })
