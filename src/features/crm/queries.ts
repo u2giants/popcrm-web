@@ -78,6 +78,7 @@ import {
 } from './api'
 import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
+import { useLivePollInterval } from './liveUpdates'
 import { optimisticUpdate } from './optimisticUpdate'
 import { refreshAfter, refreshEverything, showInContactLists } from './cacheMap'
 import { crmFamilies, crmKeys } from './queryKeys'
@@ -341,23 +342,25 @@ export function useEmailsForQuery(filter: EmailsForFilter | null, limit: number)
 }
 
 export function useEmailStageCountsQuery() {
+  const refetchInterval = useLivePollInterval()
   return useQuery<EmailStageCounts>({
     queryKey: crmKeys.emailStageCounts(),
     queryFn: fetchEmailStageCounts,
     ...crmQueryDefaults,
     staleTime: 10_000,
-    refetchInterval: 45_000,
+    refetchInterval,
   })
 }
 
 export function useEmailStagePageQuery(stage: EmailStage | 'all', limit: number, offset: number) {
+  const refetchInterval = useLivePollInterval()
   return useQuery({
     queryKey: crmKeys.emailStagePage(stage, limit, offset),
     queryFn: () => fetchEmailStagePage(stage, limit, offset),
     ...crmQueryDefaults,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
-    refetchInterval: 45_000,
+    refetchInterval,
   })
 }
 

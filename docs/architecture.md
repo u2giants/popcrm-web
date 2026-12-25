@@ -101,7 +101,9 @@ the paged helpers in `api.ts`. A 2026-06-22 TanStack Query refactor briefly used
 hard-coded 50/100/300 row limits and made production screens look empty even
 though data was intact. Page-scoped is fine; arbitrary partial slices are not.
 High-change surfaces such as Email Routing, Tasks, Meetings, and Notes also use
-conservative background refetch intervals.
+conservative background refetch intervals. The Email Routing list and counts poll
+every 5 minutes only while the live service confirms it is sending database
+changes, and every 45 seconds otherwise (`liveUpdates.ts`, issue #124).
 
 Reads in `src/features/crm/api.ts` go through browser-safe `api.crm_*` views.
 Core customer/contact writes use guarded RPCs (`api.crm_update_customer`,

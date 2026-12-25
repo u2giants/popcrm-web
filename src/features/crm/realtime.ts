@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { logError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { refreshAfterLiveChange, showInContactLists, type RecordType } from './cacheMap'
+import { setLive } from './liveUpdates'
 import { crmKeys } from './queryKeys'
 
 type SubscriptionSpec = {
@@ -10,10 +11,12 @@ type SubscriptionSpec = {
   table: string
   record: RecordType
   debounceMs: number
+  /** Refresh at most this often, and never hold a change longer than this. */
+  everyMs?: number
 }
 
 const SUBSCRIPTIONS: SubscriptionSpec[] = [
-  { table: 'email_message', record: 'email', debounceMs: 1_250 },
+  { table: 'email_message', record: 'email', debounceMs: 1_250, everyMs: 10_000 },
   { table: 'task', record: 'task', debounceMs: 750 },
   { table: 'note', record: 'note', debounceMs: 750 },
   { table: 'meeting_note', record: 'meeting', debounceMs: 750 },
@@ -38,6 +41,18 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
     // The newest name of each department changed since the last refresh.
     const departmentNames = new Map<string, string>()
 
+    // For records with `everyMs`: the oldest change still waiting, and the last refresh.
+    const waitingSince = new Map<RecordType, number>()
+    const refreshedAt = new Map<RecordType, number>()
+    const delayFor = ({ record, debounceMs, everyMs }: SubscriptionSpec) => {
+      if (!everyMs) return debounceMs
+      const now = performance.now()
+      const first = waitingSince.get(record) ?? now
+      waitingSince.set(record, first)
+      const last = refreshedAt.get(record) ?? -Infinity
+      return Math.max(0, last + everyMs - now, Math.min(debounceMs, first + everyMs - now))
+    }
+
     for (const spec of SUBSCRIPTIONS) {
       channel.on(
         'postgres_changes',
@@ -56,7 +71,9 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
             }
             refreshAfterLiveChange(queryClient, spec.record)
             activeTimers.delete(spec.record)
-          }, spec.debounceMs)
+            waitingSince.delete(spec.record)
+            refreshedAt.set(spec.record, performance.now())
+          }, delayFor(spec))
           activeTimers.set(spec.record, next)
         },
       )
@@ -64,9 +81,14 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
 
     let active = true
     let interrupted = false
+    // SUBSCRIBED only means connected. This says whether database changes are being sent.
+    channel.on('system', {}, (message: { extension?: string; status?: string }) => {
+      if (active && message.extension === 'postgres_changes') setLive(message.status === 'ok')
+    })
     void channel.subscribe((status, error) => {
       // Closing the channel ourselves is not an outage.
       if (!active) return
+      if (status !== 'SUBSCRIBED') setLive(false)
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         // The client keeps retrying and says so each time: one report per outage.
         if (interrupted) return
@@ -81,6 +103,7 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
 
     return () => {
       active = false
+      setLive(false)
       activeTimers.forEach((timer) => window.clearTimeout(timer))
       activeTimers.clear()
       void supabase.removeChannel(channel)
