@@ -397,8 +397,8 @@ export function DataAdminPage() {
     try {
       if (departmentDraft.id) {
         await updateDepartment(departmentDraft.id, payload)
-        queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows = []) =>
-          rows.map((d) =>
+        queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows) =>
+          rows?.map((d) =>
             d.id === departmentDraft.id
               ? {
                   ...d,
@@ -414,7 +414,7 @@ export function DataAdminPage() {
         toast.success('Department updated')
       } else {
         const created = await createDepartment(payload)
-        queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows = []) => [
+        queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows) => rows && [
           ...rows,
           {
             ...created,
@@ -443,7 +443,7 @@ export function DataAdminPage() {
     setBusy(true)
     try {
       await deleteDepartment(departmentDraft.id)
-      queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows = []) => rows.filter((d) => d.id !== departmentDraft.id))
+      queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows) => rows?.filter((d) => d.id !== departmentDraft.id))
       refreshAfter(queryClient, 'department')
       setDepartmentDraft(departmentForm())
       setSelectedDepartmentId('')
