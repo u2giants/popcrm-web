@@ -6,7 +6,8 @@
  * a pure-helper test cannot see, such as a disposed gate surviving StrictMode's
  * mount / unmount / remount and leaving every refresh rejected.
  */
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -53,6 +54,7 @@ vi.mock('@/lib/supabase', () => ({
 vi.mock('@/lib/report')
 
 const { AuthProvider, useAuth } = await import('./auth')
+const { PersonData } = await import('./PersonData')
 const { reportError } = await import('@/lib/report')
 
 function Probe() {
@@ -261,5 +263,171 @@ describe('AuthProvider', () => {
     )
     await waitFor(() => expect(screen.getByText('user:user-a')).toBeTruthy())
     expect(screen.getByText('admin:no')).toBeTruthy()
+  })
+})
+
+describe('loaded data when the signed-in person changes (#139)', () => {
+  let queryClient: QueryClient
+  let auth: ReturnType<typeof useAuth>
+  let rowsFor: string
+  let answer: ((rows: string) => void) | null
+  const load = vi.fn(() => Promise.resolve(rowsFor))
+
+  function List() {
+    const { data } = useQuery({ queryKey: ['crm', 'list'], queryFn: load, staleTime: Infinity })
+    return <p>rows:{data ?? 'loading'}</p>
+  }
+
+  function Screen() {
+    const current = useAuth()
+    useEffect(() => {
+      auth = current
+    }, [current])
+    return current.user ? <List /> : <p>signed out</p>
+  }
+
+  async function renderSignedIn() {
+    vi.useFakeTimers()
+    render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <PersonData>
+              <Screen />
+            </PersonData>
+          </AuthProvider>
+        </QueryClientProvider>
+      </StrictMode>,
+    )
+    await advance(0)
+    await advance(10)
+  }
+
+  /** An auth event, then time for the query store to tell the screen. */
+  async function change(event: string, userId: string | null) {
+    await fireAuth(event, userId)
+    await advance(10)
+  }
+
+  const stored = () => queryClient.getQueryCache().getAll()
+
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { gcTime: 600_000, retry: false } } })
+    rowsFor = 'first'
+    answer = null
+    load.mockReset()
+    load.mockImplementation(() => Promise.resolve(rowsFor))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    queryClient.clear()
+  })
+
+  it('clears loaded data on sign-out', async () => {
+    await renderSignedIn()
+    expect(screen.getByText('rows:first')).toBeTruthy()
+
+    await act(async () => {
+      currentSession = null
+      await auth.logout()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('signed out')).toBeTruthy()
+    expect(stored()).toEqual([])
+
+    // The next person starts from a fresh load.
+    rowsFor = 'second'
+    profileAuthUserId = 'user-b'
+    await change('SIGNED_IN', 'user-b')
+    expect(screen.getByText('rows:second')).toBeTruthy()
+  })
+
+  it('clears loaded data on a sign-out in another tab', async () => {
+    await renderSignedIn()
+    await change('SIGNED_OUT', null)
+    expect(screen.getByText('signed out')).toBeTruthy()
+    expect(stored()).toEqual([])
+  })
+
+  it('reloads an open screen when another person signs in without a sign-out', async () => {
+    await renderSignedIn()
+    rowsFor = 'second'
+    profileAuthUserId = 'user-b'
+    await change('SIGNED_IN', 'user-b')
+    expect(screen.getByText('rows:second')).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps loaded data on a token refresh', async () => {
+    await renderSignedIn()
+    await change('TOKEN_REFRESHED', 'user-a')
+    expect(screen.getByText('rows:first')).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps loaded data through failed profile checks for the same person', async () => {
+    // The first check fails, so the person starts on the sign-in id alone.
+    profileMode = 'fail'
+    await renderSignedIn()
+    expect(auth.user?.id).toBe('user-a')
+    expect(screen.getByText('rows:first')).toBeTruthy()
+
+    // The next check works: a different user id, the same person.
+    profileMode = 'immediate'
+    await change('TOKEN_REFRESHED', 'user-a')
+    expect(auth.user?.id).toBe('profile-a')
+
+    profileMode = 'fail'
+    await change('TOKEN_REFRESHED', 'user-a')
+    await advance(2000)
+    expect(screen.getByText('rows:first')).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps loaded data when "view as user" starts and stops', async () => {
+    profileRoles = ['administrator']
+    await renderSignedIn()
+    const viewed = { id: 'profile-viewed', display_name: 'Viewed', email: null, avatar_url: null, roles: ['sales'] }
+    await act(async () => auth.startImpersonation(viewed as unknown as Parameters<typeof auth.startImpersonation>[0]))
+    expect(auth.user?.id).toBe('profile-viewed')
+    await act(async () => auth.stopImpersonation())
+    expect(screen.getByText('rows:first')).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('a late answer does not refill the store', async () => {
+    load.mockImplementation(() => new Promise<string>((resolve) => { answer = resolve }))
+    await renderSignedIn()
+    expect(screen.getByText('rows:loading')).toBeTruthy()
+
+    await change('SIGNED_OUT', null)
+    await act(async () => {
+      answer?.('first')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(stored()).toEqual([])
+  })
+
+  it('sign-out completes when storage is blocked', async () => {
+    await renderSignedIn()
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      setItem: () => { throw new DOMException('blocked', 'SecurityError') },
+      removeItem: () => { throw new DOMException('blocked', 'SecurityError') },
+      clear: () => {},
+    })
+    try {
+      let failure: unknown = null
+      await act(async () => {
+        currentSession = null
+        await auth.logout().catch((error: unknown) => { failure = error })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByText('signed out')).toBeTruthy()
+      expect(failure).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
