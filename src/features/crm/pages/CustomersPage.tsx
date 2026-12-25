@@ -10,6 +10,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ErrorState } from '@/components/app/states'
 import { customerDomainSet, effectiveCustomerStatus, isSelectableCustomer } from '@/features/crm/pages/_shared'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
+import { fetchCustomerById } from '@/features/crm/api'
 import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
 import { MergeCustomersDialog } from '@/features/crm/components/MergeCustomersDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
@@ -86,7 +89,11 @@ export function CustomersPage() {
   }, [allCustomers])
   const customerRows = segment === 'all' ? allCustomers : buckets[segment as keyof typeof buckets] ?? allCustomers
   const visibleFetch = segment === 'triage' ? triageDomainsQuery : allCustomersQuery
-  const [selected, select] = useRecordSelection<Retailer>('retailer', customerRows)
+  const [selected, select, link] = useRecordSelection<Retailer>('retailer', allCustomers, {
+    list: allCustomersQuery,
+    family: crmFamilies.retailers,
+    fetchById: fetchCustomerById,
+  })
 
   // Inline edit / drag-copy for the Status and Chain columns.
   async function editCell(row: Retailer, key: string, value: string, edit?: CellEditContext) {
@@ -373,6 +380,7 @@ export function CustomersPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {visibleFetch.isError ? (
         <ErrorState onRetry={() => void visibleFetch.refetch()} />
       ) : segment === 'triage' ? (

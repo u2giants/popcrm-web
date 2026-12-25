@@ -102,6 +102,23 @@ and `scrollWidth`; on 2026-06-30 the live Data Admin table at `#61615cd`
 measured `704 / 1234` (overflow), while the local fixed source measured
 `1304 / 1304` with the same data.
 
+### Browser checks after a release
+
+`e2e/live.spec.ts` opens the preview in a real browser: the sign-in page appears,
+Overview shows numbers, search opens a customer, and Email Routing shows rows.
+`.github/workflows/browser-checks.yml` runs it after every release, and by hand
+from the Actions page. It is information only (owner ruling 2026-10-30): it starts
+after the release has ended, so it can neither stop nor delay one.
+
+- It changes nothing. The browser stops every request that could write; a new
+  read-only database function must be added to `READ_ONLY_FUNCTIONS` in that file.
+- The run log is public and preview shows live data, so a failure names only the
+  step. Never add a screenshot, trace or page text to the log or the run.
+- The login is the item above, copied to the GitHub environment `browser-checks`,
+  which only `main` may use. If its password changes, update both.
+- To run it on your computer, set `E2E_EMAIL` and `E2E_PASSWORD` in the process
+  and run `npm run test:live`. It needs Google Chrome.
+
 ## Dependencies and advisories
 
 Checked 2026-08-13. `npm audit` and `npm audit --omit=dev` both report **0

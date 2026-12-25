@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
-  "project": ["src/**/*.{ts,tsx}", "workers/**/*.mjs", "shared/**/*.mjs", "scripts/**/*.mjs"],
+  "project": ["src/**/*.{ts,tsx}", "workers/**/*.mjs", "shared/**/*.mjs", "scripts/**/*.mjs", "e2e/**/*.ts"],
   "ignore": ["shared-db/**", "src/components/ui/**", "src/lib/database.types.ts"],
   "ignoreDependencies": ["tailwindcss", "tw-animate-css", "@fontsource-variable/geist", "shadcn"]
 }

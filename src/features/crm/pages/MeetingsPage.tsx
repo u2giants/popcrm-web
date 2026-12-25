@@ -9,6 +9,8 @@ import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelation
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { MeetingDrawer } from '@/features/crm/components/MeetingDrawer'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { formatDate, idOf, label, relatedName, textOf } from '@/features/crm/format'
@@ -49,7 +51,10 @@ export function MeetingsPage() {
   const buyers = listData(buyersQuery.data)
   const [query, setQuery] = useState('')
   const [segment, setSegment] = useState<Segment>('customers')
-  const [selected, select] = useRecordSelection<CrmMeetingNote>('meeting', meetings)
+  const [selected, select, link] = useRecordSelection<CrmMeetingNote>('meeting', meetings, {
+    list: meetingsQuery,
+    family: crmFamilies.meetings,
+  })
   const retailerById = useMemo(
     () => buildRetailerById(retailers, meetings.map((m) => (typeof m.retailer === 'object' ? m.retailer : null))),
     [retailers, meetings],
@@ -233,6 +238,7 @@ export function MeetingsPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {meetingsQuery.isError ? (
         <ErrorState onRetry={() => void meetingsQuery.refetch()} />
       ) : (
