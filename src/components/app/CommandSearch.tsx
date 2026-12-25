@@ -47,7 +47,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
   const searchTerm = debouncedQuery.trim()
   const searchQ = useQuery({
     queryKey: crmKeys.commandSearch(searchTerm),
-    queryFn: () => searchCrm(searchTerm, 10),
+    queryFn: ({ signal }) => searchCrm(searchTerm, 10, signal),
     enabled: open && searchTerm.length > 0,
     ...crmQueryDefaults,
     staleTime: 15_000,

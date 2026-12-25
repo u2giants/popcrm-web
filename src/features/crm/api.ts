@@ -1453,7 +1453,11 @@ export async function updateApprovalThread(id: string, values: Partial<CrmLicens
 // ---------------------------------------------------------------------------
 // Global CRM search
 // ---------------------------------------------------------------------------
-export async function searchCrm(query: string, limitPerGroup = 8): Promise<CrmSearchResults> {
+export async function searchCrm(
+  query: string,
+  limitPerGroup = 8,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<CrmSearchResults> {
   const pattern = searchPattern(query)
   if (!pattern) return { customers: [], contacts: [], opportunities: [], emails: [], failedGroups: [] }
 
@@ -1470,13 +1474,15 @@ export async function searchCrm(query: string, limitPerGroup = 8): Promise<CrmSe
       .select('id,name,display_name,core_status,crm_status,updated_at')
       .or(ilikeAny(['name', 'display_name'], pattern))
       .order('name')
-      .limit(limitPerGroup),
+      .limit(limitPerGroup)
+      .abortSignal(signal),
     supabase
       .schema("api")
       .from('crm_contact_list')
       .select('id,name,email,company_id,company_name')
       .or(ilikeAny(['name', 'email', 'job_title', 'company_name'], pattern))
-      .limit(limitPerGroup),
+      .limit(limitPerGroup)
+      .abortSignal(signal),
     supabase
       .schema("api")
       .from('crm_opportunity_list')
@@ -1484,15 +1490,21 @@ export async function searchCrm(query: string, limitPerGroup = 8): Promise<CrmSe
       .or(ilikeAny(['name', 'company_name', 'department_name', 'production_po_number', 'sales_order_number'], pattern))
       .order('stage', { nullsFirst: false })
       .order('name')
-      .limit(limitPerGroup),
+      .limit(limitPerGroup)
+      .abortSignal(signal),
     supabase
       .schema("api")
       .from('crm_email_routing_queue')
       .select('id,subject,sender,company_id,company_name')
       .or(ilikeAny(['subject', 'sender', 'recipients', 'company_name', 'department_name', 'opportunity_name'], pattern))
       .order('received_at', { ascending: false, nullsFirst: false })
-      .limit(limitPerGroup),
+      .limit(limitPerGroup)
+      .abortSignal(signal),
   ])
+
+  // The database library returns a cancelled request as an error value. Stop
+  // here so a replaced search is never reported or shown as a failed group.
+  signal.throwIfAborted()
 
   // Search groups are independent. A slow email query must not blank a valid
   // Customer result (and every degraded group is reported loudly).
