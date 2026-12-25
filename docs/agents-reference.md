@@ -100,7 +100,7 @@ Project-owned application code:
   `MetricCard`, `PageToolbar`, `AppPage`, `AppSidebar`, `AppHeader`, `Combobox`,
   `CommandSearch`, `FilterSelect`, `StatusBadge`, `states.tsx`
 - `src/features/crm/` — CRM domain:
-  - `CrmDataContext.tsx` — loads all collections once; exposes state, refresh, stats
+  - `queries.ts` — one hook per list and per save, loaded by the page that needs it · `queryKeys.ts` — every list's cache address · `cacheMap.ts` — which lists refresh after a change · `realtime.ts` — changes made by others
   - `api.ts` — Supabase view/RPC/table reads and writes · `constants.ts` · `format.ts` · `useRecordSelection.ts`
   - `pages/` — one module per route (Overview, Pipeline, Customers, Contacts,
     EmailRouting, Meetings, Notes, Tasks, Approvals, Settings) + `_shared.ts`

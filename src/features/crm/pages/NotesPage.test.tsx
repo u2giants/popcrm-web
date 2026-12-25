@@ -58,7 +58,11 @@ describe('NotesPage', () => {
 
   it('a saved note appears in the list', async () => {
     mockCrmData({ notes })
-    vi.mocked(api.createNote).mockImplementation(async (values) => fakeNote({ id: 'n9', ...values }))
+    vi.mocked(api.createNote).mockImplementation(async (values) => {
+      const saved = fakeNote({ id: 'n9', ...values })
+      vi.mocked(api.fetchNotes).mockResolvedValue([saved, ...notes])
+      return saved
+    })
     renderPage(<NotesPage />)
     await findRow('Showroom visit')
 

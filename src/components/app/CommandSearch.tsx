@@ -12,6 +12,7 @@ import {
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { searchCrm } from '@/features/crm/api'
+import { crmKeys } from '@/features/crm/queryKeys'
 import { crmQueryDefaults } from '@/features/crm/queries'
 import { customerLabel, relatedName } from '@/features/crm/format'
 import { cn } from '@/lib/utils'
@@ -45,7 +46,7 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
   }
   const searchTerm = debouncedQuery.trim()
   const searchQ = useQuery({
-    queryKey: ['crm', 'commandSearch', searchTerm],
+    queryKey: crmKeys.commandSearch(searchTerm),
     queryFn: () => searchCrm(searchTerm, 10),
     enabled: open && searchTerm.length > 0,
     ...crmQueryDefaults,
