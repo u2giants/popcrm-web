@@ -41,9 +41,13 @@ export function ContactRelationshipFields({
   const customerId = idOf(contact.retailer)
   const departmentChoices = useMemo(() => departmentOptions(customerId, departments), [customerId, departments])
 
+  // While editing, only these two rows are left, and the list's narrow first
+  // column cannot hold either control, so each takes the full width.
+  const fullRow = !showCustomer
+
   return (
     <>
-      <DescriptionItem term="Scope">
+      <DescriptionItem term="Scope" full={fullRow}>
         <select
           className="h-8 rounded-[7px] border bg-background px-2 text-[12.5px] outline-none focus:border-ring"
           value={contact.scope ?? ''}
@@ -61,6 +65,7 @@ export function ContactRelationshipFields({
         ref={focusDepartment ? scrollDepartmentIntoView : undefined}
         className={cn(
           'min-w-0 rounded-[6px] -mx-1.5 -my-1 px-1.5 py-1',
+          fullRow && 'col-span-2',
           focusDepartment && 'animate-in fade-in-0 slide-in-from-left-4 duration-700 ring-1 ring-primary/35 bg-primary/5',
         )}
       >

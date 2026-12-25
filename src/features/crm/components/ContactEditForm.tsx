@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import type { CrmContact } from '@/features/crm/contact'
 import { changeCustomer, type CustomerDepartmentChange } from '@/features/crm/customerDepartment'
 import { idOf } from '@/features/crm/format'
-import { customerEditOptions, customerPickerOptions } from '@/features/crm/pages/_shared'
+import { customerPickerOptions } from '@/features/crm/pages/_shared'
 import { isEmailAddress } from '@/lib/emailAddress'
 import type { CrmDepartment, Retailer } from '@/lib/types'
 
@@ -90,15 +90,12 @@ export function ContactEditForm({
   onSave: () => Promise<void>
 }) {
   const customerOptions = useMemo(
-    () => [
-      ...customerEditOptions([]),
-      ...customerPickerOptions(
-        retailers,
-        idOf(currentRetailer),
-        undefined,
-        typeof currentRetailer === 'object' ? currentRetailer : null,
-      ),
-    ],
+    () => customerPickerOptions(
+      retailers,
+      idOf(currentRetailer),
+      undefined,
+      typeof currentRetailer === 'object' ? currentRetailer : null,
+    ),
     [retailers, currentRetailer],
   )
   return (
@@ -123,7 +120,8 @@ export function ContactEditForm({
             options={customerOptions}
             value={draft.retailer}
             onChange={(v) => onChange({ ...draft, retailer: v })}
-            placeholder="Select customer"
+            // Combobox lists its own "Unassigned" row; this is the same word as the value.
+            placeholder="Unassigned"
             className="h-8 max-w-[320px] text-[12.5px]"
           />
         </div>
