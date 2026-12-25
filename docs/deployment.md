@@ -150,7 +150,7 @@ reload, or restart production units without exact authorization.
 **Standing permission for one restart (Albert Hazan, 2026-12-24, "Q104: A").**
 An AI may restart the `popcrm-fireflies` container to load a CRM job fix that
 the coordinating chat has checked and merged. Use
-`docker restart --time 30 popcrm-fireflies`: the service finishes work in
+`docker restart --timeout 30 popcrm-fireflies`: the service finishes work in
 progress for up to 20 seconds, but Docker kills it after 10 seconds by default.
 Check that the service is healthy after each restart. This lasts until
 [issue 102](https://github.com/u2giants/popcrm-web/issues/102) replaces these
@@ -162,7 +162,8 @@ Secrets stay outside git in mode-600 `/home/ai/.crm-worker.env` and in
 The active workers must not reference any retired backend.
 
 Before starting or restarting the Fireflies container, confirm its environment
-contains non-blank `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+contains non-blank `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or the old
+`SUPABASE_SERVICE_ROLE_KEY`, until issue #127 is finished),
 `FIREFLIES_API_KEY`, `FIREFLIES_WEBHOOK_SECRET`, and `OPENROUTER_API_KEY`, `SCALEDOWN_API_KEY`
 without printing their values. `fireflies-server` validates these before
 binding its port and exits non-zero if any are absent. A healthy response also

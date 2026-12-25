@@ -34,9 +34,19 @@ configuration is intentionally validated before command dispatch.
 
 Configuration is validated per command before runtime clients are created or a
 network port is opened. `fireflies-server` requires non-blank
-`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `FIREFLIES_API_KEY`,
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `FIREFLIES_API_KEY`,
 `FIREFLIES_WEBHOOK_SECRET`, and `OPENROUTER_API_KEY`. It exits non-zero instead
 of listening if any are missing.
+
+Supabase keys (issue #127), read in one place, `resolveSupabaseKeys`:
+
+- `SUPABASE_SECRET_KEY` is this app's own secret key. When it is blank, the old
+  `SUPABASE_SERVICE_ROLE_KEY` is used, until the move is finished.
+- `SUPABASE_PUBLISHABLE_KEY` identifies the app when Opportunity Chat acts for a
+  signed-in person. Set it wherever `fireflies-server` runs. When it is blank,
+  the server key is used, as before.
+- A browser key in a server setting, or a server key in the publishable one,
+  stops the command. The error names the setting, never the value.
 
 Fireflies Webhooks V2 is the recommended production sender. Configure only its
 `meeting.transcribed` event and point it at

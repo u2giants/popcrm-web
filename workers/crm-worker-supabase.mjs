@@ -20,7 +20,9 @@
 //
 // Env:
 //   SUPABASE_URL=https://tcscehehgeiijilylezv.supabase.co   (preview first)
-//   SUPABASE_SERVICE_ROLE_KEY=<server-only>                 (NEVER expose to the browser)
+//   SUPABASE_SECRET_KEY=<server-only>                       (NEVER expose to the browser)
+//   SUPABASE_PUBLISHABLE_KEY                                (requests made for a signed-in person)
+//   SUPABASE_SERVICE_ROLE_KEY                               (old name, used only when SUPABASE_SECRET_KEY is empty, #127)
 //   MS_TENANT_ID/MS_CLIENT_ID/MS_CLIENT_SECRET or AZURE_* ; OUTLOOK_MAILBOXES (required for outlook-ingest) ; OUTLOOK_GATED
 //   FIREFLIES_API_KEY, FIREFLIES_WEBHOOK_SECRET, OPENROUTER_API_KEY, OPENAI_API_KEY
 //   (OPENAI_ROUTE=openrouter sends OpenAI models back through OpenRouter), PORT=8787
@@ -48,6 +50,7 @@ import {
   normalizeFirefliesWebhookPayload,
   fetchWithPolicy,
   resolveHttpBodyLimits,
+  resolveSupabaseKeys,
   resolveUpstreamSettings,
   respondToOpportunityChatRequest,
   PROVIDER_RULES_UNAVAILABLE,
@@ -67,7 +70,7 @@ import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
-let SERVICE_ROLE_KEY
+let supabaseKeys
 let sb
 let crm
 let core
@@ -105,9 +108,9 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   const { supabaseClient, ...boundaryOverrides } = overrides
   runtimeEnv = env
   SUPABASE_URL = env.SUPABASE_URL
-  SERVICE_ROLE_KEY = env.SUPABASE_SERVICE_ROLE_KEY
+  supabaseKeys = resolveSupabaseKeys(env)
   boundaries = createWorkerBoundaries(boundaryOverrides)
-  sb = supabaseClient || createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
+  sb = supabaseClient || createClient(SUPABASE_URL, supabaseKeys.serverKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     realtime: { transport: WebSocket },
   })
@@ -1896,7 +1899,7 @@ async function resolveCrmProfile(token) {
   const userClient = createUserScopedSupabaseClient({
     createClient,
     url: SUPABASE_URL,
-    serviceRoleKey: SERVICE_ROLE_KEY,
+    publishableKey: supabaseKeys.publishableKey,
     token,
     realtimeTransport: WebSocket,
   })

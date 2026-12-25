@@ -86,7 +86,6 @@ export function normalizeFirefliesWebhookPayload(payload) {
   }
 }
 
-const BASE_REQUIRED_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']
 const COMMAND_REQUIRED_ENV = {
   'fireflies-server': ['FIREFLIES_WEBHOOK_SECRET', 'FIREFLIES_API_KEY', 'OPENROUTER_API_KEY'],
   'fireflies-import': ['FIREFLIES_API_KEY', 'OPENROUTER_API_KEY'],
@@ -146,9 +145,46 @@ export function resolveUpstreamSettings(env = process.env) {
   return settings
 }
 
+// The old name is read only until the move in issue #127 is finished.
+const SERVER_KEY_NAMES = ['SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY']
+
+// 'browser' (publishable or old anon), 'server' (secret or old service_role), or
+// undefined when the text does not say.
+function supabaseKeyKind(key) {
+  if (key.startsWith('sb_publishable_')) return 'browser'
+  if (key.startsWith('sb_secret_')) return 'server'
+  if (!key.startsWith('eyJ')) return undefined
+  try {
+    const { role } = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString('utf8'))
+    return { anon: 'browser', service_role: 'server' }[role]
+  } catch {
+    return undefined
+  }
+}
+
+// The keys this worker uses: `serverKey` for its own work and `publishableKey` for
+// requests made for a signed-in person. A blank setting counts as not set. Until
+// SUPABASE_PUBLISHABLE_KEY is set, those requests keep using the server key (#127).
+// Errors name the setting, never its value.
+export function resolveSupabaseKeys(env = process.env) {
+  const read = (name) => (typeof env[name] === 'string' ? env[name].trim() : '')
+  const serverName = SERVER_KEY_NAMES.find(read)
+  const serverKey = serverName && read(serverName)
+  if (serverKey && supabaseKeyKind(serverKey) === 'browser') {
+    throw new Error(`${serverName} holds a Supabase browser key, which cannot do the worker's jobs. Use this app's secret key.`)
+  }
+  const publishableKey = read('SUPABASE_PUBLISHABLE_KEY')
+  if (publishableKey && supabaseKeyKind(publishableKey) === 'server') {
+    throw new Error('SUPABASE_PUBLISHABLE_KEY holds a Supabase server key. Use the publishable key.')
+  }
+  return { serverKey, publishableKey: publishableKey || serverKey }
+}
+
 export function validateCommandEnvironment(command, env = process.env) {
-  const required = [...BASE_REQUIRED_ENV, ...(COMMAND_REQUIRED_ENV[command] || [])]
-  const missing = required.filter((name) => typeof env[name] !== 'string' || !env[name].trim())
+  const { serverKey } = resolveSupabaseKeys(env)
+  const missing = ['SUPABASE_URL', ...(COMMAND_REQUIRED_ENV[command] || [])]
+    .filter((name) => typeof env[name] !== 'string' || !env[name].trim())
+  if (!serverKey) missing.push(SERVER_KEY_NAMES[0])
   if (missing.length) throw new Error(`${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required`)
   resolveUpstreamSettings(env)
   if (command === 'fireflies-server') resolveHttpBodyLimits(env)
@@ -437,11 +473,11 @@ export function safeWorkerErrorDetails(error) {
 export function createUserScopedSupabaseClient({
   createClient,
   url,
-  serviceRoleKey,
+  publishableKey,
   token,
   realtimeTransport,
 }) {
-  return createClient(url, serviceRoleKey, {
+  return createClient(url, publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
     realtime: { transport: realtimeTransport },
