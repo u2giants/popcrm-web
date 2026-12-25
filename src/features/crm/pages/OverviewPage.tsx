@@ -102,12 +102,12 @@ export function OverviewPage() {
       CUSTOMER_EMAIL_NO_COMPANY: emailCounts.noCompany,
       SKIPPED: emailCounts.skipped,
     }
-    return Object.keys(ROUTING_COLORS)
-      .map((key) => ({
+    return Object.entries(ROUTING_COLORS)
+      .map(([key, color]) => ({
         key,
         name: ROUTING_NAMES[key] ?? key,
         value: byKey[key] ?? 0,
-        color: ROUTING_COLORS[key],
+        color,
       }))
       .filter((d) => d.value > 0)
   }, [emailCounts])

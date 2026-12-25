@@ -112,6 +112,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   // Only the sender's own contact is needed, never the whole list (#120).
   const senderQuery = useContactsByEmailQuery(senderAddress(row.sender))
   const senderContacts = listData(senderQuery.data)
+  const onlySenderContact = senderContacts.length === 1 ? senderContacts[0] : undefined
   const opportunities = listData(opportunitiesQuery.data)
   const departments = listData(departmentsQuery.data)
   // What the person saw on opening. Edits are measured against this, so a
@@ -296,7 +297,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
                   title="Right-click to open this sender's contact card"
                   className="cursor-pointer rounded-[4px] text-left underline decoration-transparent underline-offset-2 transition-[text-decoration-color] hover:decoration-current focus-visible:decoration-current"
                   // One match is the normal case, so a plain click opens it too.
-                  onClick={() => { if (senderContacts.length === 1) onOpenContact(senderContacts[0]) }}
+                  onClick={() => { if (onlySenderContact) onOpenContact(onlySenderContact) }}
                 >
                   {row.sender || '—'}
                 </button>

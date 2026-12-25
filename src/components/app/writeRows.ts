@@ -15,11 +15,11 @@ export async function writeRows<T>(
   { concurrency, onProgress }: { concurrency: number; onProgress?: (done: number, total: number) => void },
 ): Promise<WriteRowsResult<T>> {
   const result: WriteRowsResult<T> = { saved: [], failed: [], firstError: null }
-  let next = 0
+  // One shared queue: each worker takes the next row nobody has taken.
+  const queue = targets.values()
   let done = 0
   async function worker() {
-    while (next < targets.length) {
-      const row = targets[next++]
+    for (const row of queue) {
       try {
         await write(row)
         result.saved.push(row)

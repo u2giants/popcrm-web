@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
 import { fakeCustomer, renderPage } from '@/test/renderPage'
 import { CustomerLogoField } from './CustomerLogoField'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -30,7 +31,7 @@ describe('CustomerLogoField', () => {
 
     expect(await screen.findByText('Logo uploaded')).toBeTruthy()
     expect(api.setRetailerLogo).toHaveBeenCalledWith('c1', 'https://img.example/new.png')
-    const [customerId, file] = vi.mocked(api.uploadRetailerLogo).mock.calls[0]
+    const [customerId, file] = itemAt(vi.mocked(api.uploadRetailerLogo).mock.calls, 0)
     expect(customerId).toBe('c1')
     expect(file.name).toBe('harbor-goods-inc-mark.png')
   })

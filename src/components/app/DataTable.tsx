@@ -188,7 +188,7 @@ export function DataTable<T>({
     const keys = columns.map((c) => c.key)
     const kept = colOrder.filter((k) => keys.includes(k))
     const added = keys.filter((k) => !kept.includes(k))
-    return [...kept, ...added].map((k) => byKey[k]).filter(Boolean)
+    return [...kept, ...added].flatMap((k) => byKey[k] ?? [])
   }, [colOrder, columns, byKey])
   const allVisibleCols = orderedCols.filter((c) => !colHidden[c.key])
   const hasExplicitDetailCols = columns.some((c) => c.opensDetail)
@@ -311,9 +311,9 @@ export function DataTable<T>({
       const to = sortedIds.indexOf(id)
       if (shiftKey && from >= 0 && to >= 0 && from !== to) {
         const select = !current.has(id)
-        for (let i = Math.min(from, to); i <= Math.max(from, to); i += 1) {
-          if (select) next.add(sortedIds[i])
-          else next.delete(sortedIds[i])
+        for (const rowId of sortedIds.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+          if (select) next.add(rowId)
+          else next.delete(rowId)
         }
         return next
       }
@@ -330,9 +330,8 @@ export function DataTable<T>({
     if (!bulkCol) return []
     if (typeof bulkCol.editOptions !== 'function') return bulkCol.editOptions ?? []
     // Row-dependent option lists: offer the values every selected row allows.
-    const lists = selectedRows.map((r) => editOptionsFor(bulkCol, r))
-    if (!lists.length) return []
-    const [first, ...rest] = lists
+    const [first, ...rest] = selectedRows.map((r) => editOptionsFor(bulkCol, r))
+    if (!first) return []
     return first.filter((o) => rest.every((l) => l.some((x) => x.value === o.value)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bulkCol, selectedRows])
@@ -647,7 +646,10 @@ export function DataTable<T>({
     e.preventDefault()
     e.stopPropagation()
     stopFill.current?.()
-    const startIndex = pageRowIndex.get(sourceRowId) ?? 0
+    const startIndex = pageRowIndex.get(sourceRowId)
+    if (startIndex === undefined) return
+    const sourceRow = pageRows[startIndex]
+    if (sourceRow === undefined) return
     setFill({ key, sourceRowId, value, throughIndex: startIndex })
     function onMove(ev: MouseEvent) {
       const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null
@@ -658,7 +660,7 @@ export function DataTable<T>({
       // skips the re-render instead of re-running on every mouse move (#46).
       if (!Number.isNaN(idx)) setFill((f) => (f && f.throughIndex !== idx ? { ...f, throughIndex: idx } : f))
     }
-    async function finishFill() {
+    const finishFill = async () => {
       stopFill.current?.()
       const f = fillRef.current
       setFill(null)
@@ -670,20 +672,21 @@ export function DataTable<T>({
       const changing = pageRows.slice(lo, hi + 1).filter((row) => String(col.editValue?.(row) ?? '') !== f.value)
       const targets = changing.filter((row) => canTakeValue(col, row, f.value))
       const skipped = changing.length - targets.length
-      if (targets.length === 0) {
+      const [firstTarget, ...otherTargets] = targets
+      if (firstTarget === undefined) {
         reportSkippedRows(skipped)
         return
       }
       // One changed row is an ordinary single edit; the page reports it.
-      if (targets.length === 1) {
-        await onCellEdit(targets[0], f.key, f.value)
+      if (otherTargets.length === 0) {
+        await onCellEdit(firstTarget, f.key, f.value)
         reportSkippedRows(skipped)
         return
       }
       const result = await runBulk(() => writeRows(targets, (row) => onCellEdit(row, f.key, f.value, { bulk: true }), {
         concurrency: BULK_CONCURRENCY,
       }))
-      reportManyRowSave(result, fillLabel(col, pageRows[startIndex], f.value), 'DataTable.onFillDown')
+      reportManyRowSave(result, fillLabel(col, sourceRow, f.value), 'DataTable.onFillDown')
       reportSkippedRows(skipped)
     }
     function onUp() {
@@ -747,7 +750,7 @@ export function DataTable<T>({
     return <EmptyState title={emptyTitle} description={emptyDescription} icon={emptyIcon} />
   }
 
-  const hasWidths = renderCols.some((c) => colWidths[c.key] > 0)
+  const hasWidths = renderCols.some((c) => (colWidths[c.key] ?? 0) > 0)
   const tableWidth = hasWidths
     ? renderCols.reduce((sum, col) => sum + (colWidths[col.key] || col.width || col.minWidth || 120), 0)
     : undefined
