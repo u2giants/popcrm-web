@@ -1,17 +1,13 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { CustomerLogo } from '@/components/app/CustomerLogo'
 import { CHAIN_TYPES, customerStatusLabel } from '@/features/crm/constants'
 import { label } from '@/features/crm/format'
+import { CreateDialogButtons, CreateDialogShell, FormField, selectClass } from '@/features/crm/components/CreateDialogShell'
 import { useContactsByDomainQuery, useCreateCustomerMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import type { CrmIngestedDomain } from '@/lib/types'
-
-const selectClass = 'w-full rounded-[7px] border bg-background px-[9px] py-[7px] text-sm outline-none focus:border-ring'
 
 // Name guess from the domain: "acme-stores.com" -> "Acme Stores".
 const nameFromDomain = (domain: string) =>
@@ -26,16 +22,31 @@ export function CreateCustomerDialog({
   domain: CrmIngestedDomain | null
   onClose: () => void
 }) {
-  // Remounted per domain (keyed by the caller), so these start fresh each time.
-  const [name, setName] = useState(() => (domain ? domain.display_name || nameFromDomain(domain.domain) : ''))
+  return (
+    <CreateDialogShell
+      open={!!domain}
+      onClose={onClose}
+      title="New customer"
+      description={<>For emails from <span className="font-medium text-foreground">{domain?.domain}</span>.</>}
+      className="sm:max-w-[560px]"
+    >
+      {domain ? <CustomerForm key={domain.id} domain={domain} onClose={onClose} /> : null}
+    </CreateDialogShell>
+  )
+}
+
+function CustomerForm({ domain, onClose }: { domain: CrmIngestedDomain; onClose: () => void }) {
+  const [name, setName] = useState(() => domain.display_name || nameFromDomain(domain.domain))
   const [displayName, setDisplayName] = useState('')
-  const [status, setStatus] = useState(domain?.status === 'ACTIVE_CUSTOMER' ? 'ACTIVE_CUSTOMER' : 'POTENTIAL_CUSTOMER')
+  const [status, setStatus] = useState(domain.status === 'ACTIVE_CUSTOMER' ? 'ACTIVE_CUSTOMER' : 'POTENTIAL_CUSTOMER')
   const [chainType, setChainType] = useState('')
-  const contactsQuery = useContactsByDomainQuery(domain?.domain ?? null)
+  const contactsQuery = useContactsByDomainQuery(domain.domain)
   const createCustomer = useCreateCustomerMutation()
 
+  const canSave = !!name.trim() && !createCustomer.isPending
+
   async function save() {
-    if (!domain || !name.trim()) return
+    if (!canSave) return
     try {
       await createCustomer.mutateAsync({
         name: name.trim(),
@@ -54,76 +65,65 @@ export function CreateCustomerDialog({
   const contacts = contactsQuery.data ?? []
 
   return (
-    <Dialog open={!!domain} onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>New customer</DialogTitle>
-          <DialogDescription>
-            For emails from <span className="font-medium text-foreground">{domain?.domain}</span>.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <div className="flex items-center gap-3">
+        <CustomerLogo name={name} domain={domain.domain} size={44} />
+        <div className="text-xs text-muted-foreground">Logo from logo.dev for {domain.domain}</div>
+      </div>
 
-        <div className="flex items-center gap-3">
-          <CustomerLogo name={name} domain={domain?.domain} size={44} />
-          <div className="text-xs text-muted-foreground">Logo from logo.dev for {domain?.domain}</div>
-        </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField label="Name" htmlFor="cc-name" className="sm:col-span-2">
+          <Input id="cc-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </FormField>
+        <FormField label="Display name (optional)" htmlFor="cc-display" className="sm:col-span-2">
+          <Input id="cc-display" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={name} />
+        </FormField>
+        <FormField label="Status" htmlFor="cc-status">
+          <select id="cc-status" className={selectClass} value={status} onChange={(e) => setStatus(e.target.value)}>
+            {['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER'].map((s) => (
+              <option key={s} value={s}>{customerStatusLabel(s)}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label="Chain type" htmlFor="cc-chain">
+          <select id="cc-chain" className={selectClass} value={chainType} onChange={(e) => setChainType(e.target.value)}>
+            <option value="">Not set</option>
+            {CHAIN_TYPES.map((c) => (
+              <option key={c} value={c}>{label(c)}</option>
+            ))}
+          </select>
+        </FormField>
+      </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="cc-name">Name</Label>
-            <Input id="cc-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="cc-display">Display name (optional)</Label>
-            <Input id="cc-display" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={name} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cc-status">Status</Label>
-            <select id="cc-status" className={selectClass} value={status} onChange={(e) => setStatus(e.target.value)}>
-              {['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER'].map((s) => (
-                <option key={s} value={s}>{customerStatusLabel(s)}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cc-chain">Chain type</Label>
-            <select id="cc-chain" className={selectClass} value={chainType} onChange={(e) => setChainType(e.target.value)}>
-              <option value="">Not set</option>
-              {CHAIN_TYPES.map((c) => (
-                <option key={c} value={c}>{label(c)}</option>
-              ))}
-            </select>
-          </div>
-        </div>
+      <div className="space-y-1">
+        <div className="text-sm font-medium">Contacts on {domain.domain}</div>
+        {contactsQuery.isPending ? (
+          <div className="text-xs text-muted-foreground">Looking up contacts…</div>
+        ) : contacts.length ? (
+          <ul className="max-h-[180px] space-y-1 overflow-y-auto rounded-[8px] border p-2 text-sm">
+            {contacts.map((c) => (
+              <li key={c.id} className="flex justify-between gap-3">
+                <span className="truncate">{c.name || '—'}</span>
+                <span className="truncate text-muted-foreground">{c.email}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="text-xs text-muted-foreground">No contacts with this domain yet.</div>
+        )}
+        {contacts.length ? (
+          <div className="text-xs text-muted-foreground">These contacts are attached to the new customer.</div>
+        ) : null}
+      </div>
 
-        <div className="space-y-1">
-          <div className="text-sm font-medium">Contacts on {domain?.domain}</div>
-          {contactsQuery.isPending ? (
-            <div className="text-xs text-muted-foreground">Looking up contacts…</div>
-          ) : contacts.length ? (
-            <ul className="max-h-[180px] space-y-1 overflow-y-auto rounded-[8px] border p-2 text-sm">
-              {contacts.map((c) => (
-                <li key={c.id} className="flex justify-between gap-3">
-                  <span className="truncate">{c.name || '—'}</span>
-                  <span className="truncate text-muted-foreground">{c.email}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="text-xs text-muted-foreground">No contacts with this domain yet.</div>
-          )}
-          {contacts.length ? (
-            <div className="text-xs text-muted-foreground">These contacts are attached to the new customer.</div>
-          ) : null}
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" disabled={!name.trim() || createCustomer.isPending} onClick={() => void save()}>
-            {createCustomer.isPending ? 'Creating…' : 'Create customer'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <CreateDialogButtons
+        label="Create customer"
+        pendingLabel="Creating…"
+        pending={createCustomer.isPending}
+        canSave={canSave}
+        onSave={save}
+        onClose={onClose}
+      />
+    </>
   )
 }

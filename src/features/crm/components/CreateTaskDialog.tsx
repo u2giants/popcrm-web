@@ -1,33 +1,21 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Combobox, type ComboOption } from '@/components/app/Combobox'
+import { CreateDialogButtons, CreateDialogShell, FormField } from '@/features/crm/components/CreateDialogShell'
 import { listData, useAllContactsQuery, useContactsForCustomerQuery, useCreateTaskMutation, useCustomerPickerQuery } from '@/features/crm/queries'
-import { customerLabel, idOf } from '@/features/crm/format'
-import { isSelectableCustomer } from '@/features/crm/pages/_shared'
+import { idOf } from '@/features/crm/format'
+import { customerPickerOptions } from '@/features/crm/pages/_shared'
 import { logError } from '@/lib/errors'
 
 // Adds a task from the Tasks page. The backend write is the same crm.task
 // insert Data Admin uses; the customer and contact pickers narrow each other.
-// The form lives in the inner component and mounts only while the dialog is
-// open (#51), so every opening starts from an empty form instead of reopening
-// with the last entry and inviting duplicates. It stays inside DialogContent
-// so Radix keeps its close animation.
 export function CreateTaskDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle>New task</DialogTitle>
-          <DialogDescription>Add work to track on the Tasks page.</DialogDescription>
-        </DialogHeader>
-        {open ? <TaskForm onClose={onClose} /> : null}
-      </DialogContent>
-    </Dialog>
+    <CreateDialogShell open={open} onClose={onClose} title="New task" description="Add work to track on the Tasks page.">
+      <TaskForm onClose={onClose} />
+    </CreateDialogShell>
   )
 }
 
@@ -49,10 +37,7 @@ function TaskForm({ onClose }: { onClose: () => void }) {
   const contacts = listData(contactsQuery.data ?? allContactsQuery.data)
   const contactsLoading = contactsQuery.isLoading && !contacts.length
 
-  const customerOptions = useMemo<ComboOption[]>(
-    () => retailers.filter((r) => isSelectableCustomer(r.status)).map((r) => ({ value: r.id, label: customerLabel(r) })),
-    [retailers],
-  )
+  const customerOptions = useMemo(() => customerPickerOptions(retailers), [retailers])
   const contactOptions = useMemo<ComboOption[]>(
     () =>
       contacts
@@ -85,8 +70,7 @@ function TaskForm({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="grid gap-3">
-        <div className="grid gap-1">
-          <Label htmlFor="nt-title">Title</Label>
+        <FormField label="Title" htmlFor="nt-title">
           <Input
             id="nt-title"
             value={title}
@@ -94,14 +78,12 @@ function TaskForm({ onClose }: { onClose: () => void }) {
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && canSave) void save() }}
           />
-        </div>
+        </FormField>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1">
-            <Label htmlFor="nt-due">Due date</Label>
+          <FormField label="Due date" htmlFor="nt-due">
             <Input id="nt-due" type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
-          </div>
-          <div className="grid gap-1">
-            <Label>Customer</Label>
+          </FormField>
+          <FormField label="Customer">
             <Combobox
               options={customerOptions}
               value={retailerId}
@@ -112,10 +94,9 @@ function TaskForm({ onClose }: { onClose: () => void }) {
               }}
               placeholder="Select customer"
             />
-          </div>
+          </FormField>
         </div>
-        <div className="grid gap-1">
-          <Label>Contact</Label>
+        <FormField label="Contact">
           <Combobox
             options={contactOptions}
             value={contactId}
@@ -123,19 +104,19 @@ function TaskForm({ onClose }: { onClose: () => void }) {
             placeholder={contactsLoading ? 'Loading contacts…' : 'Select contact'}
             emptyText={contactsLoading ? 'Loading contacts…' : 'No matches'}
           />
-        </div>
-        <div className="grid gap-1">
-          <Label htmlFor="nt-body">Details</Label>
+        </FormField>
+        <FormField label="Details" htmlFor="nt-body">
           <Textarea id="nt-body" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-20" />
-        </div>
+        </FormField>
       </div>
 
-      <DialogFooter>
-        <Button variant="outline" size="sm" onClick={onClose} disabled={createTask.isPending}>Cancel</Button>
-        <Button size="sm" disabled={!canSave} onClick={() => void save()}>
-          {createTask.isPending ? 'Adding…' : 'Add task'}
-        </Button>
-      </DialogFooter>
+      <CreateDialogButtons
+        label="Add task"
+        pending={createTask.isPending}
+        canSave={canSave}
+        onSave={save}
+        onClose={onClose}
+      />
     </>
   )
 }
