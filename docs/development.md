@@ -57,6 +57,12 @@ file with a `@vitest-environment happy-dom` docblock; `src/auth/auth.test.tsx`
 is the example. happy-dom rather than jsdom on purpose: jsdom 30 needs Node 22
 APIs, and this repo builds and deploys on Node 20.
 
+No test may contact a live address. `src/test/noNetwork.ts` runs before every
+test file: a `fetch` or any other connection to another computer is refused, and
+the test that tried it fails with the address. `vitest.config.ts` also stops the
+simulated browser from loading `<iframe>` addresses. Fake the call in the test;
+a server the test starts on `127.0.0.1` still works.
+
 ## Local Backend
 
 By default, the app talks to the shared Supabase project at
