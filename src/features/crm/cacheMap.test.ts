@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from './api'
-import { AFFECTED_BY, LOAD_WHEN_NEXT_OPENED, NOT_REFRESHED, refreshAfter, showInContactLists, type RecordType } from './cacheMap'
+import { AFFECTED_BY, LOAD_WHEN_NEXT_OPENED, NOT_REFRESHED, refreshAfter, showInContactLists, WAIT_AFTER_LIVE_CHANGE, type RecordType } from './cacheMap'
 import { fakeContact, fakeCustomer, fakeDepartment } from '@/test/renderPage'
 import * as queries from './queries'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
@@ -72,7 +72,7 @@ describe('the map', () => {
   })
 
   it('only lets a list wait when the record affects it', () => {
-    for (const [type, waiting] of Object.entries(LOAD_WHEN_NEXT_OPENED)) {
+    for (const [type, waiting] of [LOAD_WHEN_NEXT_OPENED, WAIT_AFTER_LIVE_CHANGE].flatMap((lists) => Object.entries(lists))) {
       expect(AFFECTED_BY[type as RecordType]).toEqual(expect.arrayContaining([...waiting]))
     }
   })

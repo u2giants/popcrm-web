@@ -74,14 +74,34 @@ export const LOAD_WHEN_NEXT_OPENED: Partial<Record<RecordType, readonly QueryFam
 }
 
 /**
+ * Lists that also wait when the change was announced by realtime. Contact sync
+ * announces many contacts at once to every open browser, so only the contact
+ * lists and counts reload then (#105 will make this cheaper).
+ */
+export const WAIT_AFTER_LIVE_CHANGE: Partial<Record<RecordType, readonly QueryFamily[]>> = {
+  contact: [
+    'contactsByDomain', 'customerCounts', 'departments', 'opportunities', 'meetings', 'notes', 'tasks', 'commandSearch',
+  ],
+}
+
+/**
  * Refresh every list that shows these kinds of record, each list once. Lists on
  * screen reload now; the rest load when next opened.
  */
 export function refreshAfter(queryClient: QueryClient, ...types: RecordType[]): void {
+  refresh(queryClient, types, [LOAD_WHEN_NEXT_OPENED])
+}
+
+/** The same, for one kind of record changed by anyone, as announced by realtime. */
+export function refreshAfterLiveChange(queryClient: QueryClient, type: RecordType): void {
+  refresh(queryClient, [type], [LOAD_WHEN_NEXT_OPENED, WAIT_AFTER_LIVE_CHANGE])
+}
+
+function refresh(queryClient: QueryClient, types: RecordType[], waiting: (typeof LOAD_WHEN_NEXT_OPENED)[]): void {
   const reloadNow = new Map<QueryFamily, boolean>()
   for (const type of types) {
     for (const family of AFFECTED_BY[type]) {
-      const canWait = LOAD_WHEN_NEXT_OPENED[type]?.includes(family) ?? false
+      const canWait = waiting.some((lists) => lists[type]?.includes(family))
       reloadNow.set(family, reloadNow.get(family) || !canWait)
     }
   }

@@ -51,9 +51,6 @@ export type QueryFamily = keyof typeof crmFamilies
 
 export const crmKeys = {
   all: CRM,
-  // Used only by realtime.ts, until it takes its lists from cacheMap.ts (#103 step 4).
-  stats: () => [...CRM, 'stats'] as const,
-  ingestedDomainCount: () => [...CRM, 'ingestedDomainCount'] as const,
   overviewCounts: () => crmFamilies.overviewCounts,
   overviewEmailCounts: () => crmFamilies.overviewEmailCounts,
   overviewPipeline: () => crmFamilies.overviewPipeline,

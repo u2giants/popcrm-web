@@ -2,53 +2,26 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { logError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
-import { crmKeys } from './queries'
+import { refreshAfterLiveChange, showInContactLists, type RecordType } from './cacheMap'
+import { crmKeys } from './queryKeys'
 
 type SubscriptionSpec = {
   schema?: string
   table: string
+  record: RecordType
   debounceMs: number
-  invalidate: readonly (readonly unknown[])[]
 }
 
 const SUBSCRIPTIONS: SubscriptionSpec[] = [
-  { table: 'email_message', debounceMs: 1_250, invalidate: [[...crmKeys.all, 'emails'], crmKeys.stats()] },
-  { table: 'task', debounceMs: 750, invalidate: [[...crmKeys.all, 'tasks'], crmKeys.stats()] },
-  { table: 'note', debounceMs: 750, invalidate: [[...crmKeys.all, 'notes'], crmKeys.stats()] },
-  { table: 'meeting_note', debounceMs: 750, invalidate: [[...crmKeys.all, 'meetings'], crmKeys.stats()] },
-  { table: 'opportunity', debounceMs: 1_000, invalidate: [[...crmKeys.all, 'opportunities'], crmKeys.stats()] },
-  { table: 'department', debounceMs: 1_000, invalidate: [[...crmKeys.all, 'departments']] },
-  {
-    table: 'ingested_domain',
-    debounceMs: 1_250,
-    invalidate: [[...crmKeys.all, 'ingestedDomains'], crmKeys.ingestedDomainCount(), crmKeys.customerSegmentCounts()],
-  },
-  {
-    schema: 'core',
-    table: 'contact',
-    debounceMs: 1_250,
-    invalidate: [
-      [...crmKeys.all, 'contactSegment'],
-      [...crmKeys.all, 'allContacts'],
-      [...crmKeys.all, 'ingestedContacts'],
-      [...crmKeys.all, 'buyers'],
-      crmKeys.contactSegmentCounts(),
-      crmKeys.stats(),
-    ],
-  },
-  {
-    schema: 'core',
-    table: 'contact_company',
-    debounceMs: 1_250,
-    invalidate: [
-      [...crmKeys.all, 'contactSegment'],
-      [...crmKeys.all, 'allContacts'],
-      [...crmKeys.all, 'ingestedContacts'],
-      [...crmKeys.all, 'buyers'],
-      crmKeys.contactSegmentCounts(),
-      crmKeys.stats(),
-    ],
-  },
+  { table: 'email_message', record: 'email', debounceMs: 1_250 },
+  { table: 'task', record: 'task', debounceMs: 750 },
+  { table: 'note', record: 'note', debounceMs: 750 },
+  { table: 'meeting_note', record: 'meeting', debounceMs: 750 },
+  { table: 'opportunity', record: 'opportunity', debounceMs: 1_000 },
+  { table: 'department', record: 'department', debounceMs: 1_000 },
+  { table: 'ingested_domain', record: 'ingestedDomain', debounceMs: 1_250 },
+  { schema: 'core', table: 'contact', record: 'contact', debounceMs: 1_250 },
+  { schema: 'core', table: 'contact_company', record: 'contact', debounceMs: 1_250 },
 ]
 
 export function useCrmRealtimeInvalidation(enabled: boolean) {
@@ -61,17 +34,26 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
     const activeTimers = timers.current
     const channel = supabase.channel('popcrm-live-data')
 
+    // The newest name of each department changed since the last refresh.
+    const departmentNames = new Map<string, string>()
+
     for (const spec of SUBSCRIPTIONS) {
       channel.on(
         'postgres_changes',
         { event: '*', schema: spec.schema ?? 'crm', table: spec.table },
-        () => {
+        (change: { new: object }) => {
+          if (spec.record === 'department') {
+            const { id, name } = change.new as { id?: unknown; name?: unknown }
+            if (typeof id === 'string' && typeof name === 'string') departmentNames.set(id, name)
+          }
           const previous = activeTimers.get(spec.table)
           if (previous) window.clearTimeout(previous)
           const next = window.setTimeout(() => {
-            for (const key of spec.invalidate) {
-              void queryClient.invalidateQueries({ queryKey: key })
+            if (spec.record === 'department') {
+              departmentNames.forEach((name, id) => showInContactLists(queryClient, 'department', id, { name }))
+              departmentNames.clear()
             }
+            refreshAfterLiveChange(queryClient, spec.record)
             activeTimers.delete(spec.table)
           }, spec.debounceMs)
           activeTimers.set(spec.table, next)
