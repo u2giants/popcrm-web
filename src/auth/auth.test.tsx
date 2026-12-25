@@ -7,7 +7,7 @@
  * mount / unmount / remount and leaving every refresh rejected.
  */
 import { StrictMode } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type AuthCallback = (event: string, session: { user: { id: string } } | null) => void
@@ -18,11 +18,14 @@ let profileResolvers: Array<(value: { data: unknown; error: unknown }) => void> 
 let profileMode: 'immediate' | 'deferred' | 'fail' = 'immediate'
 
 let profileRoles: string[] = ['sales']
+// The sign-in the returned profile belongs to. Real accounts never share one
+// value between the profile id and the sign-in id, so neither may these tests.
+let profileAuthUserId = 'user-a'
 
 const rpc = vi.fn(() => {
   if (profileMode === 'immediate') {
     return Promise.resolve({
-      data: { id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: profileRoles, crm_access: true },
+      data: { id: 'profile-a', auth_user_id: profileAuthUserId, email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: profileRoles, crm_access: true },
       error: null,
     })
   }
@@ -60,13 +63,44 @@ function Probe() {
   )
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
+/** Signs an administrator in with a working lookup, on fake timers. */
+async function renderAdministrator() {
+  vi.useFakeTimers()
+  profileRoles = ['administrator']
+  render(
+    <AuthProvider>
+      <Probe />
+    </AuthProvider>,
+  )
+  await advance(0)
+  expect(screen.getByText('admin:yes')).toBeTruthy()
+}
+
+async function fireAuth(event: string, userId: string | null) {
+  currentSession = userId ? { user: { id: userId, email: `${userId}@popcre.com` } } : null
+  await act(async () => {
+    authCallback(event, currentSession)
+    await vi.advanceTimersByTimeAsync(0)
+  })
+}
 
 beforeEach(() => {
   currentSession = { user: { id: 'user-a', email: 'a@popcre.com' } }
   profileResolvers = []
   profileMode = 'immediate'
   profileRoles = ['sales']
+  profileAuthUserId = 'user-a'
   rpc.mockClear()
   sessionStorage.clear()
 })
@@ -84,7 +118,7 @@ describe('AuthProvider', () => {
     // The regression this guards: the first simulated unmount disposed the
     // refresh gate, and because the ref survives the remount every later
     // refresh was rejected and this stayed on "user:none" forever.
-    await waitFor(() => expect(screen.getByText('user:user-a')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('user:profile-a')).toBeTruthy())
   })
 
   it('does not restore the signed-out user when a slow profile response lands after sign-out', async () => {
@@ -105,7 +139,7 @@ describe('AuthProvider', () => {
 
     // The stale response now arrives, carrying the signed-out user's profile.
     profileResolvers[0]({
-      data: { id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: ['sales'], crm_access: true },
+      data: { id: 'profile-a', auth_user_id: 'user-a', email: 'a@popcre.com', display_name: 'User A', avatar_url: null, roles: ['sales'], crm_access: true },
       error: null,
     })
 
@@ -114,28 +148,95 @@ describe('AuthProvider', () => {
   })
 
   it('keeps a held profile and admin role when a token-refresh profile lookup fails once (#42)', async () => {
+    await renderAdministrator()
+
+    // The automatic token refresh hits a failing profile lookup.
+    profileMode = 'fail'
+    await fireAuth('TOKEN_REFRESHED', 'user-a')
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('admin:yes')).toBeTruthy()
+    expect(screen.getByText('user:profile-a')).toBeTruthy()
+
+    // The delayed retry asks again and applies the new answer.
+    profileMode = 'immediate'
+    profileRoles = ['sales']
+    await advance(2000)
+    expect(rpc).toHaveBeenCalledTimes(3)
+    expect(screen.getByText('admin:no')).toBeTruthy()
+    expect(screen.getByText('user:profile-a')).toBeTruthy()
+  })
+
+  it('keeps "view as user" running through one failed lookup', async () => {
+    sessionStorage.setItem('popcrm_impersonate', JSON.stringify({ id: 'profile-viewed', roles: ['sales'] }))
+    await renderAdministrator()
+    expect(screen.getByText('user:profile-viewed')).toBeTruthy()
+
+    profileMode = 'fail'
+    await fireAuth('TOKEN_REFRESHED', 'user-a')
+    expect(screen.getByText('user:profile-viewed')).toBeTruthy()
+    expect(sessionStorage.getItem('popcrm_impersonate')).not.toBeNull()
+  })
+
+  it("never keeps the previous person's roles", async () => {
+    await renderAdministrator()
+
+    profileMode = 'fail'
+    await fireAuth('SIGNED_IN', 'user-b')
+    expect(screen.getByText('user:user-b')).toBeTruthy()
+    expect(screen.getByText('admin:no')).toBeTruthy()
+
+    // Nor does the first person get the profile back without a fresh lookup.
+    await fireAuth('SIGNED_IN', 'user-a')
+    expect(screen.getByText('user:user-a')).toBeTruthy()
+    expect(screen.getByText('admin:no')).toBeTruthy()
+  })
+
+  it('does not restore a profile after sign-out', async () => {
+    await renderAdministrator()
+
+    await fireAuth('SIGNED_OUT', null)
+    expect(screen.getByText('user:none')).toBeTruthy()
+
+    profileMode = 'fail'
+    await fireAuth('SIGNED_IN', 'user-a')
+    expect(screen.getByText('user:user-a')).toBeTruthy()
+    expect(screen.getByText('admin:no')).toBeTruthy()
+  })
+
+  it('rejects a profile for another sign-in', async () => {
+    vi.useFakeTimers()
     profileRoles = ['administrator']
+    profileAuthUserId = 'user-b'
     render(
       <AuthProvider>
         <Probe />
       </AuthProvider>,
     )
-    await waitFor(() => expect(screen.getByText('admin:yes')).toBeTruthy())
-
-    // The automatic token refresh hits a failing profile lookup.
-    profileMode = 'fail'
-    authCallback('TOKEN_REFRESHED', { user: { id: 'user-a' } })
-    // The single delayed retry fires after 2s; the default 1s waitFor would
-    // race it.
-    await waitFor(() => expect(rpc.mock.calls.length).toBeGreaterThanOrEqual(3), { timeout: 5000 })
-
-    // Roles survive the blip (this is what keeps impersonation alive too),
-    // and the delayed retry recovers the real profile.
-    expect(screen.getByText('admin:yes')).toBeTruthy()
+    await advance(0)
     expect(screen.getByText('user:user-a')).toBeTruthy()
-    profileMode = 'immediate'
-    await waitFor(() => expect(rpc.mock.calls.length).toBeGreaterThanOrEqual(4), { timeout: 5000 })
+    expect(screen.getByText('admin:no')).toBeTruthy()
+  })
+
+  it('schedules one retry at a time', async () => {
+    await renderAdministrator()
+
+    // Two failures close together share one retry.
+    profileMode = 'fail'
+    await fireAuth('TOKEN_REFRESHED', 'user-a')
+    await fireAuth('USER_UPDATED', 'user-a')
+    expect(rpc).toHaveBeenCalledTimes(3)
+    await advance(2000)
+    expect(rpc).toHaveBeenCalledTimes(4)
+
+    // A retry that fails too does not start another: an outage cannot spin.
+    await advance(60_000)
+    expect(rpc).toHaveBeenCalledTimes(4)
     expect(screen.getByText('admin:yes')).toBeTruthy()
+
+    // The next auth event gets its own retry.
+    await fireAuth('TOKEN_REFRESHED', 'user-a')
+    await advance(2000)
+    expect(rpc).toHaveBeenCalledTimes(6)
   })
 
   it('degrades to the auth identity only when the first profile lookup fails (#42)', async () => {
