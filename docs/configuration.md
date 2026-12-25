@@ -185,6 +185,27 @@ failure counts and quarantine records (message id, mailbox, error text) so a
 repeatedly failing message is skipped after three attempts instead of blocking
 its mailbox. It holds no credentials.
 
+### Whose meetings go into the CRM
+
+One row in the shared database, `public.admin_config` with key
+`CRM_MEETING_IMPORT`, holds the setting. Only administrators can change it, and a
+change applies to the next meeting without a release. The addresses stay out of
+this public repository. The company rule behind it is in
+[shared-db](https://github.com/popcre/shared-db/blob/main/docs/business-rules/email-capture-and-program-linkage.md#whose-meetings-go-into-the-crm).
+
+| Field | Meaning |
+|---|---|
+| `people` | exact company addresses of the people whose meetings go in |
+| `countAttended` | `false`: only meetings one of them recorded. `true`: also meetings that list one of them as a participant, which does not prove they joined |
+| `importFrom` | from this moment every allowed meeting goes in; give the time zone |
+| `olderMeetings` | allowed meetings from before `importFrom`: `none`, `outside` (someone from outside POP is listed) or `all` |
+| `olderFrom` | how far back to look for those; not needed with `none` |
+
+If the row is missing or any field is invalid, no meeting is imported.
+Deliveries stay saved and are tried again after it is corrected.
+
+### Fireflies webhook
+
 Fireflies Webhooks V2 is the production integration. Configure the endpoint
 `https://crm-fireflies.designflow.app/s/fireflies-webhook` for only the
 `meeting.transcribed` event and set its signing secret to the same

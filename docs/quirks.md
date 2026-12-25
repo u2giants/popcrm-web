@@ -517,10 +517,15 @@ prove Fireflies is configured to send "transcription complete" events to
 webhook does not cover the whole team: Fireflies sends only meetings owned by the
 connected account. On 2026-12-25, 81 of the 89 meetings listed since 2026-04-01
 were missing from the CRM, nearly all of them owned by a colleague
-([issue 178](https://github.com/u2giants/popcrm-web/issues/178)).
+([issue 178](https://github.com/u2giants/popcrm-web/issues/178)). Since that issue
+was fixed, a timer job
+[finds the others](deployment.md#meetings-that-fireflies-does-not-send).
 
 Future sessions should:
-When meeting ingestion is stale, first check who owns the missing meetings. Then check CRM row dates, the logs of `popcrm-worker` in Coolify,
+A missing meeting is often correct: only some people's meetings go in. Check who
+owns it against the [setting](configuration.md#whose-meetings-go-into-the-crm),
+and look for `fireflies_meeting_refused` and `fireflies_meetings_missing` in the
+logs. Then check CRM row dates, the logs of `popcrm-worker` in Coolify,
 proxy logs, and the Fireflies dashboard webhook configuration before debugging
 the frontend. Do not assume a green Fireflies badge means notes are ingesting.
 

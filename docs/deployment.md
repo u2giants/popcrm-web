@@ -146,7 +146,7 @@ POP CRM also owns host-side maintenance workers for the shared Supabase backend:
 | Runtime | Owner/path | Schedule |
 |---|---|---|
 | Outlook ingest | `systemd/popcrm-outlook-ingest.*` -> `workers/crm-worker-supabase.mjs outlook-ingest` | every 15 minutes |
-| Email reroute | `systemd/popcrm-reroute.*` -> `workers/crm-worker-supabase.mjs reroute` | every 6 hours |
+| Email reroute, and finding meetings that never arrived ([see below](#meetings-that-fireflies-does-not-send)) | `systemd/popcrm-reroute.*` -> `workers/crm-worker-supabase.mjs reroute` | every 6 hours |
 | Contact sync | `systemd/popcrm-contact-sync.*` -> `workers/crm-worker-supabase.mjs contact-sync` | daily |
 | Opportunity summaries | `systemd/popcrm-summarize.*` -> `workers/crm-worker-supabase.mjs summarize` | every 6 hours |
 | Ignore-rule sweep | `systemd/popcrm-apply-ignore-rules.*` -> `workers/crm-worker-supabase.mjs apply-ignore-rules` | every 6 hours |
@@ -233,9 +233,8 @@ non-blank in `/home/ai/.crm-worker.env`, including
 1Password item. On 2026-11-04 the Fireflies dashboard was confirmed to have a
 Webhooks V2 configuration sending only `meeting.transcribed` to
 `https://crm-fireflies.designflow.app/s/fireflies-webhook` with that same signing
-secret. Fireflies sends only meetings owned by the connected account, so
-meetings owned by colleagues do not arrive
-([issue 178](https://github.com/u2giants/popcrm-web/issues/178)). The worker
+secret. Fireflies sends only meetings owned by the connected account; the
+others come in [another way](#meetings-that-fireflies-does-not-send). The worker
 keeps V1 payload compatibility during the migration, but the deprecated V1
 webhook is not the target configuration.
 
@@ -247,6 +246,23 @@ and the first timer job that starts at least 10 minutes after the save tries
 again. Later tries wait at most 30 minutes, and a meeting that keeps failing is
 reported and never blocks another (`workers/README.md`). The worker logs nothing on success, so check CRM meeting rows: the `202`
 proves the delivery was saved, not that the meeting is in the CRM.
+
+#### Meetings that Fireflies does not send
+
+Only some people's meetings go into the CRM
+([company rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/email-capture-and-program-linkage.md#whose-meetings-go-into-the-crm)).
+`workers/lib/meeting-rule.mjs` applies the rule to every meeting, however it was
+found. The people and the dates are a [setting](configuration.md#whose-meetings-go-into-the-crm),
+so changing them needs no release.
+
+Each `reroute` run lists the meetings that the Fireflies key can read, compares
+them with the CRM, and saves the missing allowed ones in `crm.fireflies_retry`.
+The next timer jobs import them from there. An allowed meeting that is older than
+a day and still missing is logged as the error `fireflies_meetings_missing`.
+
+A meeting outside the rule is dropped and logged as `fireflies_meeting_refused`
+with the reason `not_listed` or `owner_unknown`. Meetings that were already in
+the CRM stay.
 
 ### GitHub Actions secrets (CI/CD only)
 
