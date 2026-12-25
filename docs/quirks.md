@@ -387,10 +387,9 @@ limits `crm.email_message` first, then joins labels; the count RPC computes full
 tab badges server-side.
 
 Future sessions should:
-Keep Email Routing's table on `useEmailsQuery(EMAIL_ROUTE_LIMIT)` with a
-positive limit, and keep tab badges on `useEmailSegmentCountsQuery`. Do not
-restore `useEmailsQuery(-1)` for Email Routing or use full queue paging to
-compute counts. Small explicit-limit global search against
+Keep Email Routing's table on `useEmailStagePageQuery` with a positive limit,
+and keep tab badges on `useEmailStageCountsQuery`. Do not load every email for
+Email Routing or use full queue paging to compute counts. Small explicit-limit global search against
 `api.crm_email_routing_queue` is still acceptable.
 
 ### Email Routing starts with domain routing (2026-10-28)

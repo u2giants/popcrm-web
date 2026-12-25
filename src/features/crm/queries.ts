@@ -25,7 +25,6 @@ import {
   fetchContactSegment,
   fetchContactSegmentCounts,
   fetchDepartments,
-  fetchEmailMessages,
   fetchEmailStageCounts,
   fetchEmailStagePage,
   fetchEmailsFor,
@@ -49,7 +48,6 @@ import {
   fetchRetailers,
   fetchTasks,
   setOpportunityStage,
-  updateAiModelConfig,
   updateApprovalThread,
   updateContact,
   fetchDefunctContacts,
@@ -60,7 +58,6 @@ import {
   updateIngestedDomain,
   updateMeetingNote,
   updateNote,
-  updateOpportunity,
   setProspectEnabled,
   updateRetailer,
   createCustomer,
@@ -82,7 +79,6 @@ import {
 import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
 import type {
-  CrmAiModelConfig,
   CrmDepartment,
   CrmEmailMessage,
   CrmIgnoreRule,
@@ -155,10 +151,6 @@ const EMPTY_LIST: never[] = []
 
 export function listData<T>(data: T[] | undefined): T[] {
   return data ?? EMPTY_LIST
-}
-
-function updateList<T extends { id: string }>(queryClient: QueryClient, key: readonly unknown[], id: string, patch: Partial<T>) {
-  queryClient.setQueryData<T[]>(key, (rows) => rows?.map((row) => (row.id === id ? { ...row, ...patch } : row)))
 }
 
 function updateMatchingLists<T extends { id: string }>(
@@ -383,16 +375,6 @@ export function useCustomerCountsQuery() {
 
 export function useDepartmentsQuery(limit = -1) {
   return useQuery({ queryKey: crmKeys.departments(limit), queryFn: () => fetchDepartments(limit), ...crmQueryDefaults, staleTime: 2 * 60_000 })
-}
-
-export function useEmailsQuery(limit = -1) {
-  return useQuery({
-    queryKey: crmKeys.emails(limit),
-    queryFn: () => fetchEmailMessages(limit),
-    ...crmQueryDefaults,
-    staleTime: 10_000,
-    refetchInterval: 45_000,
-  })
 }
 
 /**
@@ -702,14 +684,6 @@ export function useMergeContactsMutation() {
   })
 }
 
-export function useUpdateOpportunityMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<CrmOpportunity> }) => updateOpportunity(id, values),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'opportunities'] }),
-  })
-}
-
 export function useCreateOpportunityMutation() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -891,21 +865,6 @@ export function useUpdateApprovalMutation() {
       void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'approvals'] })
       void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
     },
-  })
-}
-
-export function useUpdateAiConfigMutation() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<CrmAiModelConfig> }) => updateAiModelConfig(id, values),
-    onMutate: async ({ id, values }) => {
-      await queryClient.cancelQueries({ queryKey: crmKeys.aiConfigs() })
-      const previous = queryClient.getQueryData<CrmAiModelConfig[]>(crmKeys.aiConfigs())
-      updateList<CrmAiModelConfig>(queryClient, crmKeys.aiConfigs(), id, values)
-      return { previous }
-    },
-    onError: (_error, _vars, context) => queryClient.setQueryData(crmKeys.aiConfigs(), context?.previous),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.aiConfigs() }),
   })
 }
 
