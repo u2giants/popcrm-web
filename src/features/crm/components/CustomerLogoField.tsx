@@ -6,7 +6,7 @@ import { CustomerLogo } from '@/components/app/CustomerLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { setRetailerLogo, uploadRetailerLogo } from '@/features/crm/api'
-import { crmKeys } from '@/features/crm/queries'
+import { refreshAfter } from '@/features/crm/cacheMap'
 import { logError } from '@/lib/errors'
 import type { Retailer } from '@/lib/types'
 
@@ -34,9 +34,7 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
   const [urlDraft, setUrlDraft] = useState(customer.logo_url ?? '')
 
   function refresh() {
-    void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerBrands'] })
-    void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'retailers'] })
-    void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerSegment'] })
+    refreshAfter(queryClient, 'customer')
   }
 
   async function save(logoUrl: string | null) {

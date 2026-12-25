@@ -24,6 +24,8 @@ import {
   updateRetailer,
   uploadRetailerLogo,
 } from '@/features/crm/api'
+import { refreshAfter } from '@/features/crm/cacheMap'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { customerLabel, idOf, label, relatedName } from '@/features/crm/format'
 import { uniqueValues, contactTitleValues, customerPickerOptions, isSelectableCustomer, buildRetailerById } from '@/features/crm/pages/_shared'
@@ -302,15 +304,14 @@ export function DataAdminPage() {
 
   function patchRetailer(id: string, values: Partial<Retailer>) {
     const updateRows = (rows: Retailer[] | undefined) => rows?.map((r) => (r.id === id ? { ...r, ...values } : r))
-    queryClient.setQueriesData<Retailer[]>({ queryKey: [...crmKeys.all, 'retailers'] }, updateRows)
-    queryClient.setQueriesData<Retailer[]>({ queryKey: [...crmKeys.all, 'customerSegment'] }, updateRows)
+    queryClient.setQueriesData<Retailer[]>({ queryKey: crmFamilies.retailers }, updateRows)
+    queryClient.setQueriesData<Retailer[]>({ queryKey: crmFamilies.customerSegment }, updateRows)
   }
 
   // The Logos tab rows read the picker and brand feeds, so both must refetch
   // after a save or the row keeps showing the pre-save domain/logo.
   function invalidateLogoFeeds() {
-    void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerBrands'] })
-    void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerPicker'] })
+    refreshAfter(queryClient, 'customer')
   }
 
   async function saveTokenDomain(domain: string) {
@@ -407,6 +408,7 @@ export function DataAdminPage() {
               : d,
           ),
         )
+        refreshAfter(queryClient, 'department')
         toast.success('Department updated')
       } else {
         const created = await createDepartment(payload)
@@ -422,6 +424,7 @@ export function DataAdminPage() {
             primary_buyer: contacts.find((b) => b.id === departmentDraft.primary_buyer) ?? null,
           },
         ])
+        refreshAfter(queryClient, 'department')
         setDepartmentDraft(departmentForm())
         setSelectedDepartmentId('')
         toast.success('Department created')
@@ -439,6 +442,7 @@ export function DataAdminPage() {
     try {
       await deleteDepartment(departmentDraft.id)
       queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows = []) => rows.filter((d) => d.id !== departmentDraft.id))
+      refreshAfter(queryClient, 'department')
       setDepartmentDraft(departmentForm())
       setSelectedDepartmentId('')
       toast.success('Department deleted')
@@ -498,8 +502,7 @@ export function DataAdminPage() {
     } finally {
       // Saved and failed rows can coexist: always refetch both feeds so the
       // screen shows the true server state, including the failed remainder.
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'departments'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'opportunities'] })
+      refreshAfter(queryClient, 'department', 'opportunity')
       setConfirmingDivisionRename(false)
       setBusy(false)
     }

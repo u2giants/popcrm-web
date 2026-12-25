@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { crmKeys } from '../queries'
+import { refreshEverything } from '../cacheMap'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
 export function BuyerExcelActions() {
@@ -24,7 +24,7 @@ export function BuyerExcelActions() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Unable to load CRM data.')
     } finally {
-      if (file) void client.invalidateQueries({ queryKey: crmKeys.all })
+      if (file) refreshEverything(client)
       setBusy(false)
     }
   }

@@ -79,6 +79,8 @@ import {
 import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
 import { optimisticUpdate } from './optimisticUpdate'
+import { refreshAfter, refreshEverything } from './cacheMap'
+import { crmFamilies, crmKeys } from './queryKeys'
 import type {
   CrmDepartment,
   CrmEmailMessage,
@@ -92,54 +94,7 @@ import type {
   Retailer,
 } from '@/lib/types'
 
-export const crmKeys = {
-  all: ['crm'] as const,
-  // Every Overview/Sidebar aggregate lives under this prefix, so a mutation can
-  // invalidate the whole set with crmKeys.stats() exactly as it did when the
-  // aggregates were one combined query.
-  stats: () => [...crmKeys.all, 'stats'] as const,
-  overviewCounts: () => [...crmKeys.stats(), 'counts'] as const,
-  overviewEmailCounts: () => [...crmKeys.stats(), 'emailCounts'] as const,
-  overviewPipeline: () => [...crmKeys.stats(), 'pipeline'] as const,
-  overviewEmailVolume: (weeks = 12) => [...crmKeys.stats(), 'emailVolume', { weeks }] as const,
-  overviewRecentUnrouted: (limit = 6) => [...crmKeys.stats(), 'recentUnrouted', { limit }] as const,
-  overviewRecentMeetings: (limit = 6) => [...crmKeys.stats(), 'recentMeetings', { limit }] as const,
-  overviewPendingApprovals: (limit = 6) => [...crmKeys.stats(), 'pendingApprovals', { limit }] as const,
-  fireflies: () => [...crmKeys.all, 'fireflies'] as const,
-  opportunities: (limit = -1) => [...crmKeys.all, 'opportunities', { limit }] as const,
-  retailers: (limit = -1) => [...crmKeys.all, 'retailers', { limit }] as const,
-  customerSegment: (segment: CustomerSegment, limit = -1) => [...crmKeys.all, 'customerSegment', segment, { limit }] as const,
-  customerSegmentCounts: () => [...crmKeys.all, 'customerSegmentCounts'] as const,
-  // One aggregate call for the CustomersPage count columns (#57).
-  customerCounts: () => [...crmKeys.all, 'customerCounts'] as const,
-  ingestedDomains: (limit = -1) => [...crmKeys.all, 'ingestedDomains', { limit }] as const,
-  customerIngestedDomains: (customerId: string) => [...crmKeys.all, 'ingestedDomains', 'customer', customerId] as const,
-  ingestedDomainCount: () => [...crmKeys.all, 'ingestedDomainCount'] as const,
-  // Scoped contact feeds for the drawers (#57): keyed by the exact scope so a
-  // customer drawer and a department drawer never share a cache entry.
-  contactsForCustomer: (customerId: string) => [...crmKeys.all, 'ingestedContacts', 'customer', customerId] as const,
-  contactsForDepartment: (departmentId: string) => [...crmKeys.all, 'ingestedContacts', 'department', departmentId] as const,
-  // One sender's contact (#120). Under the same prefix, so contact edits refresh it.
-  contactsByEmail: (address: string) => [...crmKeys.all, 'ingestedContacts', 'email', address] as const,
-  contactSegment: (segment: Exclude<ContactSegment, 'all'>, limit = -1) => [...crmKeys.all, 'contactSegment', segment, { limit }] as const,
-  allContacts: (limit = -1) => [...crmKeys.all, 'allContacts', { limit }] as const,
-  contactSegmentCounts: () => [...crmKeys.all, 'contactSegmentCounts'] as const,
-  departments: (limit = -1) => [...crmKeys.all, 'departments', { limit }] as const,
-  emails: (limit = -1) => [...crmKeys.all, 'emails', { limit }] as const,
-  // One record's emails (api.crm_emails_for_page/_count, #40). The filter is
-  // normalized to explicit nulls so {companyId: undefined} and {} hash alike.
-  emailsFor: (filter: EmailsForFilter, limit: number) =>
-    [...crmKeys.all, 'emailsFor', { companyId: filter.companyId ?? null, sender: filter.sender ?? null, opportunityId: filter.opportunityId ?? null }, { limit }] as const,
-  emailStageCounts: () => [...crmKeys.all, 'emailStageCounts'] as const,
-  emailStagePage: (stage: string, limit: number, offset: number) =>
-    [...crmKeys.all, 'emails', 'stagePage', { stage, limit, offset }] as const,
-  meetings: (limit = -1) => [...crmKeys.all, 'meetings', { limit }] as const,
-  ignoreRules: () => [...crmKeys.all, 'ignoreRules'] as const,
-  aiConfigs: () => [...crmKeys.all, 'aiConfigs'] as const,
-  notes: (limit = -1) => [...crmKeys.all, 'notes', { limit }] as const,
-  tasks: (limit = -1) => [...crmKeys.all, 'tasks', { limit }] as const,
-  approvals: (limit = -1) => [...crmKeys.all, 'approvals', { limit }] as const,
-}
+export { crmKeys }
 
 export const crmQueryDefaults = {
   staleTime: 30_000,
@@ -196,7 +151,7 @@ export function useRetailersQuery(limit = -1) {
  */
 export function useCustomerBrandsQuery() {
   return useQuery({
-    queryKey: [...crmKeys.all, 'customerBrands'] as const,
+    queryKey: crmKeys.customerBrands(),
     queryFn: fetchCustomerBrands,
     ...crmQueryDefaults,
     staleTime: 5 * 60_000,
@@ -239,7 +194,7 @@ export function useCustomerSegmentQuery(segment: CustomerSegment, limit = -1, en
 /** Status-aware Customer picker feed (api.crm_customer_picker_list). */
 export function useCustomerPickerQuery(limit = -1, enabled = true) {
   return useQuery({
-    queryKey: [...crmKeys.all, 'customerPicker', limit] as const,
+    queryKey: crmKeys.customerPicker(limit),
     queryFn: () => fetchCustomerPickerList(limit),
     ...crmQueryDefaults,
     enabled,
@@ -274,9 +229,9 @@ export function useUpdateIngestedDomainMutation() {
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmIngestedDomain> }) =>
       updateIngestedDomain(id, values),
-    onMutate: ({ id, values }) => optimisticUpdate<CrmIngestedDomain>(queryClient, [[...crmKeys.all, 'ingestedDomains']], id, values),
+    onMutate: ({ id, values }) => optimisticUpdate<CrmIngestedDomain>(queryClient, [crmFamilies.ingestedDomains], id, values),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedDomains'] }),
+    onSettled: () => refreshAfter(queryClient, 'ingestedDomain'),
   })
 }
 
@@ -494,12 +449,9 @@ export function useUpdateTaskMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmTask> }) => updateTask(id, values),
-    onMutate: ({ id, values }) => optimisticUpdate<CrmTask>(queryClient, [[...crmKeys.all, 'tasks']], id, values),
+    onMutate: ({ id, values }) => optimisticUpdate<CrmTask>(queryClient, [crmFamilies.tasks], id, values),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'tasks'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'task'),
   })
 }
 
@@ -507,19 +459,15 @@ export function useUpdateEmailMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmEmailMessage> }) => updateEmailMessage(id, values),
-    onMutate: ({ id, values }) => optimisticUpdate<CrmEmailMessage>(queryClient, [[...crmKeys.all, 'emails']], id, values),
+    onMutate: ({ id, values }) => optimisticUpdate<CrmEmailMessage>(queryClient, [crmFamilies.emails], id, values),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'emails'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.emailStageCounts() })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'email'),
   })
 }
 
 export function useCustomerMergePreviewsQuery(survivorId: string | null, loserIds: string[]) {
   return useQuery({
-    queryKey: [...crmKeys.all, 'customerMergePreviews', survivorId, loserIds] as const,
+    queryKey: crmKeys.customerMergePreviews(survivorId, loserIds),
     queryFn: () => Promise.all(loserIds.map((loserId) => previewCustomerMerge(survivorId!, loserId))),
     enabled: Boolean(survivorId && loserIds.length),
     staleTime: 0,
@@ -532,15 +480,13 @@ export function useMergeCustomersMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: mergeCustomers,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: crmKeys.all })
-    },
+    onSettled: () => refreshEverything(queryClient),
   })
 }
 
 export function useContactsByDomainQuery(domain: string | null) {
   return useQuery({
-    queryKey: [...crmKeys.all, 'contactsByDomain', domain ?? ''] as const,
+    queryKey: crmKeys.contactsByDomain(domain ?? ''),
     queryFn: () => fetchContactsByDomain(domain as string),
     enabled: !!domain,
     ...crmQueryDefaults,
@@ -552,7 +498,7 @@ export function useCreateCustomerMutation() {
   return useMutation({
     mutationFn: createCustomer,
     // A new customer changes pickers, customer lists, domain links and contacts.
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.all }),
+    onSettled: () => refreshEverything(queryClient),
   })
 }
 
@@ -561,7 +507,7 @@ export function useSetProspectEnabledMutation() {
   return useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => setProspectEnabled(id, enabled),
     // Changes the customer lists and every customer picker.
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.all }),
+    onSettled: () => refreshEverything(queryClient),
   })
 }
 
@@ -570,19 +516,9 @@ export function useUpdateCustomerMutation() {
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<Retailer> }) => updateRetailer(id, values),
     onMutate: ({ id, values }) =>
-      optimisticUpdate<Retailer>(queryClient, [[...crmKeys.all, 'retailers'], [...crmKeys.all, 'customerSegment']], id, values),
+      optimisticUpdate<Retailer>(queryClient, [crmFamilies.retailers, crmFamilies.customerSegment], id, values),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'retailers'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerSegment'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.customerSegmentCounts() })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-      // The brand feed drives every Customer column (name + logo) and the
-      // picker feed every customer dropdown; without these a rename or logo
-      // change keeps showing the old value until their stale times expire (#41).
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerBrands'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'customerPicker'] })
-    },
+    onSettled: () => refreshAfter(queryClient, 'customer'),
   })
 }
 
@@ -604,19 +540,12 @@ export function useUpdateContactMutation() {
       display &&
       optimisticUpdate<CrmContact>(
         queryClient,
-        [[...crmKeys.all, 'contactSegment'], [...crmKeys.all, 'allContacts'], [...crmKeys.all, 'ingestedContacts']],
+        [crmFamilies.contactSegment, crmFamilies.allContacts, crmFamilies.ingestedContacts],
         id,
         display,
       ),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedContacts'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'buyers'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'contactSegment'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'allContacts'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.contactSegmentCounts() })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'contact'),
   })
 }
 
@@ -626,14 +555,7 @@ export function useCreateContactMutation() {
     mutationFn: createContact,
     // Same surfaces as useUpdateContactMutation: a new contact changes every
     // contact list and the segment counts.
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedContacts'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'buyers'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'contactSegment'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'allContacts'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.contactSegmentCounts() })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'contact'),
   })
 }
 
@@ -641,14 +563,7 @@ export function useArchiveContactMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: archiveContact,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ingestedContacts'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'buyers'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'contactSegment'] })
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'allContacts'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.contactSegmentCounts() })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'contact'),
   })
 }
 
@@ -658,7 +573,7 @@ export function useMergeContactsMutation() {
     mutationFn: ({ keepId, dropId }: { keepId: string; dropId: string }) => mergeContacts(keepId, dropId),
     // A merge moves links across emails, meetings, notes, tasks and programs,
     // so refresh everything (same as the customer merge).
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.all }),
+    onSettled: () => refreshEverything(queryClient),
   })
 }
 
@@ -666,10 +581,7 @@ export function useCreateOpportunityMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createOpportunity,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'opportunities'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'opportunity'),
   })
 }
 
@@ -677,10 +589,7 @@ export function useArchiveOpportunityMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: archiveOpportunity,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'opportunities'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'opportunity'),
   })
 }
 
@@ -689,7 +598,7 @@ export function useArchiveCustomerMutation() {
   return useMutation({
     mutationFn: archiveCustomer,
     // Same surfaces as the customer merge: every customer-derived list.
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: crmKeys.all }),
+    onSettled: () => refreshEverything(queryClient),
   })
 }
 
@@ -697,10 +606,7 @@ export function useCreateTaskMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createTask,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'tasks'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'task'),
   })
 }
 
@@ -708,10 +614,7 @@ export function useDeleteNoteMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: deleteNote,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'notes'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'note'),
   })
 }
 
@@ -719,10 +622,7 @@ export function useDeleteTaskMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: deleteTask,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'tasks'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'task'),
   })
 }
 
@@ -730,10 +630,7 @@ export function useDeleteMeetingMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: deleteMeetingNote,
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'meetings'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'meeting'),
   })
 }
 
@@ -741,12 +638,9 @@ export function useSetOpportunityStageMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => setOpportunityStage(id, stage),
-    onMutate: ({ id, stage }) => optimisticUpdate<CrmOpportunity>(queryClient, [[...crmKeys.all, 'opportunities']], id, { stage }),
+    onMutate: ({ id, stage }) => optimisticUpdate<CrmOpportunity>(queryClient, [crmFamilies.opportunities], id, { stage }),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'opportunities'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'opportunity'),
   })
 }
 
@@ -754,9 +648,9 @@ export function useUpdateNoteMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmNote> }) => updateNote(id, values),
-    onMutate: ({ id, values }) => optimisticUpdate<CrmNote>(queryClient, [[...crmKeys.all, 'notes']], id, values),
+    onMutate: ({ id, values }) => optimisticUpdate<CrmNote>(queryClient, [crmFamilies.notes], id, values),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'notes'] }),
+    onSettled: () => refreshAfter(queryClient, 'note'),
   })
 }
 
@@ -765,9 +659,9 @@ export function useCreateNoteMutation() {
   return useMutation({
     mutationFn: (values: Partial<CrmNote>) => createNote(values),
     onSuccess: (note) => {
-      prependMatchingLists<CrmNote>(queryClient, [...crmKeys.all, 'notes'], note)
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
+      prependMatchingLists<CrmNote>(queryClient, crmFamilies.notes, note)
     },
+    onSettled: () => refreshAfter(queryClient, 'note'),
   })
 }
 
@@ -775,7 +669,8 @@ export function useCreateIgnoreRuleMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (values: Partial<CrmIgnoreRule>) => createIgnoreRule(values),
-    onSuccess: (rule) => prependMatchingLists<CrmIgnoreRule>(queryClient, [...crmKeys.all, 'ignoreRules'], rule),
+    onSuccess: (rule) => prependMatchingLists<CrmIgnoreRule>(queryClient, crmFamilies.ignoreRules, rule),
+    onSettled: () => refreshAfter(queryClient, 'ignoreRule'),
   })
 }
 
@@ -786,11 +681,11 @@ export function useDeleteIgnoreRuleMutation() {
     // Drop the row only after the delete resolved (never optimistically —
     // issue #38 rule); deleting a rule does not un-skip what it skipped.
     onSuccess: (_result, id) => {
-      queryClient.setQueriesData<CrmIgnoreRule[]>({ queryKey: [...crmKeys.all, 'ignoreRules'] }, (rows) =>
+      queryClient.setQueriesData<CrmIgnoreRule[]>({ queryKey: crmFamilies.ignoreRules }, (rows) =>
         rows?.filter((rule) => rule.id !== id),
       )
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'ignoreRules'] }),
+    onSettled: () => refreshAfter(queryClient, 'ignoreRule'),
   })
 }
 
@@ -798,7 +693,7 @@ export function useUpdateDepartmentMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmDepartment> }) => updateDepartment(id, values),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'departments'] }),
+    onSettled: () => refreshAfter(queryClient, 'department'),
   })
 }
 
@@ -807,9 +702,9 @@ export function useCreateDepartmentMutation() {
   return useMutation({
     mutationFn: (values: Partial<CrmDepartment>) => createDepartment(values),
     onSuccess: (department) => {
-      prependMatchingLists<CrmDepartment>(queryClient, [...crmKeys.all, 'departments'], department)
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'departments'] })
+      prependMatchingLists<CrmDepartment>(queryClient, crmFamilies.departments, department)
     },
+    onSettled: () => refreshAfter(queryClient, 'department'),
   })
 }
 
@@ -818,9 +713,9 @@ export function useUpdateMeetingMutation() {
   return useMutation({
     mutationFn: ({ id, values }: EditWithDisplay<CrmMeetingNote>) => updateMeetingNote(id, values),
     onMutate: async ({ id, display }) =>
-      display && optimisticUpdate<CrmMeetingNote>(queryClient, [[...crmKeys.all, 'meetings']], id, display),
+      display && optimisticUpdate<CrmMeetingNote>(queryClient, [crmFamilies.meetings], id, display),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'meetings'] }),
+    onSettled: () => refreshAfter(queryClient, 'meeting'),
   })
 }
 
@@ -828,21 +723,18 @@ export function useUpdateApprovalMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmLicensorApprovalThread> }) => updateApprovalThread(id, values),
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'approvals'] })
-      void queryClient.invalidateQueries({ queryKey: crmKeys.stats() })
-    },
+    onSettled: () => refreshAfter(queryClient, 'approval'),
   })
 }
 
 export function useDefunctContactsQuery() {
-  return useQuery({ queryKey: [...crmKeys.all, 'defunctContacts'] as const, queryFn: fetchDefunctContacts, ...crmQueryDefaults })
+  return useQuery({ queryKey: crmKeys.defunctContacts(), queryFn: fetchDefunctContacts, ...crmQueryDefaults })
 }
 
 export function useSetContactDefunctMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: DefunctReason | null }) => setContactDefunct(id, reason),
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: [...crmKeys.all, 'defunctContacts'] }),
+    onSettled: () => refreshAfter(queryClient, 'defunctContact'),
   })
 }
