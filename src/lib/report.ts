@@ -6,9 +6,11 @@
 // id from the verified sign-in, so a browser cannot claim to be someone else.
 //
 // Reporting never shows anything to staff and never throws. A report that
-// cannot be delivered is dropped.
+// cannot be delivered is dropped. The cleaning rules live in
+// shared/crm-rules/error-report.mjs, because the receiver applies them again.
 import { MutationCache, QueryCache, type QueryKey } from '@tanstack/react-query'
 import { readBuildLabel } from '@/components/app/buildLabel'
+import { WITHHELD_MESSAGE, cleanReport } from '../../shared/crm-rules/error-report.mjs'
 
 /**
  * Where reports go. Null means nobody receives them yet: nothing is sent, kept
@@ -17,8 +19,6 @@ import { readBuildLabel } from '@/components/app/buildLabel'
 export const CLIENT_ERROR_URL: string | null = null
 
 const MAX_REPORTS_PER_PAGE_LOAD = 10
-const MAX_MESSAGE = 200
-const MAX_INPUT = 2_000
 const KEPT_REPORT_KEY = 'popcrm_kept_error_report'
 
 /**
@@ -37,73 +37,15 @@ interface ReportingOptions {
   getToken: () => Promise<string | null>
 }
 
-/** Remove anything that could identify a person or record, then shorten. */
-export function redact(text: string): string {
-  return (
-    text
-      .slice(0, MAX_INPUT)
-      // Quoted text first: it may hold spaces, so later rules would miss parts.
-      // A quote that never closes hides the rest. An apostrophe inside a word
-      // is not a quote.
-      .replace(/"[^"]*(?:"|$)|`[^`]*(?:`|$)|“[^”]*(?:”|$)|«[^»]*(?:»|$)/g, '[text]')
-      .replace(/(?<!\w)['‘].*?(?:['’](?!\w)|$)/gs, '[text]')
-      // Postgres "Key (email)=(value)".
-      .replace(/=\s*\([^)]*(?:\)|$)/g, '=[text]')
-      .replace(/\S*@\S*/g, '[email]')
-      // Address queries and fragments can hold search text or tokens.
-      .replace(/(\bhttps?:\/\/[^\s?#]*)[?#]\S*/gi, '$1')
-      // Record ids, tokens and other long mixed strings.
-      .replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '[id]')
-      .replace(/[\w.+=-]{24,}/g, (word) => (/\d/.test(word) ? '[id]' : word))
-      // Phone, order and account numbers, with or without separators.
-      .replace(/\+?\d(?:[\s().-]*\d){4,}/g, '[number]')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, MAX_MESSAGE)
-  )
-}
-
 function field(value: unknown, key: string): string {
   if (value === null || typeof value !== 'object') return ''
   const found = (value as Record<string, unknown>)[key]
   return typeof found === 'string' ? found : ''
 }
 
-const DATABASE_CODE = /^(?:[0-9A-Z]{5}|PGRST\w+)$/
-// Codes whose text the database server writes itself: connection, resources,
-// timeouts, missing tables or functions. PGRST1xx is left out: it repeats the
-// request, which can hold search text.
-const SERVER_WRITTEN_CODE = /^(?:PGRST[023]\w+|(?:08|53|57|58|XX)\w{3}|42(?!501)\w{3})$/
-
-function messageOf(error: unknown, code: string): string {
-  if (error instanceof PrivateMessageError) return '[message withheld]'
-  // Our own database functions raise sentences with an unquoted customer name in
-  // them, which no pattern can recognise. The code and area still say what failed.
-  if (DATABASE_CODE.test(code) && !SERVER_WRITTEN_CODE.test(code)) return '[database message withheld]'
-  return redact(typeof error === 'string' ? error : field(error, 'message')) || '[no message]'
-}
-
-function identifier(value: string, fallback: string): string {
-  return /^[A-Za-z][\w.:-]{0,79}$/.test(value) ? value : fallback
-}
-
-/** The page address without its query. A part that is not a plain word may be a record. */
-function pagePath(): string {
-  return window.location.pathname
-    .split('/')
-    .slice(0, 6)
-    .map((part) => (/^[a-z-]{0,30}$/.test(part) ? part : ':id'))
-    .join('/')
-}
-
-function describe(area: string, error: unknown) {
-  const code = field(error instanceof PrivateMessageError ? error.cause : error, 'code')
-  return {
-    area: identifier(area, 'unknown'),
-    name: identifier(field(error, 'name'), 'Error'),
-    ...(/^\w{1,40}$/.test(code) ? { code } : {}),
-    message: messageOf(error, code),
-  }
+function messageOf(error: unknown): string {
+  if (error instanceof PrivateMessageError) return WITHHELD_MESSAGE
+  return typeof error === 'string' ? error : field(error, 'message')
 }
 
 function createReporter(url: string, getToken: ReportingOptions['getToken']) {
@@ -140,11 +82,19 @@ function createReporter(url: string, getToken: ReportingOptions['getToken']) {
         if (seenErrors.has(error)) return
         seenErrors.add(error)
       }
-      const failure = describe(area, error)
+      const { path, commit, ...failure } = cleanReport({
+        area,
+        name: field(error, 'name'),
+        code: field(error instanceof PrivateMessageError ? error.cause : error, 'code'),
+        message: messageOf(error),
+        path: window.location.pathname,
+        commit: readBuildLabel()?.commit,
+      })
+      // Without the page: the same failure on every page is still one failure.
       const key = JSON.stringify(failure)
       if (seenReports.has(key)) return
       seenReports.add(key)
-      void deliver(JSON.stringify({ ...failure, path: pagePath(), commit: readBuildLabel()?.commit ?? null }))
+      void deliver(JSON.stringify({ ...failure, path, commit }))
     },
     async sendKept() {
       try {

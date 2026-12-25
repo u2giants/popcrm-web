@@ -16,7 +16,6 @@ import {
   createReportingCaches,
   PrivateMessageError,
   reactErrorHandlers,
-  redact,
   reportError,
   reportUnhandledErrors,
   sendKeptReport,
@@ -46,38 +45,6 @@ afterEach(() => {
   startReporting({ url: null, getToken: async () => null })
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-})
-
-describe('redact', () => {
-  it.each([
-    ['no access for jane.doe@shop.example today', 'no access for [email] today'],
-    ['duplicate key violates "contact_email_key"', 'duplicate key violates [text]'],
-    ["customer 'Macy's East' is missing", 'customer [text] is missing'],
-    ['bad value “Acme Stores” here', 'bad value [text] here'],
-    ['bad value ‘Acme Stores’ here', 'bad value [text] here'],
-    ['bad value `Acme Stores` here', 'bad value [text] here'],
-    ['bad value "Acme Stores never closed', 'bad value [text]'],
-    ["bad value 'Acme Stores never closed", 'bad value [text]'],
-    ['Key (name)=(Acme Stores) already exists', 'Key (name)=[text] already exists'],
-    ['call +1 (212) 555-0100 now', 'call [number] now'],
-    ['order 1234567 failed', 'order [number] failed'],
-    ['row 6f1c2b1e-0d5b-4b7e-9a39-2f8f6f0f7a11 failed', 'row [id] failed'],
-    ['token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl', 'token [id]'],
-    ['https://crm.example/a.js?q=acme#x failed', 'https://crm.example/a.js failed'],
-  ])('removes addresses and quoted values: %s', (input, expected) => {
-    expect(redact(input)).toBe(expected)
-  })
-
-  it('keeps ordinary error text readable', () => {
-    const text = "Can't read properties of undefined. AI request failed: 500"
-    expect(redact(text)).toBe(text)
-  })
-
-  it('is short and one line, even for a huge message', () => {
-    const cleaned = redact('first\nsecond '.repeat(100_000))
-    expect(cleaned.length).toBeLessThanOrEqual(200)
-    expect(cleaned).not.toContain('\n')
-  })
 })
 
 describe('reportError', () => {

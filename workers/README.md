@@ -77,7 +77,7 @@ longer than that. A meeting it could not finish stays saved for a timer run.
 `GET /health` and each command's first log line name the commit the image was
 built from (`unknown` when run straight from a checkout).
 
-Both public POST routes stop buffering at a configurable raw-byte ceiling:
+The Opportunity Chat and Fireflies routes stop buffering at a configurable raw-byte ceiling:
 
 - Opportunity Chat: `OPPORTUNITY_CHAT_MAX_BODY_BYTES` (default `65536`)
 - Fireflies: `FIREFLIES_MAX_BODY_BYTES` (default `1048576`)
@@ -87,6 +87,14 @@ One byte over the applicable limit returns HTTP 413 `payload_too_large`;
 malformed JSON returns HTTP 400 `invalid_json`. Rejected requests do not reach
 CRM reads, Fireflies processing, or paid AI calls. Fireflies HMAC verification
 runs over the exact raw bytes before JSON parsing.
+
+`POST /s/client-error` receives failure reports from the website (issue #138). It
+needs a signed-in person with CRM access, takes at most 8 KB and 60 reports a
+minute per person, and checks at most five sign-ins at once so a flood cannot
+slow the webhook. It answers 204 and writes one JSON log line with
+`"event":"client_error"`. The person comes from the verified sign-in, never from
+the report. The text is cleaned again with `shared/crm-rules/error-report.mjs`,
+the same rules the website uses. Refused reports are not logged.
 
 `GET /health` performs a bounded read of the active CRM email workload.
 It returns HTTP 200 only when Supabase is reachable, the expected table exists,
