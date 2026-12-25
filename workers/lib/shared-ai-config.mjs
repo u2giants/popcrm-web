@@ -41,11 +41,32 @@ export function unsealApiKey(sealed, secret) {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8').trim()
 }
 
+/**
+ * @typedef {object} SharedAiSnapshot
+ * @property {number} fetchedAt
+ * @property {Map<string, any>} assignments rows by feature key
+ * @property {any[]} pool
+ * @property {Map<string, string>} keys provider keys by provider id
+ * @property {any[] | null} providerRules
+ */
+
+/**
+ * @returns {{
+ *   refresh: () => Promise<SharedAiSnapshot | null>,
+ *   reset: () => void,
+ *   getFeatureModel: (featureKey: string) => Promise<string | null>,
+ *   getKey: (providerId: string) => Promise<string | null>,
+ *   getProviderRules: () => Promise<any[] | null>,
+ * }}
+ */
 export function createSharedAiConfigReader({ loadRpc, getSecret = () => process.env.AI_KEY_ENCRYPTION_SECRET || '' }) {
+  /** @type {SharedAiSnapshot | null} */
   let lastGood = null
   let nextRefreshAt = 0
+  /** @type {Promise<SharedAiSnapshot | null> | null} */
   let inFlight = null
 
+  /** @returns {SharedAiSnapshot} */
   function buildSnapshot(payload) {
     const assignments = new Map()
     for (const row of payload?.assignments ?? []) {

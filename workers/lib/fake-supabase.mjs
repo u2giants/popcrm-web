@@ -279,6 +279,12 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
     // Queue an error result for the next query executed against `schema.table`.
     // Pass { op: 'update' } (or 'insert'/'upsert'/'select'/'rpc') to fail only
     // that kind of query.
+    /**
+     * @param {string} schema
+     * @param {string} table
+     * @param {string} [message]
+     * @param {{ op?: string, code?: string }} [options]
+     */
     failNext(schema, table, message = 'injected failure', { op, code } = {}) {
       queuedFailures.set(`${schema}.${table}`, { message, ...(op && { op }), ...(code && { code }) })
     },

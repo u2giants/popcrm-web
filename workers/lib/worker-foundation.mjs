@@ -57,6 +57,7 @@ export async function isValidFirefliesSignature(rawBody, signature, secret) {
   return received.length === expected.length && timingSafeEqual(received, expected)
 }
 
+/** @returns {{ error?: string, skipped?: string, event?: string, meetingId?: string, transcript?: any, version?: 'v1' | 'v2' }} */
 export function normalizeFirefliesWebhookPayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return { error: 'invalid_payload' }
@@ -120,6 +121,7 @@ export function parsePositiveIntegerSetting(name, value, defaultValue) {
   return parsed
 }
 
+/** @returns {{ opportunityChat: number, fireflies: number }} */
 export function resolveHttpBodyLimits(env = process.env) {
   return {
     opportunityChat: parsePositiveIntegerSetting(
@@ -135,8 +137,9 @@ export function resolveHttpBodyLimits(env = process.env) {
   }
 }
 
+/** @returns {Record<keyof typeof UPSTREAM_DEFAULTS, number>} */
 export function resolveUpstreamSettings(env = process.env) {
-  const settings = {}
+  const settings = /** @type {Record<keyof typeof UPSTREAM_DEFAULTS, number>} */ ({})
   for (const [name, defaultValue] of Object.entries(UPSTREAM_DEFAULTS)) {
     settings[name] = parsePositiveIntegerSetting(name, env[name], defaultValue)
   }
@@ -167,6 +170,7 @@ function supabaseKeyKind(key) {
 // requests made for a signed-in person. A blank setting counts as not set. Until
 // SUPABASE_PUBLISHABLE_KEY is set, those requests keep using the server key (#127).
 // Errors name the setting, never its value.
+/** @returns {{ serverKey: string | undefined, publishableKey: string | undefined }} */
 export function resolveSupabaseKeys(env = process.env) {
   const read = (name) => (typeof env[name] === 'string' ? env[name].trim() : '')
   const serverName = SERVER_KEY_NAMES.find(read)
@@ -229,6 +233,9 @@ function sleep(delayMs) {
 // covered the headers, so a stalled download aborts instead of hanging the
 // run past its stated time limit (workers/README.md). Non-body properties
 // pass straight through.
+/**
+ * @returns {Pick<Response, 'ok' | 'status' | 'headers' | 'body'> & Record<'json' | 'text' | 'arrayBuffer' | 'blob' | 'formData' | 'bytes', () => Promise<any>>}
+ */
 function withBodyDeadline(response, { operation, timeoutMs, controller }) {
   const readUnderDeadline = async (method) => {
     const timer = setTimeout(() => {
@@ -342,6 +349,11 @@ export class HttpBodyError extends Error {
   }
 }
 
+/**
+ * @param {any} request
+ * @param {{ maxBytes?: number, beforeParse?: (rawBody: Buffer) => void | Promise<void> }} [options]
+ * @returns {Promise<{ rawBody: Buffer, body: any }>}
+ */
 export function readJsonBody(request, { maxBytes, beforeParse } = {}) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
     throw new Error('maxBytes must be a positive integer')
@@ -411,6 +423,7 @@ export function readJsonBody(request, { maxBytes, beforeParse } = {}) {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+/** @returns {Promise<{ status: number, error?: string, userId?: string, profileId?: string }>} */
 export async function authorizeCrmUser(token, { verifyToken, loadProfile }) {
   if (!token) return { status: 401, error: 'unauthorized' }
   const user = await verifyToken(token)
@@ -426,6 +439,7 @@ export async function authorizeCrmUser(token, { verifyToken, loadProfile }) {
   return { status: 200, userId: user.id, profileId: profile.id }
 }
 
+/** @returns {{ error?: string, opportunityId?: string, question?: string }} */
 export function parseOpportunityChatPayload(rawBody) {
   let payload
   try {
@@ -439,13 +453,14 @@ export function parseOpportunityChatPayload(rawBody) {
   return { opportunityId, question }
 }
 
+/** @returns {Promise<{ status: number, body: { error?: string, answer?: any } }>} */
 export async function handleOpportunityChatRequest({
   authorization,
   rawBody,
   verifyToken,
   loadProfile,
   chat,
-  logDenied = () => {},
+  logDenied = /** @type {(details: { status: number, userId: string | null }) => void} */ (() => {}),
 }) {
   const token = String(authorization || '').startsWith('Bearer ')
     ? String(authorization).slice(7).trim()
@@ -463,6 +478,7 @@ export async function handleOpportunityChatRequest({
   return { status: 200, body: { answer } }
 }
 
+/** @returns {{ name: string, code: string | undefined, status: number | undefined }} */
 export function safeWorkerErrorDetails(error) {
   return {
     name: typeof error?.name === 'string' ? error.name : 'Error',
@@ -485,6 +501,10 @@ export function createUserScopedSupabaseClient({
   })
 }
 
+/**
+ * @param {Parameters<typeof handleOpportunityChatRequest>[0]
+ *   & { response: any, headers: Record<string, string>, log?: typeof log }} options
+ */
 export async function respondToOpportunityChatRequest({
   response,
   headers,
@@ -504,6 +524,24 @@ export async function respondToOpportunityChatRequest({
   response.end(JSON.stringify(result.body))
 }
 
+/**
+ * @typedef {object} GraphCursorStore
+ * @property {(cursorKey: string) => Promise<any>} load
+ * @property {(cursor: { cursorKey: string, mailbox: string, deltaLink: string, expectedVersion: number | null }) => Promise<any>} save
+ */
+
+/**
+ * @param {Record<string, any>} [overrides] test doubles
+ * @returns {{
+ *   fetch: typeof globalThis.fetch,
+ *   now: () => number,
+ *   readJsonBody: typeof readJsonBody,
+ *   validateSignature: typeof isValidFirefliesSignature,
+ *   verifyAccess: (client: any, token: string) => Promise<any>,
+ *   resolveCrmProfile: (client: any) => Promise<any>,
+ *   graphCursorStore: GraphCursorStore,
+ * }}
+ */
 export function createWorkerBoundaries(overrides = {}) {
   return {
     fetch: globalThis.fetch,
