@@ -37,36 +37,10 @@ permissions:
   contents: read
 
 jobs:
+  # The checks live in checks.yml, which pull requests also run (#137). No
+  # `secrets:` line here on purpose: the checks must never receive any.
   verify:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '26'
-          cache: 'npm'
-      - run: npm ci
-      # Catches an unmatched fi/done inside any run: block. Bash parses lazily,
-      # so a broken tail can sit in a workflow for months without a red run.
-      - name: Validate workflow shell blocks
-        run: ./scripts/check-workflow-shell.sh
-      - name: Prove the live-version check (matching passes, deliberately stale fails)
-        run: bash scripts/test-verify-live-version.sh
-      - name: Check that copied shared-db files stay out of releases
-        run: bash scripts/test-release-paths.sh
-      - name: Lint
-        run: npm run lint
-      # The suite must run here, not just on a developer's machine. A Vitest
-      # major once landed on main with no CI test execution at all because this
-      # job only linted and built.
-      - name: Test
-        run: npm test
-      - name: Typecheck and build
-        run: npm run build
-      # A commit number compiled into the code renames unchanged files, so every
-      # browser downloads them again after each release (#121).
-      - name: Check that file names do not depend on the commit number
-        run: node scripts/check-build-file-names.mjs
+    uses: ./.github/workflows/checks.yml
 
   # Advisory numbers in the run summary (#114): coverage, complexity, lint
   # warnings, unused exports. It must never stop or hold a release (owner ruling
