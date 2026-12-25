@@ -9,6 +9,12 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // No test may contact a live address (#145). The simulated browser would load
+    // the address of every <iframe>; the setup file refuses everything else.
+    setupFiles: ['./src/test/noNetwork.ts'],
+    environmentOptions: {
+      happyDOM: { settings: { navigation: { disableChildFrameNavigation: true } } },
+    },
     include: ['src/**/*.test.{ts,tsx}', 'workers/**/*.test.mjs', 'shared/**/*.test.mjs'],
     exclude: ['node_modules', 'dist', 'shared-db/**'],
     // Only `npm run test:coverage` measures coverage. Files no test loads count
