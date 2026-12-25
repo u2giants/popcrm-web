@@ -6,6 +6,7 @@
  * mail. Copying to a single row is still one manual edit, which does carry
  * over to that sender's other unassigned messages.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   swept: [] as string[],
 }))
 
+vi.mock('@/features/crm/api', () => ({ fetchEmailById: async () => null }))
 vi.mock('@/features/crm/queries', () => {
   const customers = [{ id: 'c1', name: 'Acme', domain: 'acme.example', routing_aliases: null }]
   const departments = [{ id: 'd1', name: 'Toys', retailer: 'c1' }]
@@ -55,6 +57,13 @@ vi.mock('@/features/crm/queries', () => {
 
 const { EmailRoutingPage } = await import('./EmailRoutingPage')
 
+const queryClient = new QueryClient()
+const page = () => (
+  <QueryClientProvider client={queryClient}>
+    <MemoryRouter><EmailRoutingPage /></MemoryRouter>
+  </QueryClientProvider>
+)
+
 const email = (n: number, department: string | null) =>
   ({
     id: `e${n}`,
@@ -74,7 +83,7 @@ const email = (n: number, department: string | null) =>
 /** Drags the first message's department down to the given row and lets go. */
 function dragDepartmentTo(index: number) {
   mocks.emails = [email(1, 'd1'), email(2, null), email(3, null)]
-  render(<MemoryRouter><EmailRoutingPage /></MemoryRouter>)
+  render(page())
   fireEvent.mouseDown(screen.getByRole('tab', { name: /needs department/i }))
   const first = screen.getByText('Message 1').closest('tr')!
   // Editable columns in order: customer, department, program, status.

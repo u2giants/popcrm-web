@@ -7,6 +7,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CrmStatusBadge } from '@/features/crm/components/CrmStatusBadge'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { ApprovalDrawer } from '@/features/crm/components/ApprovalDrawer'
 import { formatDate, relatedName, textOf } from '@/features/crm/format'
 import { listData, useApprovalsQuery } from '@/features/crm/queries'
@@ -22,7 +24,10 @@ export function ApprovalsPage() {
   // Defaults to Open — the same unresolved-thread predicate the Overview
   // "Approvals" card counts, so clicking through shows that exact number.
   const [scope, setScope] = useState<Scope>('open')
-  const [selected, select] = useRecordSelection<CrmLicensorApprovalThread>('approval', approvals)
+  const [selected, select, link] = useRecordSelection<CrmLicensorApprovalThread>('approval', approvals, {
+    list: approvalsQuery,
+    family: crmFamilies.approvals,
+  })
 
   const openCount = useMemo(() => approvals.filter((a) => !isApprovalResolved(a.stage)).length, [approvals])
   const filtered = useMemo(() => {
@@ -124,6 +129,7 @@ export function ApprovalsPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {approvalsQuery.isError ? (
         <ErrorState onRetry={() => void approvalsQuery.refetch()} />
       ) : (

@@ -20,6 +20,8 @@ import { ErrorState } from '@/components/app/states'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
+import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
+import { crmFamilies } from '@/features/crm/queryKeys'
 import { NoteDrawer } from '@/features/crm/components/NoteDrawer'
 import { label, relatedName, textOf } from '@/features/crm/format'
 import { customerPickerOptions, buildRetailerById } from '@/features/crm/pages/_shared'
@@ -40,7 +42,10 @@ export function NotesPage() {
   const opportunities = listData(opportunitiesQuery.data)
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
-  const [selected, select] = useRecordSelection<CrmNote>('note', notes)
+  const [selected, select, link] = useRecordSelection<CrmNote>('note', notes, {
+    list: notesQuery,
+    family: crmFamilies.notes,
+  })
   const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
 
   const filtered = useMemo(() => {
@@ -108,6 +113,7 @@ export function NotesPage() {
         />
       }
     >
+      <RecordLinkNotice link={link} />
       {notesQuery.isError ? (
         <ErrorState onRetry={() => void notesQuery.refetch()} />
       ) : (

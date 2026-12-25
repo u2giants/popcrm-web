@@ -636,6 +636,13 @@ export async function fetchCustomerSegment(segment: CustomerSegment, limit = -1)
   return rows.map(toRetailer)
 }
 
+/** One customer, or null once it is removed from CRM: this view leaves archived customers out. */
+export async function fetchCustomerById(id: string): Promise<Retailer | null> {
+  const { data, error } = await supabase.schema('api').from('crm_customer_list').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? toRetailer(data as Row) : null
+}
+
 export async function fetchCustomerSegmentCounts(): Promise<CustomerSegmentCounts> {
   const { data, error } = await supabase.schema("api").rpc('crm_customer_segment_counts')
   if (!error) {
@@ -1241,6 +1248,12 @@ export async function fetchEmailStagePage(stage: EmailStage | 'all', limit: numb
     .rpc('crm_email_routing_stage_page', { p_stage: stage, p_limit: limit, p_offset: offset })
   if (error) throw error
   return ((data ?? []) as Row[]).map(toEmail)
+}
+
+export async function fetchEmailById(id: string): Promise<CrmEmailMessage | null> {
+  const { data, error } = await supabase.schema('api').from('crm_email_routing_queue').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  return data ? toEmail(data as Row) : null
 }
 
 export async function updateEmailMessage(id: string, values: Partial<CrmEmailMessage>) {
