@@ -52,6 +52,10 @@ jobs:
         run: npm test
       - name: Typecheck and build
         run: npm run build
+      # A normal import of a chart from the main file puts the charting library in
+      # every page's first download (#149).
+      - name: Check that the first download stays small
+        run: ./scripts/check-entry-size.sh
       # A commit number compiled into the code renames unchanged files, so every
       # browser downloads them again after each release (#121).
       - name: Check that file names do not depend on the commit number
