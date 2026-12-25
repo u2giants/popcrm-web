@@ -5,6 +5,7 @@
  * is not DONE/CANCELED. The Tasks page defaults to the same Open predicate,
  * so clicking through shows that exact number; All shows every task.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -53,9 +54,11 @@ const { TasksPage } = await import('./TasksPage')
 
 function renderPage() {
   return render(
-    <MemoryRouter>
-      <TasksPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TasksPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
