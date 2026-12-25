@@ -151,15 +151,18 @@ describe('ContactDrawer customer list while editing (#186)', () => {
     return trigger
   }
 
+  // The box itself also reads "Unassigned" when there is no customer.
+  const unassignedRows = (trigger: HTMLElement) =>
+    screen.getAllByRole('button', { name: 'Unassigned' }).filter((button) => button !== trigger)
+
   it('shows Unassigned as the value, and lists it once, for a contact with no customer', () => {
-    openCustomerList(buyer, 'Unassigned')
-    // The trigger is hidden from the accessibility tree while its list is open.
-    expect(screen.getAllByRole('button', { name: 'Unassigned' })).toHaveLength(1)
+    const trigger = openCustomerList(buyer, 'Unassigned')
+    expect(unassignedRows(trigger)).toHaveLength(1)
   })
 
   it('lists Unassigned once for a contact with a customer, and choosing it clears the customer', () => {
     const trigger = openCustomerList({ ...buyer, retailer: customer } as unknown as CrmContact, 'Acme')
-    const rows = screen.getAllByRole('button', { name: 'Unassigned' })
+    const rows = unassignedRows(trigger)
     expect(rows).toHaveLength(1)
     fireEvent.click(rows[0])
     expect(trigger.textContent).toBe('Unassigned')
