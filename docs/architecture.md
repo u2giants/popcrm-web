@@ -140,6 +140,12 @@ reason. Only `administrator` and `sales` may write (database policy, mirrored by
 hiding the controls in `ContactDrawer`); every CRM user can read. Only the
 Contacts list shows the status and the "Hide defunct" toggle so far.
 
+Browser failures go through `src/lib/report.ts`, which cleans them before they
+leave the browser. Use `logError(area, error)` for a failure you handle. If the
+text you throw names a customer, contact or other record, throw
+`PrivateMessageError` instead of `Error`: staff still see the text and the report
+leaves it out. Nothing is sent while `CLIENT_ERROR_URL` is null (issue #138).
+
 Realtime frontend scaffolding lives in `src/features/crm/realtime.ts`. It listens
 for base-table changes, debounces bursty tables, and invalidates the relevant
 query keys so the app refetches browser-safe `api.crm_*` views instead of trying
@@ -224,7 +230,8 @@ target.
 | `src/lib/types.ts` | Frontend domain types/adapters used by components |
 | `src/features/crm/api.ts` | All Supabase view/RPC/table reads and writes |
 | `src/features/crm/queries.ts` | TanStack Query keys, full/segmented read hooks, mutation hooks, Fireflies health query |
-| `src/features/crm/realtime.ts` | Debounced Supabase Realtime invalidation scaffold |
+| `src/features/crm/realtime.ts` | Debounced Supabase Realtime invalidation scaffold. Reports a lost connection once and reloads open lists when it returns |
+| `src/lib/report.ts` | Cleans browser failures and sends them to the maintainers. The one place that decides what may leave the browser |
 | `src/features/crm/constants.ts` | Enums, stage lists, tone/status helpers |
 | `src/features/crm/format.ts` | Display formatters: `label()`, `formatDate()`, `relatedName()`, etc. |
 | `src/features/crm/useRecordSelection.ts` | URL-param-backed record selection (deep links) |
