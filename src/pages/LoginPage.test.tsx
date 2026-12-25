@@ -9,6 +9,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const login = vi.fn()
+const { reportError } = vi.hoisted(() => ({ reportError: vi.fn() }))
+
+vi.mock('@/lib/report', () => ({ reportError }))
 
 vi.mock('@/auth/auth', () => ({
   useAuth: () => ({ login, loginWithMicrosoft: vi.fn() }),
@@ -25,6 +28,7 @@ function submit() {
 
 beforeEach(() => {
   login.mockReset()
+  reportError.mockReset()
 })
 
 afterEach(cleanup)
@@ -36,10 +40,13 @@ describe('LoginPage error text (#58)', () => {
     submit()
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Wrong email or password.'))
+    expect(reportError).not.toHaveBeenCalled()
   })
 
   it('reports an outage instead of blaming the password', async () => {
-    login.mockRejectedValue(new TypeError('fetch failed'))
+    const outage = new TypeError('fetch failed')
+    login.mockRejectedValue(outage)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
 
     submit()
 
@@ -47,6 +54,7 @@ describe('LoginPage error text (#58)', () => {
       expect(screen.getByRole('alert').textContent).toBe('Sign-in is not working right now. Try again in a moment.'),
     )
     expect(screen.queryByText('Wrong email or password.')).toBeNull()
+    expect(reportError).toHaveBeenCalledWith('LoginPage.signIn', outage)
   })
 
   it('reports a server error instead of blaming the password', async () => {

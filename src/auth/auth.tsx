@@ -291,7 +291,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     gateRef.current.invalidate()
     forgetHeldProfile()
     try {
-      await supabase.auth.signOut()
+      // Supabase returns most failures instead of throwing them, and then keeps
+      // the session in the browser: the next reload would sign the person in again.
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
     } finally {
       stopImpersonation()
       setRealUser(null)

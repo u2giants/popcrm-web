@@ -18,6 +18,8 @@ let authCallback: AuthCallback = () => {}
 let profileResolvers: Array<(value: { data: unknown; error: unknown }) => void> = []
 let profileMode: 'immediate' | 'deferred' | 'fail' = 'immediate'
 
+const signOut = vi.fn<() => Promise<{ error: unknown }>>(() => Promise.resolve({ error: null }))
+
 let profileRoles: string[] = ['sales']
 // The sign-in the returned profile belongs to. Real accounts never share one
 // value between the profile id and the sign-in id, so neither may these tests.
@@ -45,7 +47,7 @@ vi.mock('@/lib/supabase', () => ({
         authCallback = cb
         return { data: { subscription: { unsubscribe: vi.fn() } } }
       },
-      signOut: vi.fn(() => Promise.resolve({ error: null })),
+      signOut: () => signOut(),
     },
     schema: () => ({ rpc }),
   },
@@ -407,6 +409,19 @@ describe('loaded data when the signed-in person changes (#139)', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(stored()).toEqual([])
+  })
+
+  it('sign-out passes on the failure Supabase returns, with the screen already cleared', async () => {
+    await renderSignedIn()
+    const outage = { name: 'AuthRetryableFetchError', status: 503 }
+    signOut.mockResolvedValueOnce({ error: outage })
+    let failure: unknown = null
+    await act(async () => {
+      await auth.logout().catch((error: unknown) => { failure = error })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(failure).toBe(outage)
+    expect(screen.getByText('signed out')).toBeTruthy()
   })
 
   it('sign-out completes when storage is blocked', async () => {
