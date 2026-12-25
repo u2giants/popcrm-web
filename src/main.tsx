@@ -4,10 +4,32 @@ import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import App from './App.tsx'
+import {
+  CLIENT_ERROR_URL,
+  createReportingCaches,
+  reactErrorHandlers,
+  reportUnhandledErrors,
+  sendKeptReport,
+  startReporting,
+} from '@/lib/report'
+import { supabase } from '@/lib/supabase'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
+// Tell the maintainers when something breaks (issue #138). Development stays
+// silent: the receiver accepts only the production and preview sites.
+startReporting({
+  url: import.meta.env.PROD ? CLIENT_ERROR_URL : null,
+  getToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
+})
+reportUnhandledErrors(window)
+supabase.auth.onAuthStateChange((event) => {
+  // Supabase holds its session lock during this callback, so read the session later.
+  if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') setTimeout(sendKeptReport, 0)
+})
+
 const queryClient = new QueryClient({
+  ...createReportingCaches(),
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -30,7 +52,7 @@ const ChartProbe = import.meta.env.DEV
   : null
 const isChartProbe = ChartProbe !== null && window.location.pathname === '/__charts'
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!, reactErrorHandlers).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>

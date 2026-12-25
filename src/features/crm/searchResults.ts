@@ -1,3 +1,6 @@
+import { logError } from '@/lib/errors'
+import { PrivateMessageError } from '@/lib/report'
+
 export type SearchQueryResult<T> = {
   data: T[] | null
   error: unknown
@@ -5,7 +8,8 @@ export type SearchQueryResult<T> = {
 
 export function rowsOrReport<T>(group: string, result: SearchQueryResult<T>): T[] {
   if (result.error) {
-    console.error(`CommandSearch: ${group} query failed`, result.error)
+    // A database error can repeat the search text, so its message stays in this browser.
+    logError(`CommandSearch.${group}`, new PrivateMessageError(`${group} search failed`, { cause: result.error }))
     return []
   }
   return result.data ?? []
