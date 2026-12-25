@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { supabase, signInWithMicrosoft } from '@/lib/supabase'
 import { rememberSignInDestination, takeSignInDestination } from './signInDestination'
 import { createRefreshGate } from './refreshGate'
+import { logError } from '@/lib/errors'
 import type { AdminUserSummary, AppUser } from '@/lib/types'
 
 interface AuthState {
@@ -151,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // and retry once after a short delay (#42, #126). A failed retry waits for
       // the next auth event, so an outage cannot spin. Only a user with no
       // prior profile degrades; that case also waits for the next auth event.
-      console.error('auth: current_user_profile failed', error)
+      logError('auth.profile', error)
       if (!gate.accepts(token, sessionUserId)) return
       const held = heldProfileRef.current
       if (held?.authUserId !== session.user.id) {
