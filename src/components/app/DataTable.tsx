@@ -658,7 +658,7 @@ export function DataTable<T>({
       // skips the re-render instead of re-running on every mouse move (#46).
       if (!Number.isNaN(idx)) setFill((f) => (f && f.throughIndex !== idx ? { ...f, throughIndex: idx } : f))
     }
-    async function onUp() {
+    async function finishFill() {
       stopFill.current?.()
       const f = fillRef.current
       setFill(null)
@@ -685,6 +685,10 @@ export function DataTable<T>({
       }))
       reportManyRowSave(result, fillLabel(col, pageRows[startIndex], f.value), 'DataTable.onFillDown')
       reportSkippedRows(skipped)
+    }
+    function onUp() {
+      // onCellEdit reports a failed single edit; reportManyRowSave the rest.
+      void finishFill()
     }
     stopFill.current = () => {
       window.removeEventListener('mousemove', onMove)

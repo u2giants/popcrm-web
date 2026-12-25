@@ -4,7 +4,7 @@ import { useAuth } from '@/auth/auth'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { errorCode } from '@/lib/errors'
+import { errorCode, logError } from '@/lib/errors'
 
 export function LoginPage() {
   const { login, loginWithMicrosoft } = useAuth()
@@ -13,7 +13,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.SubmitEvent) {
     e.preventDefault()
     setBusy(true)
     setError(null)
@@ -23,11 +23,12 @@ export function LoginPage() {
       // Only Supabase's invalid_credentials means the user typed something
       // wrong; any other failure (outage, network) must not claim it was the
       // password (#58).
-      setError(
-        errorCode(error) === 'invalid_credentials'
-          ? 'Wrong email or password.'
-          : 'Sign-in is not working right now. Try again in a moment.',
-      )
+      if (errorCode(error) === 'invalid_credentials') {
+        setError('Wrong email or password.')
+      } else {
+        logError('LoginPage.signIn', error)
+        setError('Sign-in is not working right now. Try again in a moment.')
+      }
     } finally {
       setBusy(false)
     }
