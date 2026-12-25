@@ -191,6 +191,22 @@ async function fetchAllRows(buildQuery, { keyColumn = 'id', pageSize = ROW_PAGE_
 // cheap, short enough that live ingest still picks up an edit made minutes ago.
 const REFERENCE_TTL_MS = 60_000
 const referenceCache = new Map()
+
+// A shared lookup table could not be read. Every message is matched against
+// these tables, so this is never one message's own failure: a batch run stops.
+class SharedTableError extends Error {
+  constructor(cause) {
+    super(cause.message, { cause })
+    this.name = 'SharedTableError'
+  }
+}
+
+function cachedSharedTable(key, load) {
+  return cachedReference(key, async () => {
+    try { return await load() } catch (error) { throw new SharedTableError(error) }
+  })
+}
+
 async function cachedReference(key, load) {
   const now = Date.now()
   const hit = referenceCache.get(key)
@@ -351,7 +367,7 @@ function pickUniqueBest(scoredRows, threshold) {
 // match, the name match and the AI fallback. The array is cached: callers must
 // not sort or change it in place.
 function activeCustomers() {
-  return cachedReference('customers:active', () => fetchAllRows(() =>
+  return cachedSharedTable('customers:active', () => fetchAllRows(() =>
     core('customer').select('id,name,domain,routing_aliases,customer_status').in('customer_status', CUSTOMERS)))
 }
 
@@ -387,7 +403,7 @@ function soleOwner(domain, owners, domainsOf, matches = domainMatches) {
 }
 
 async function matchRetailerByAlias(normalizedSubject) {
-  const rows = await cachedReference('customers:aliases', () => fetchAllRows(() => core('customer')
+  const rows = await cachedSharedTable('customers:aliases', () => fetchAllRows(() => core('customer')
     .select('id,name,routing_aliases')
     .in('customer_status', CUSTOMERS)
     .not('routing_aliases', 'is', null)))
@@ -421,7 +437,7 @@ async function matchRetailerBySubjectHistory(normalizedSubject) {
 // Customer id -> its own order-number patterns. Inactive customers count too,
 // because subject history can route to one, so activeCustomers() cannot serve.
 function customerOrderPatterns() {
-  return cachedReference('customers:order-patterns', async () => new Map(
+  return cachedSharedTable('customers:order-patterns', async () => new Map(
     (await fetchAllRows(() => core('customer').select('id,so_patterns').not('so_patterns', 'is', null)))
       .map((r) => [r.id, r.so_patterns])))
 }
@@ -433,7 +449,7 @@ async function orderPatternsFor(retailer) {
 // Every program in id order, closed ones included: a PO still matches after its
 // program closes.
 function allPrograms() {
-  return cachedReference('programs', () => fetchAllRows(() => crm('opportunity')
+  return cachedSharedTable('programs', () => fetchAllRows(() => crm('opportunity')
     .select('id,name,stage,company_id,department_id,sales_order_number,production_po_number,import_po_number')))
 }
 
@@ -444,7 +460,7 @@ function isOpenProgram(program) {
 
 // Department id -> the customer it belongs to.
 function departmentCompanies() {
-  return cachedReference('departments:company', async () => new Map(
+  return cachedSharedTable('departments:company', async () => new Map(
     (await fetchAllRows(() => crm('department').select('id,company_id'))).map((r) => [r.id, r.company_id])))
 }
 
@@ -452,7 +468,7 @@ function departmentCompanies() {
 // Map does not, so keys are lower case; look them up in lower case.
 const CONTACT_ID_BATCH = 100
 function departmentLinksByAddress() {
-  return cachedReference('contacts:department-links', async () => {
+  return cachedSharedTable('contacts:department-links', async () => {
     const linksByContact = new Map()
     for (const link of await fetchAllRows(() => core('contact_company')
       .select('id,contact_id,company_id,crm_department_id')
@@ -813,7 +829,7 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   const bodyAddresses = extractAddresses(bodyText)
   const allAddresses = [...new Set([...addresses, ...bodyAddresses])].map((x) => x.toLowerCase())
 
-  const ignoreRules = await cachedReference('ignore_rules', fetchIgnoreRules)
+  const ignoreRules = await cachedSharedTable('ignore_rules', fetchIgnoreRules)
   if (matchingSubjectRule(ignoreRules, subject)) return { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }
 
   let retailer = null
@@ -1265,46 +1281,65 @@ export function buildRerouteWrite(updateBuilder, row) {
   return row.company_id ? query.eq('company_id', row.company_id) : query.is('company_id', null)
 }
 
-export async function runReroute({ fetchRows, routeMessage, updateRow, log = console.log, warn = console.warn }) {
+// This many failures in a row mean the database or network is down, not that
+// single messages are bad: stop instead of failing through thousands of rows.
+const REROUTE_FAILURE_STREAK_LIMIT = 25
+
+export async function runReroute({ fetchRows, routeMessage, updateRow, refreshSummary, log = console.log, warn = console.warn }) {
   const rows = await fetchRows()
   let updated = 0
   let changedUnderneath = 0
   let evaluated = 0
   let failed = 0
+  let failuresInARow = 0
+  // Improved programs are collected while walking and summarised once each
+  // after the loop: 40 improved messages of one program cost one paid
+  // summary, not 40.
+  const improvedPrograms = new Set()
   for (const row of rows) {
-    const route = await routeMessage(row)
     evaluated += 1
-    const recheck = row.routing_status === 'SKIPPED'
-    // Unassigned mail without a customer domain leaves Needs company; mail a
-    // person already gave a company is never demoted, and a manual company
-    // choice is never moved.
-    const demote = !row.company_id && route.routing_method === NO_CUSTOMER_DOMAIN && row.routing_status === 'UNROUTED'
-    const apply = recheck ? route.routing_status !== 'SKIPPED' : demote || mayReroute(row, route)
-    if (apply) {
-      try {
+    try {
+      const route = await routeMessage(row)
+      const recheck = row.routing_status === 'SKIPPED'
+      // Unassigned mail without a customer domain leaves Needs company; mail a
+      // person already gave a company is never demoted, and a manual company
+      // choice is never moved.
+      const demote = !row.company_id && route.routing_method === NO_CUSTOMER_DOMAIN && row.routing_status === 'UNROUTED'
+      const apply = recheck ? route.routing_status !== 'SKIPPED' : demote || mayReroute(row, route)
+      if (apply) {
         const written = await updateRow(row, route)
-        if (written > 0) updated += 1
-        else if (written === 0) changedUnderneath += 1
-      } catch (error) {
-        failed += 1
-        warn(`reroute skipped ${row.id}: ${error.message}`)
+        if (written > 0) {
+          updated += 1
+          if (route.opportunity) improvedPrograms.add(route.opportunity)
+        } else if (written === 0) changedUnderneath += 1
+      }
+      failuresInARow = 0
+    } catch (error) {
+      if (error instanceof SharedTableError) throw error
+      failed += 1
+      failuresInARow += 1
+      // Id and reason only: subjects and addresses never enter the log.
+      warn(`reroute skipped ${row.id}: ${error.message}`)
+      if (failuresInARow >= REROUTE_FAILURE_STREAK_LIMIT) {
+        throw new Error(`reroute: stopped after ${failuresInARow} failures in a row, ${evaluated} of ${rows.length} messages evaluated`, { cause: error })
       }
     }
     if (evaluated % 500 === 0) log(`reroute: ${evaluated}/${rows.length} evaluated, ${updated} improved`)
   }
   log(`reroute: ${evaluated} messages evaluated, ${updated} improved, ${changedUnderneath} changed underneath${failed ? `, ${failed} failed` : ''}`)
+  // Before the failures are reported, so a failed message never costs an
+  // improved program its summary. A stopped run does not get here.
+  for (const programId of improvedPrograms) {
+    try { await refreshSummary(programId) } catch (error) { warn(`summary skipped for ${programId}: ${error.message}`) }
+  }
   // The run finishes the remaining rows first, then reports the failures by
-  // exiting non-zero: a job whose writes were rejected must show as failed.
-  if (failed) throw new Error(`reroute: ${failed} of ${evaluated} message updates failed`)
+  // exiting non-zero: a job that could not handle a message must show as failed.
+  if (failed) throw new Error(`reroute: ${failed} of ${evaluated} messages failed`)
   return { evaluated, updated, changedUnderneath, failed }
 }
 
 async function reroute() {
   const columns = 'id,subject,body_preview,sender,recipients,routing_status,routing_method,company_id'
-  // Improved programs are collected while walking and summarised once each
-  // after the loop: 40 improved messages of one program cost one paid
-  // summary, not 40.
-  const summarizedOpportunities = new Set()
   await runReroute({
     fetchRows: async () => [
       ...await fetchAllRows(() => crm('email_message').select(columns).in('routing_status', ROUTABLE_STATUSES)),
@@ -1316,19 +1351,16 @@ async function reroute() {
       const addresses = extractAddresses(`${row.sender || ''} ${row.recipients || ''}`)
       return normalizeRoute(await routeEmail({ subject: row.subject || '', bodyText: row.body_preview || '', addresses, allowAi: runtimeEnv.CRM_REROUTE_AI === 'true' }))
     },
-    updateRow: async (row, route) => {
-      const written = must(await buildRerouteWrite(crm('email_message').update(routeColumns(route)), row))
-      if (written.length && route.opportunity) summarizedOpportunities.add(route.opportunity)
-      return written.length
-    },
+    updateRow: async (row, route) =>
+      must(await buildRerouteWrite(crm('email_message').update(routeColumns(route)), row)).length,
+    refreshSummary: updateOpportunitySummary,
   })
-  for (const opportunityId of summarizedOpportunities) await updateOpportunitySummary(opportunityId)
 }
 
 // Domains classified Active/Potential Customer on the Customers page.
 async function hasClassifiedCustomerDomain(domains) {
   if (!domains.length) return false
-  const classified = await cachedReference('ingested_domains:customer', async () => new Set(
+  const classified = await cachedSharedTable('ingested_domains:customer', async () => new Set(
     (await fetchAllRows(() => crm('ingested_domain').select('id,domain').in('status', ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER'])))
       .map((r) => String(r.domain || '').toLowerCase())))
   return domains.some((d) => [...classified].some((c) => domainMatches(d, c)))
