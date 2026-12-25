@@ -3,9 +3,12 @@
  *
  * Issue #50: an email linked to a program that has since been archived must
  * keep that link. The archived program stays visible as the selected option
- * (labelled as archived), a save sends only the fields that actually changed
- * — so changing just the status never writes `opportunity: null` — and a save
- * with nothing changed sends no update at all.
+ * (labelled as archived), changing just the status sends only the status, and a
+ * save with nothing changed sends no update at all.
+ *
+ * Issue #100: any change of customer, department or program saves all three
+ * levels, the status that matches them, and MANUAL, so the six-hourly job
+ * leaves the person's choice alone.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -89,11 +92,23 @@ const liveProgram: CrmOpportunity = {
   ...emailWithArchivedProgram.opportunity as CrmOpportunity,
   id: 'opp-live',
   name: 'Live Program',
+  retailer: { ...acme },
+  department: emailWithArchivedProgram.department,
 }
 
-function renderDrawer() {
+const bolt: Retailer = { ...acme, id: 'c2', name: 'Bolt', display_name: 'Bolt', domain: 'bolt.example' }
+const buying = emailWithArchivedProgram.department as CrmDepartment
+const boltHome: CrmDepartment = { ...buying, id: 'd2', name: 'Bolt Home', retailer: { ...bolt } }
+const boltProgram: CrmOpportunity = { ...liveProgram, id: 'opp-bolt', name: 'Bolt Program', retailer: { ...bolt }, department: boltHome }
+// A program can belong to a customer without having a department.
+const looseProgram: CrmOpportunity = { ...liveProgram, id: 'opp-loose', name: 'Loose Program', department: null }
+
+// Filed by the automatic job, so the next run may still move it.
+const ruleMatched: CrmEmailMessage = { ...emailWithArchivedProgram, routing_method: 'EMAIL_DOMAIN' }
+
+function renderDrawer(row: CrmEmailMessage = emailWithArchivedProgram) {
   const onClose = vi.fn()
-  render(<EmailDrawer row={emailWithArchivedProgram} onClose={onClose} />)
+  render(<EmailDrawer row={row} onClose={onClose} />)
   return onClose
 }
 
@@ -103,6 +118,23 @@ function renderDrawer() {
 function pickStatus(option: string) {
   fireEvent.click(screen.getAllByRole('combobox')[0])
   fireEvent.click(screen.getByRole('option', { name: option }))
+}
+
+// Open a relation box by its current text, then pick one of its choices.
+function pick(shown: string, option: string) {
+  fireEvent.click(screen.getByText(shown, { selector: 'button > span' }))
+  fireEvent.click(screen.getByText(option, { selector: 'button > span:nth-of-type(1)' }))
+}
+
+function feedTwoCustomers() {
+  state.retailers = [acme, bolt]
+  state.departments = [buying, boltHome]
+  state.opportunities = [liveProgram, boltProgram, looseProgram]
+}
+
+async function savedValues() {
+  await waitFor(() => expect(state.updateEmail).toHaveBeenCalledTimes(1))
+  return (state.updateEmail.mock.calls[0][0] as { values: Partial<CrmEmailMessage> }).values
 }
 
 function apply() {
@@ -138,7 +170,7 @@ describe('Email drawer routing save (issue #50)', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
-  it('sends the program only when it was actually changed', async () => {
+  it('changes the program and keeps the untouched levels linked', async () => {
     state.retailers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
@@ -151,8 +183,9 @@ describe('Email drawer routing save (issue #50)', () => {
     await waitFor(() => expect(state.updateEmail).toHaveBeenCalledTimes(1))
     const { values } = state.updateEmail.mock.calls[0][0] as { id: string; values: Partial<CrmEmailMessage> }
     expect(values.opportunity).toMatchObject({ id: 'opp-live' })
-    expect('department' in values).toBe(false)
-    expect('routing_status' in values).toBe(false)
+    expect(values.retailer).toMatchObject({ id: 'c1' })
+    expect(values.department).toMatchObject({ id: 'd1' })
+    expect(values).toMatchObject({ routing_status: 'ROUTED', routing_method: 'MANUAL' })
   })
 
   it('sends nothing when nothing changed', async () => {
@@ -161,6 +194,91 @@ describe('Email drawer routing save (issue #50)', () => {
     state.opportunities = [liveProgram]
     const onClose = renderDrawer()
 
+    apply()
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(state.updateEmail).not.toHaveBeenCalled()
+  })
+})
+
+describe('Email drawer saves a person’s choice as final (issue #100)', () => {
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it('marks a customer change as manual', async () => {
+    feedTwoCustomers()
+    renderDrawer(ruleMatched)
+    expect(screen.getByText('Email Domain')).toBeTruthy()
+
+    pick('Acme', 'Bolt')
+    expect(screen.getByText('Manual')).toBeTruthy()
+    apply()
+
+    const values = await savedValues()
+    expect(values.routing_method).toBe('MANUAL')
+    expect(values.retailer).toMatchObject({ id: 'c2', name: 'Bolt' })
+  })
+
+  it('clears the program when the customer changes', async () => {
+    feedTwoCustomers()
+    renderDrawer(ruleMatched)
+
+    pick('Acme', 'Bolt')
+    expect(screen.queryByText('Old Program (archived)')).toBeNull()
+    apply()
+
+    expect(await savedValues()).toMatchObject({ department: null, opportunity: null, routing_status: 'COMPANY_ONLY' })
+  })
+
+  it('derives the status from the chosen levels', async () => {
+    feedTwoCustomers()
+    renderDrawer({ ...ruleMatched, routing_status: 'SKIPPED' })
+
+    pick('Acme', 'Bolt')
+    pick('Select department', 'Bolt Home')
+    apply()
+
+    const values = await savedValues()
+    expect(values).toMatchObject({ opportunity: null, routing_status: 'COMPANY_DEPT', routing_method: 'MANUAL' })
+    expect(values.department).toMatchObject({ id: 'd2' })
+  })
+
+  it('offers the department’s programs and the customer’s programs without one', () => {
+    feedTwoCustomers()
+    renderDrawer()
+
+    fireEvent.click(screen.getByText('Old Program (archived)'))
+    expect(screen.getByText('Live Program')).toBeTruthy()
+    expect(screen.getByText('Loose Program')).toBeTruthy()
+    expect(screen.queryByText('Bolt Program')).toBeNull()
+  })
+
+  it('keeps a current program visible, and not called archived, when another department owns it', () => {
+    feedTwoCustomers()
+    renderDrawer({ ...emailWithArchivedProgram, opportunity: boltProgram })
+    expect(screen.getByText('Bolt Program')).toBeTruthy()
+  })
+
+  it('fills in the customer when a department is picked first', async () => {
+    feedTwoCustomers()
+    renderDrawer({ ...ruleMatched, retailer: null, department: null, opportunity: null, routing_status: 'UNROUTED' })
+
+    pick('Select department', 'Bolt Home')
+    apply()
+
+    const values = await savedValues()
+    expect(values.retailer).toMatchObject({ id: 'c2' })
+    expect(values).toMatchObject({ routing_status: 'COMPANY_DEPT', routing_method: 'MANUAL' })
+  })
+
+  it('does not mistake a background change for the person’s edit', async () => {
+    feedTwoCustomers()
+    const onClose = vi.fn()
+    const row: CrmEmailMessage = { ...ruleMatched, department: null, opportunity: null, routing_status: 'COMPANY_ONLY' }
+    const { rerender } = render(<EmailDrawer row={row} onClose={onClose} />)
+    rerender(<EmailDrawer row={{ ...row, department: buying, routing_status: 'COMPANY_DEPT' }} onClose={onClose} />)
     apply()
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
