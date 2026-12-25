@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AlignJustify, Menu, Moon, RefreshCcw, Search, Sun, UserCog } from 'lucide-react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { useAuth } from '@/auth/auth'
 import { crmKeys, useFirefliesHealth } from '@/features/crm/queries'
 import { healthLabel, healthTone } from '@/features/crm/health'
@@ -23,6 +24,7 @@ import {
 import { initials } from '@/features/crm/format'
 import { ImpersonationDialog } from '@/components/app/ImpersonationDialog'
 import { readBuildLabel } from '@/components/app/buildLabel'
+import { logError } from '@/lib/errors'
 
 export function AppHeader({
   onOpenMobileNav,
@@ -49,6 +51,17 @@ export function AppHeader({
   const refreshing = crmFetches > 0
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.email || 'User'
   const refresh = () => void queryClient.invalidateQueries({ queryKey: crmKeys.all })
+
+  async function signOut() {
+    try {
+      await logout()
+    } catch (error) {
+      logError('AppHeader.signOut', error)
+      toast.error('Sign-out did not finish', {
+        description: 'You may still be signed in on this computer. Reload the page and log out again.',
+      })
+    }
+  }
 
   return (
     <header className="flex h-[52px] shrink-0 items-center gap-[10px] border-b bg-card px-[18px]">
@@ -172,7 +185,7 @@ export function AppHeader({
                 {impersonating ? 'Impersonate another user' : 'Impersonate'}
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onClick={() => logout()}>Log out</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void signOut()}>Log out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 

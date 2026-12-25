@@ -10,9 +10,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 type Upload = { file: File; confirmChanges: (count: number) => Promise<boolean> }
-const { answered } = vi.hoisted(() => ({ answered: vi.fn() }))
+const { answered, reportError, toastError } = vi.hoisted(() => ({ answered: vi.fn(), reportError: vi.fn(), toastError: vi.fn() }))
+vi.mock('@/lib/report', () => ({ reportError }))
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }))
 vi.mock('../buyerExcel', () => ({
-  exchange: async (upload: Upload) => { answered(await upload.confirmChanges(2)) },
+  exchange: async (upload?: Upload) => {
+    if (!upload) throw new Error('Unable to export')
+    answered(await upload.confirmChanges(2))
+  },
 }))
 
 const { BuyerExcelActions } = await import('./BuyerExcelActions')
@@ -38,4 +43,13 @@ it.each([
 
   await waitFor(() => expect(answered).toHaveBeenCalledWith(expected))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
+it('shows and reports an export that failed (#140)', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  render(<QueryClientProvider client={new QueryClient()}><BuyerExcelActions /></QueryClientProvider>)
+  fireEvent.click(screen.getByRole('button', { name: 'Export buyers' }))
+
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith('Unable to export'))
+  expect(reportError).toHaveBeenCalledWith('BuyerExcelActions.run', expect.any(Error))
 })

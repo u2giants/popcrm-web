@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { logError } from '@/lib/errors'
 import { refreshEverything } from '../cacheMap'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
@@ -22,6 +23,7 @@ export function BuyerExcelActions() {
       const message = await exchange(file && { file, confirmChanges })
       if (message) toast.success(message)
     } catch (error) {
+      logError('BuyerExcelActions.run', error)
       toast.error(error instanceof Error ? error.message : 'Unable to load CRM data.')
     } finally {
       if (file) refreshEverything(client)

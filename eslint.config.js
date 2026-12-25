@@ -55,6 +55,9 @@ export default defineConfig([
     rules: {
       // Write `void doThing()` only when doThing handles its own failure.
       '@typescript-eslint/no-floating-promises': 'error',
+      // JSX handlers may be async, but each must show or report its own failure:
+      // this rule cannot check that. The existing ones were reviewed in #140.
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
     },
   },
 ])
