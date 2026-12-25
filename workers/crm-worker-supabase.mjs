@@ -40,6 +40,7 @@ import {
   registrableDomain,
   splitAliases,
 } from '../shared/crm-rules/domains.mjs'
+import { CLIENT_ERROR_MAX_BODY_BYTES, createClientErrorReceiver } from './lib/client-error.mjs'
 import {
   createUserScopedSupabaseClient,
   createWorkerBoundaries,
@@ -1929,6 +1930,7 @@ export function createWorkerHttpHandler({
   logWarn = console.warn,
   logError = console.error,
 } = {}) {
+  const receiveClientError = createClientErrorReceiver({ verifyToken, loadProfile, workerCommit: commit })
   return async (req, res) => {
     const origin = req.headers.origin || ''
     const allowedOrigin = /^https:\/\/crm(-dev)?\.designflow\.app$/.test(origin) ? origin : 'https://crm.designflow.app'
@@ -1969,6 +1971,12 @@ export function createWorkerHttpHandler({
             logWarn('opportunity-chat access denied', { status, userId })
           },
         })
+        return
+      }
+      if (req.method === 'POST' && req.url === '/s/client-error') {
+        const { body } = await readBody(req, { maxBytes: CLIENT_ERROR_MAX_BODY_BYTES })
+        res.writeHead(await receiveClientError({ authorization: req.headers.authorization, body }), jsonHeaders)
+        res.end()
         return
       }
       if (req.method !== 'POST' || !['/s/fireflies-webhook', '/webhooks/fireflies'].includes(req.url || '')) {

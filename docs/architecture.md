@@ -258,7 +258,7 @@ target.
 | `src/features/crm/api.ts` | All Supabase view/RPC/table reads and writes |
 | `src/features/crm/queries.ts` | TanStack Query keys, full/segmented read hooks, mutation hooks, Fireflies health query |
 | `src/features/crm/realtime.ts` | Refreshes lists after a change by anyone, using `cacheMap.ts`. Reports a lost connection once and reloads open lists when it returns |
-| `src/lib/report.ts` | Cleans browser failures and sends them to the maintainers. The one place that decides what may leave the browser |
+| `src/lib/report.ts` | Cleans browser failures and sends them to the maintainers. What a report may contain is decided in `shared/crm-rules/error-report.mjs`, which the receiving worker applies again |
 | `src/features/crm/constants.ts` | Enums, stage lists, tone/status helpers |
 | `src/features/crm/format.ts` | Display formatters: `label()`, `formatDate()`, `relatedName()`, etc. |
 | `src/features/crm/useRecordSelection.ts` | URL-param-backed record selection (deep links) |
