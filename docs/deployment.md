@@ -23,7 +23,8 @@ push to main
   ↓
 GitHub Actions (.github/workflows/deploy.yml)
   verify        – npm ci, scripts/check-workflow-shell.sh, npm run lint,
-                   npm test, npm run build (tsc -b && vite build)
+                   npm test, npm run build (tsc -b && vite build),
+                   scripts/check-build-file-names.mjs
   build-and-push – Docker build (build-args: COMMIT_HASH/DATE,
                    VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
                    VITE_LOGODEV_TOKEN),
