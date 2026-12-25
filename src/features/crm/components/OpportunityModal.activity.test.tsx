@@ -34,6 +34,11 @@ emailsForQuery.mockReturnValue({
   refetch: vi.fn(),
 })
 
+type ListStub = { data: { id: string; opportunity: string }[] | undefined }
+const notesQuery = vi.fn<() => ListStub>(() => ({ data: [] }))
+const tasksQuery = vi.fn<() => ListStub>(() => ({ data: [] }))
+
+vi.mock('@/features/crm/api', () => ({ askOpportunityAi: vi.fn() }))
 vi.mock('@/features/crm/queries', () => ({
   listData: <T,>(data: T[] | undefined): T[] => data ?? [],
   useEmailsForQuery: (...args: unknown[]) => emailsForQuery(...(args as Parameters<typeof emailsForQuery>)),
@@ -44,18 +49,21 @@ vi.mock('@/features/crm/queries', () => ({
       { id: 'm3', name: 'Other retailer sync', retailer: 'r2' },
     ] as CrmMeetingNote[],
   })),
-  useNotesQuery: vi.fn(() => ({ data: [] })),
-  useTasksQuery: vi.fn(() => ({ data: [] })),
+  useNotesQuery: () => notesQuery(),
+  useTasksQuery: () => tasksQuery(),
   useSetOpportunityStageMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  useUpdateOpportunityMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useCreateNoteMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useArchiveOpportunityMutation: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }))
 
-const { OpportunityDrawer } = await import('./OpportunityDrawer')
+const { OpportunityModal } = await import('./OpportunityModal')
 
 afterEach(() => {
   cleanup()
   emailsForQuery.mockReset()
   emailsForQuery.mockReturnValue(stub({}))
+  notesQuery.mockReturnValue({ data: [] })
+  tasksQuery.mockReturnValue({ data: [] })
 })
 
 const countTile = (label: string) => {
@@ -75,30 +83,51 @@ const stub = (overrides: Partial<EmailsForStub>): EmailsForStub => ({
   ...overrides,
 })
 
-describe('OpportunityDrawer meetings count (#59)', () => {
-  it('counts only the program customer’s meetings, labeled as customer-wide', () => {
-    render(<OpportunityDrawer row={program()} onClose={vi.fn()} />)
+describe('OpportunityModal meetings count (#59)', () => {
+  it('counts only the program customer\'s meetings', () => {
+    render(<OpportunityModal row={program()} onClose={vi.fn()} />)
     expect(screen.getByText('Customer meetings')).toBeTruthy()
     expect(countTile('Customer meetings')).toBe('1')
   })
 
   it('shows an em dash instead of counting unlinked meetings when the program has no customer', () => {
-    render(<OpportunityDrawer row={program({ retailer: null })} onClose={vi.fn()} />)
+    render(<OpportunityModal row={program({ retailer: null })} onClose={vi.fn()} />)
     expect(countTile('Customer meetings')).toBe('—')
   })
 })
 
-describe('OpportunityDrawer emails count (#40)', () => {
+describe('OpportunityModal emails count (#40)', () => {
   it('reads the count from the scoped program query’s server total', () => {
     emailsForQuery.mockReturnValue(stub({ total: 7 }))
-    render(<OpportunityDrawer row={program()} onClose={vi.fn()} />)
+    render(<OpportunityModal row={program()} onClose={vi.fn()} />)
     expect(emailsForQuery).toHaveBeenCalledWith({ opportunityId: 'o1' }, 1)
     expect(countTile('Emails')).toBe('7')
   })
 
   it('shows an em dash, not 0, when the scoped count query fails', () => {
     emailsForQuery.mockReturnValue(stub({ total: null, isError: true }))
-    render(<OpportunityDrawer row={program()} onClose={vi.fn()} />)
+    render(<OpportunityModal row={program()} onClose={vi.fn()} />)
     expect(countTile('Emails')).toBe('—')
+  })
+})
+
+describe('OpportunityModal notes and tasks counts', () => {
+  it('counts only this program’s notes and tasks', () => {
+    notesQuery.mockReturnValue({ data: [{ id: 'n1', opportunity: 'o1' }, { id: 'n2', opportunity: 'o2' }] })
+    tasksQuery.mockReturnValue({ data: [{ id: 't1', opportunity: 'o1' }, { id: 't2', opportunity: 'o1' }] })
+    render(<OpportunityModal row={program()} onClose={vi.fn()} />)
+    expect(countTile('Notes')).toBe('1')
+    expect(countTile('Tasks')).toBe('2')
+  })
+
+  it('shows a dash when a count could not load', () => {
+    notesQuery.mockReturnValue({ data: undefined })
+    tasksQuery.mockReturnValue({ data: undefined })
+    render(<OpportunityModal row={program()} onClose={vi.fn()} />)
+    expect(countTile('Notes')).toBe('—')
+    expect(countTile('Tasks')).toBe('—')
+    // The Activity header must not claim zero either.
+    expect(screen.getByText('Activity').nextElementSibling?.textContent).toBe('—')
+    expect(screen.queryByText('No activity yet for this program.')).toBeNull()
   })
 })

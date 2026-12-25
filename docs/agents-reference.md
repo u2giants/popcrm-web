@@ -104,7 +104,7 @@ Project-owned application code:
   - `api.ts` — Supabase view/RPC/table reads and writes · `constants.ts` · `format.ts` · `useRecordSelection.ts`
   - `pages/` — one module per route (Overview, Pipeline, Customers, Contacts,
     EmailRouting, Meetings, Notes, Tasks, Approvals, Settings) + `_shared.ts`
-  - `components/` — domain drawers (Email/Opportunity/Customer/Contact/Task/Note/
+  - `components/` — `OpportunityModal` (the only program window), domain drawers (Email/Customer/Contact/Task/Note/
     Meeting/Approval) + `CrmStatusBadge`, `RelationLabel`
 - `src/auth/auth.tsx` — Supabase auth/profile state · `src/pages/LoginPage.tsx`
 - `src/lib/` — `supabase.ts` (client), `database.types.ts` (generated schema), `types.ts` (frontend domain types), `utils.ts`
