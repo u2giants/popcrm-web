@@ -11,6 +11,33 @@
 // contain dots, e.g. `domain.ilike.*late.example*`), and `*`/`%` are both
 // treated as the ilike wildcard.
 
+// The unique indexes of every table the workers upsert into, copied from
+// shared-db/supabase/migrations. Postgres accepts ON CONFLICT (columns) only
+// when a full unique index covers exactly those columns; a partial one (with a
+// WHERE) still rejects duplicates but cannot be named that way (#129).
+const UNIQUE_INDEXES = {
+  'crm.meeting_note': [
+    { name: 'meeting_note_external_source_external_id_key', columns: ['external_source', 'external_id'], nullsNotDistinct: true },
+    { name: 'crm_meeting_note_fireflies_transcript_uidx', columns: ['fireflies_transcript_id'], partial: true },
+  ],
+  'crm.fireflies_retry': [{ name: 'fireflies_retry_pkey', columns: ['meeting_id'] }],
+  'core.contact_company': [
+    { name: 'contact_company_contact_id_company_id_relationship_type_key', columns: ['contact_id', 'company_id', 'relationship_type'] },
+  ],
+}
+
+function conflictIndex(key, columns) {
+  const wanted = [...columns].sort().join()
+  return (UNIQUE_INDEXES[key] ?? []).find((index) => !index.partial && [...index.columns].sort().join() === wanted)
+}
+
+function violatedIndex(key, tableRows, entry) {
+  return (UNIQUE_INDEXES[key] ?? []).find(({ columns, nullsNotDistinct }) => (
+    (nullsNotDistinct || columns.every((column) => entry[column] != null))
+    && tableRows.some((row) => columns.every((column) => (row[column] ?? null) === (entry[column] ?? null)))
+  ))
+}
+
 function likeToRegExp(pattern) {
   let source = '^'
   for (const ch of String(pattern)) {
@@ -116,6 +143,12 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
         resultRows = matched
       } else if (record.op === 'upsert') {
         const conflictColumns = String(record.options?.onConflict || '').split(',').filter(Boolean)
+        if (conflictColumns.length && !conflictIndex(key, conflictColumns)) {
+          return {
+            data: null,
+            error: { code: '42P10', message: 'there is no unique or exclusion constraint matching the ON CONFLICT specification' },
+          }
+        }
         const payload = Array.isArray(record.payload) ? record.payload : [record.payload]
         const upserted = []
         for (const entry of payload) {
@@ -130,6 +163,13 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
               upserted.push(existing)
             }
           } else {
+            const violated = violatedIndex(key, tableRows, entry)
+            if (violated) {
+              return {
+                data: null,
+                error: { code: '23505', message: `duplicate key value violates unique constraint "${violated.name}"` },
+              }
+            }
             const row = { id: `${tableRows.length + 1}-generated`, ...entry }
             tableRows.push(row)
             upserted.push(row)
