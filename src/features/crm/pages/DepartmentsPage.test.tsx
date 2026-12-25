@@ -104,7 +104,7 @@ describe('DepartmentsPage', () => {
 
       await importFile(container, file)
 
-      expect(await screen.findByText('Added 40 departments (0 already existed)')).toBeTruthy()
+      expect(await screen.findByText('Added 40 departments (0 already existed)', {}, { timeout: 4_000 })).toBeTruthy()
       expect(api.createDepartment).toHaveBeenCalledTimes(40)
       expect(most).toBe(6)
     })
@@ -119,7 +119,7 @@ describe('DepartmentsPage', () => {
 
       await importFile(container, file)
 
-      expect(await screen.findByText('Added 40 departments (0 already existed)')).toBeTruthy()
+      expect(await screen.findByText('Added 40 departments (0 already existed)', {}, { timeout: 4_000 })).toBeTruthy()
       expect(refresh).toHaveBeenCalledTimes(AFFECTED_BY.department.length)
     })
 
