@@ -6,7 +6,7 @@
 import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
-import { expectKnownFault, renderPage } from '@/test/renderPage'
+import { renderPage } from '@/test/renderPage'
 import { OverviewPage } from './OverviewPage'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -90,9 +90,7 @@ describe('OverviewPage', () => {
     expect(screen.queryByText(/Could not load/)).toBeNull()
   })
 
-  // The card keeps the "…" it shows while loading, so it never says the number
-  // is unavailable. Recorded on issue #114.
-  it('an unavailable count shows a dash, not zero (known fault: shows "…")', async () => {
+  it('an unavailable count shows a dash, not zero', async () => {
     vi.mocked(api.fetchOverviewEmailCounts).mockRejectedValue(down())
     renderPage(<OverviewPage />)
     await screen.findByText(/Could not load/)
@@ -100,6 +98,6 @@ describe('OverviewPage', () => {
     const card = screen.getByRole('button', { name: /^Needs routing/ })
     expect(card.textContent).not.toMatch(/\d/)
     expect(screen.queryByText(/\d+ messages/)).toBeNull()
-    expectKnownFault('issue #114', () => expect(card.textContent).toContain('—'))
+    expect(card.textContent).toContain('—')
   })
 })
