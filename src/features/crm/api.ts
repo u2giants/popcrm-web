@@ -902,6 +902,19 @@ export async function fetchContactsForDepartment(departmentId: string): Promise<
   return rows.map(toContact)
 }
 
+/**
+ * Contacts stored under exactly this address (#120): the email drawer's sender
+ * lookup. Every contact write lowercases and trims the address, so plain
+ * equality on the lowercased input matches regardless of case, and % or _ in an
+ * address stay ordinary characters. No address, no request.
+ */
+export async function fetchContactsByEmail(address: string): Promise<CrmContact[]> {
+  const email = address.trim().toLowerCase()
+  if (!email) return []
+  const rows = await fetchRowsEq('crm_contact_list', 'email', email)
+  return rows.map(toContact)
+}
+
 function rowContactSegment(r: Row): Exclude<ContactSegment, 'all'> {
   const isCustomer = CUSTOMER_STATUSES.includes((r.company_customer_status ?? '') as string)
   if (!isCustomer) return 'triage'

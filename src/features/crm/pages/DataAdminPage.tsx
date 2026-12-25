@@ -31,7 +31,7 @@ import {
   crmKeys,
   listData,
   useDepartmentsQuery,
-  useIngestedContactsQuery,
+  useAllContactsQuery,
   useCustomerPickerQuery,
   useCustomerBrandsQuery,
   useOpportunitiesQuery,
@@ -85,7 +85,7 @@ export function DataAdminPage() {
   const customerName = useCustomerDisplayName()
   const queryClient = useQueryClient()
   const [tab, setTab] = useState<AdminTab>('departments')
-  const contactsQuery = useIngestedContactsQuery(-1)
+  const contactsQuery = useAllContactsQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const retailersQuery = useCustomerPickerQuery(-1)
