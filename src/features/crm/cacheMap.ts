@@ -5,6 +5,7 @@
  * under every record it shows, even if it shows only that record's name.
  */
 import type { QueryClient } from '@tanstack/react-query'
+import type { CrmContact } from './contact'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
 
 export type RecordType =
@@ -51,6 +52,8 @@ export const AFFECTED_BY: Record<RecordType, readonly QueryFamily[]> = {
   ignoreRule: ['ignoreRules'],
   ingestedDomain: ['ingestedDomains', 'customerSegmentCounts'],
   aiConfig: ['aiConfigs'],
+  // Only this list: contact rows and counts do not carry the mark. The Contacts
+  // page and the contact panel look it up here by contact id.
   defunctContact: ['defunctContacts'],
 }
 
@@ -61,9 +64,9 @@ export const NOT_REFRESHED: Partial<Record<QueryFamily, string>> = {
 }
 
 /**
- * Lists marked old but not downloaded at once: they show only a name from this
- * record, and are too large to reload for that. They load when next opened or
- * when the window is next focused.
+ * Lists marked old but not downloaded at once: they show only a few values from
+ * this record, and are too large to reload for that. `showInContactLists` puts
+ * the new values in; the lists load when next opened or the window is focused.
  */
 export const LOAD_WHEN_NEXT_OPENED: Partial<Record<RecordType, readonly QueryFamily[]>> = {
   customer: FULL_CONTACT_LISTS,
@@ -84,6 +87,42 @@ export function refreshAfter(queryClient: QueryClient, ...types: RecordType[]): 
   }
   for (const [family, now] of reloadNow) {
     void queryClient.invalidateQueries({ queryKey: crmFamilies[family], ...(now ? {} : { refetchType: 'none' as const }) })
+  }
+}
+
+// What a contact row holds of its customer and its department.
+const SHOWN_ON_CONTACTS = {
+  customer: { link: 'retailer', fields: ['name', 'display_name', 'customer_status', 'domain'] },
+  department: { link: 'department', fields: ['name'] },
+} as const
+
+/**
+ * Put a customer's or department's saved values into the loaded full contact
+ * lists, with no request. Call it once the save is confirmed and before
+ * `refreshAfter`, because writing to a list also marks it up to date. A missing
+ * or null value means the save left that field alone.
+ */
+export function showInContactLists(
+  queryClient: QueryClient,
+  type: keyof typeof SHOWN_ON_CONTACTS,
+  id: string,
+  saved: object,
+): void {
+  const { link, fields } = SHOWN_ON_CONTACTS[type]
+  const values = Object.entries(saved).filter(([field, value]) => (fields as readonly string[]).includes(field) && value != null)
+  if (!values.length) return
+
+  const update = (contact: CrmContact): CrmContact => {
+    const shown = contact[link] as Record<string, unknown> | string | null | undefined
+    if (!shown || typeof shown !== 'object' || shown.id !== id) return contact
+    if (values.every(([field, value]) => shown[field] === value)) return contact
+    return { ...contact, [link]: { ...shown, ...Object.fromEntries(values) } }
+  }
+  for (const family of FULL_CONTACT_LISTS) {
+    for (const [key, rows] of queryClient.getQueriesData<CrmContact[]>({ queryKey: crmFamilies[family] })) {
+      const updated = rows?.map(update)
+      if (updated?.some((row, i) => row !== rows?.[i])) queryClient.setQueryData(key, updated)
+    }
   }
 }
 

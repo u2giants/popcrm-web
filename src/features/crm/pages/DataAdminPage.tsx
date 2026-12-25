@@ -24,7 +24,7 @@ import {
   updateRetailer,
   uploadRetailerLogo,
 } from '@/features/crm/api'
-import { refreshAfter } from '@/features/crm/cacheMap'
+import { refreshAfter, showInContactLists } from '@/features/crm/cacheMap'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { customerLabel, idOf, label, relatedName } from '@/features/crm/format'
@@ -325,6 +325,7 @@ export function DataAdminPage() {
     try {
       await updateRetailer(selectedLogoCustomer.id, { domain: normalized })
       patchRetailer(selectedLogoCustomer.id, { domain: normalized })
+      showInContactLists(queryClient, 'customer', selectedLogoCustomer.id, { domain: normalized })
       invalidateLogoFeeds()
       setLogoDomainDraft(normalized)
       toast.success('Token logo domain saved')
@@ -408,6 +409,7 @@ export function DataAdminPage() {
               : d,
           ),
         )
+        showInContactLists(queryClient, 'department', departmentDraft.id, payload)
         refreshAfter(queryClient, 'department')
         toast.success('Department updated')
       } else {

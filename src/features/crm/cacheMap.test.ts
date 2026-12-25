@@ -8,7 +8,8 @@ import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from './api'
-import { AFFECTED_BY, LOAD_WHEN_NEXT_OPENED, NOT_REFRESHED, refreshAfter, type RecordType } from './cacheMap'
+import { AFFECTED_BY, LOAD_WHEN_NEXT_OPENED, NOT_REFRESHED, refreshAfter, showInContactLists, type RecordType } from './cacheMap'
+import { fakeContact, fakeCustomer, fakeDepartment } from '@/test/renderPage'
 import * as queries from './queries'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
 
@@ -107,6 +108,61 @@ describe('refreshAfter', () => {
 
     act(() => refreshAfter(queryClient, 'contact', 'department'))
     await waitFor(() => expect(api.fetchAllContacts).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('names in an open contact list', () => {
+  const contacts = [
+    fakeContact({ id: 'k1', name: 'Dana Reed', retailer: fakeCustomer({ id: 'c1', name: 'Harbor Goods' }), department: fakeDepartment({ id: 'd1', name: 'Bedding' }) }),
+    fakeContact({ id: 'k2', name: 'Sam Fox' }),
+  ]
+
+  function openLists() {
+    vi.mocked(api.fetchAllContacts).mockResolvedValue(contacts)
+    vi.mocked(api.fetchContactSegment).mockResolvedValue(contacts)
+    return run(() => ({
+      all: queries.useAllContactsQuery(-1),
+      segment: queries.useContactSegmentQuery('department', -1),
+      customer: queries.useUpdateCustomerMutation(),
+      department: queries.useUpdateDepartmentMutation(),
+    }))
+  }
+
+  it.each([
+    { edit: 'department', id: 'd1', values: { name: 'Bed and Bath' }, shown: { department: { id: 'd1', name: 'Bed and Bath' } } },
+    { edit: 'customer', id: 'c1', values: { display_name: 'Harbor' }, shown: { retailer: { id: 'c1', name: 'Harbor Goods', display_name: 'Harbor' } } },
+  ] as const)('a saved $edit name shows with no request, and the list stays marked old', async ({ edit, id, values, shown }) => {
+    const { result } = openLists()
+    await waitFor(() => expect(result.current.all.isSuccess && result.current.segment.isSuccess).toBe(true))
+
+    act(() => result.current[edit].mutate({ id, values }))
+    await waitFor(() => expect(result.current.all.data?.[0]).toMatchObject(shown))
+    expect(result.current.segment.data?.[0]).toMatchObject(shown)
+    expect(result.current.all.data?.[1]).toBe(contacts[1])
+    await waitFor(() => expect(queryClient.getQueryState(crmKeys.allContacts(-1))?.isInvalidated).toBe(true))
+    expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
+    expect(api.fetchContactSegment).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed save changes no name', async () => {
+    const { result } = openLists()
+    await waitFor(() => expect(result.current.all.isSuccess).toBe(true))
+    vi.mocked(api.updateDepartment).mockRejectedValue(new Error('refused'))
+
+    act(() => result.current.department.mutate({ id: 'd1', values: { name: 'Bed and Bath' } }))
+    await waitFor(() => expect(result.current.department.isError).toBe(true))
+    expect(result.current.all.data).toBe(contacts)
+  })
+
+  it('an edit to something contacts do not show leaves the lists alone', async () => {
+    const { result } = openLists()
+    await waitFor(() => expect(result.current.all.isSuccess && result.current.segment.isSuccess).toBe(true))
+    const write = vi.spyOn(queryClient, 'setQueryData')
+
+    showInContactLists(queryClient, 'department', 'd1', { division: 'Home', name: undefined })
+    showInContactLists(queryClient, 'department', 'd1', { name: 'Bedding' })
+    showInContactLists(queryClient, 'department', 'd9', { name: 'Elsewhere' })
+    expect(write).not.toHaveBeenCalled()
   })
 })
 

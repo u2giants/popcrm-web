@@ -79,7 +79,7 @@ import {
 import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
 import { optimisticUpdate } from './optimisticUpdate'
-import { refreshAfter, refreshEverything } from './cacheMap'
+import { refreshAfter, refreshEverything, showInContactLists } from './cacheMap'
 import { crmFamilies, crmKeys } from './queryKeys'
 import type {
   CrmDepartment,
@@ -518,6 +518,7 @@ export function useUpdateCustomerMutation() {
     onMutate: ({ id, values }) =>
       optimisticUpdate<Retailer>(queryClient, [crmFamilies.retailers, crmFamilies.customerSegment], id, values),
     onError: (_error, _vars, undo) => undo?.(),
+    onSuccess: (_result, { id, values }) => showInContactLists(queryClient, 'customer', id, values),
     onSettled: () => refreshAfter(queryClient, 'customer'),
   })
 }
@@ -693,6 +694,7 @@ export function useUpdateDepartmentMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<CrmDepartment> }) => updateDepartment(id, values),
+    onSuccess: (_result, { id, values }) => showInContactLists(queryClient, 'department', id, values),
     onSettled: () => refreshAfter(queryClient, 'department'),
   })
 }
