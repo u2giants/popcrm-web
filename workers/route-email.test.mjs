@@ -168,6 +168,69 @@ describe('subject ignore rules agree on arrival and in the sweep (#112)', () => 
   })
 })
 
+describe('a customer is matched only by its real domain (#99)', () => {
+  const customer = (id, domain, routing_aliases = null) =>
+    ({ id, name: `Name ${id}`, domain, routing_aliases, customer_status: 'ACTIVE_CUSTOMER' })
+  // The classified domain keeps unmatched mail out of the skip path.
+  async function routed(customers, address, extra = {}) {
+    const fake = createFakeSupabase({
+      tables: {
+        'core.customer': customers,
+        'crm.ingested_domain': [{ id: 'dom-1', domain: 'classified.example', status: 'ACTIVE_CUSTOMER' }],
+      },
+    })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    return routeEmail({ subject: 'Hello', bodyText: '', addresses: [address, 'x@classified.example'], ...extra })
+  }
+  const UNROUTED = { routing_status: 'UNROUTED', routing_method: null }
+
+  it('rejects a sender whose domain is only contained in a customer domain or alias', async () => {
+    const customers = [customer('smart', 'smart.example', 'smart.onhost.example')]
+    for (const address of ['a@art.example', 'a@onhost.example', 'a@host.example', 'a@other.onhost.example']) {
+      expect(await routed(customers, address)).toEqual(UNROUTED)
+    }
+  })
+
+  it('rejects a contained domain quoted in the thread body', async () => {
+    expect(await routed([customer('smart', 'smart.example')], 'a@gmail.com', { bodyText: 'From: a@art.example' })).toEqual(UNROUTED)
+  })
+
+  it('accepts a subdomain of the domain or of an alias', async () => {
+    const customers = [customer('smart', 'smart.example', 'smart.onhost.example')]
+    for (const address of ['a@mail.smart.example', 'a@eu.smart.onhost.example']) {
+      expect((await routed(customers, address)).retailer).toBe('smart')
+    }
+  })
+
+  it('leaves ambiguous domains unmatched', async () => {
+    expect(await routed([customer('one', 'shared.example'), customer('two', 'shared.example')], 'a@shared.example')).toEqual(UNROUTED)
+    expect(await routed([customer('one', null, 'shared.example'), customer('two', null, 'shared.example')], 'a@shared.example')).toEqual(UNROUTED)
+  })
+
+  it('breaks a tie by the exact alias, then the exact own domain', async () => {
+    const parent = customer('parent', 'acme.example')
+    const region = customer('region', 'eu.acme.example')
+    expect((await routed([parent, region], 'a@eu.acme.example')).retailer).toBe('region')
+    expect((await routed([parent, region], 'a@us.acme.example')).retailer).toBe('parent')
+    expect((await routed([parent, customer('alias', null, 'acme.example')], 'a@acme.example')).retailer).toBe('alias')
+  })
+
+  it('does not treat a truncated page as unique', async () => {
+    // The second owner sits far past any single page of customers.
+    const filler = Array.from({ length: 1200 }, (_, i) => customer(`b-${String(i).padStart(4, '0')}`, `shared.example.filler-${i}.test`))
+    const customers = [customer('a-first', 'shared.example'), ...filler, customer('z-last', 'shared.example')]
+    expect(await routed(customers, 'a@shared.example')).toEqual(UNROUTED)
+  })
+
+  it('counts a subdomain of a classified domain as customer mail, not a look-alike', async () => {
+    const fake = createFakeSupabase({ tables: { 'crm.ingested_domain': [{ id: 'd', domain: 'smart.example', status: 'ACTIVE_CUSTOMER' }] } })
+    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const status = async (address) => (await routeEmail({ subject: 'Hello', bodyText: '', addresses: [address] })).routing_status
+    expect(await status('a@eu.mail.smart.example')).toBe('UNROUTED')
+    expect(await status('a@art.example')).toBe('SKIPPED')
+  })
+})
+
 describe('matchOpportunity decision table', () => {
   it('returns null when nothing matches', async () => {
     const fake = createFakeSupabase({
