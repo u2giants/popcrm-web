@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Contact, UserPlus } from 'lucide-react'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { runBatch } from '@/features/crm/cacheMap'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/app/states'
@@ -258,6 +259,7 @@ export function ContactsPage() {
           getRowId={(b) => b.id}
           onRowClick={(b) => select(b)}
           onCellEdit={editCell}
+          runBulk={runBatch}
           selectable
           loading={activeContactsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending}
           emptyIcon={<Contact className="size-5" />}

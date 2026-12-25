@@ -26,7 +26,8 @@ const SUBSCRIPTIONS: SubscriptionSpec[] = [
 
 export function useCrmRealtimeInvalidation(enabled: boolean) {
   const queryClient = useQueryClient()
-  const timers = useRef(new Map<string, number>())
+  // One per kind of record: a contact save changes two tables, and must not reload the lists twice.
+  const timers = useRef(new Map<RecordType, number>())
 
   useEffect(() => {
     if (!enabled) return
@@ -46,7 +47,7 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
             const { id, name } = change.new as { id?: unknown; name?: unknown }
             if (typeof id === 'string' && typeof name === 'string') departmentNames.set(id, name)
           }
-          const previous = activeTimers.get(spec.table)
+          const previous = activeTimers.get(spec.record)
           if (previous) window.clearTimeout(previous)
           const next = window.setTimeout(() => {
             if (spec.record === 'department') {
@@ -54,9 +55,9 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
               departmentNames.clear()
             }
             refreshAfterLiveChange(queryClient, spec.record)
-            activeTimers.delete(spec.table)
+            activeTimers.delete(spec.record)
           }, spec.debounceMs)
-          activeTimers.set(spec.table, next)
+          activeTimers.set(spec.record, next)
         },
       )
     }

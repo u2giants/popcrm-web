@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { CalendarDays } from 'lucide-react'
 import { AppPage, ListBar } from '@/components/app/AppPage'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { runBatch } from '@/features/crm/cacheMap'
 import { ErrorState } from '@/components/app/states'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { RelationLabel } from '@/features/crm/components/RelationLabel'
@@ -241,6 +242,7 @@ export function MeetingsPage() {
           getRowId={(m) => m.id}
           onRowClick={(m) => select(m)}
           onCellEdit={editCell}
+          runBulk={runBatch}
           selectable
           loading={meetingsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending}
           emptyIcon={<CalendarDays className="size-5" />}

@@ -5,8 +5,10 @@
  * selected row (and only the ones whose value actually changes), and a
  * shift-click has to select the whole span in the order the table renders.
  */
+import { QueryClient } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AFFECTED_BY, refreshAfter, runBatch } from '@/features/crm/cacheMap'
 import { DataTable, type Column } from './DataTable'
 
 type Row = { id: string; name: string; status: string }
@@ -112,6 +114,48 @@ describe('DataTable selection + bulk edit', () => {
     await waitFor(() => expect(screen.queryByText(/selected$/)).toBeNull())
     expect(onCellEdit).toHaveBeenCalledTimes(3)
   })
+
+  describe('list refreshes (issue #119)', () => {
+    /** Bulk-edit 20 rows with saves that refresh like the CRM's do. */
+    function bulkEdit(failing: string[] = []) {
+      const queryClient = new QueryClient()
+      const refresh = vi.spyOn(queryClient, 'invalidateQueries')
+      const onCellEdit = vi.fn(async (row: Row) => {
+        await Promise.resolve()
+        refreshAfter(queryClient, 'contact')
+        if (failing.includes(row.id)) throw new Error('refused')
+      })
+      render(
+        <DataTable
+          rows={Array.from({ length: 20 }, (_, i) => ({ id: `r${i}`, name: `Row ${i}`, status: 'NEW' }))}
+          columns={COLUMNS}
+          getRowId={(r) => r.id}
+          onCellEdit={onCellEdit}
+          runBulk={runBatch}
+          selectable
+        />,
+      )
+      fireEvent.click(screen.getByLabelText('Select all rows on this page'))
+      fireEvent.change(screen.getByLabelText('Value to apply'), { target: { value: 'ACTIVE' } })
+      fireEvent.click(screen.getByRole('button', { name: /apply to selected/i }))
+      return { onCellEdit, refresh }
+    }
+
+    it('a 20-row bulk edit refreshes each list once', async () => {
+      const { onCellEdit, refresh } = bulkEdit()
+      await waitFor(() => expect(screen.queryByText(/selected$/)).toBeNull())
+      expect(onCellEdit).toHaveBeenCalledTimes(20)
+      expect(refresh).toHaveBeenCalledTimes(AFFECTED_BY.contact.length)
+    })
+
+    it('refreshes once when some rows fail', async () => {
+      const { onCellEdit, refresh } = bulkEdit(['r7'])
+      await waitFor(() => expect(screen.getByText('1 selected')).toBeTruthy())
+      expect(onCellEdit).toHaveBeenCalledTimes(20)
+      expect(refresh).toHaveBeenCalledTimes(AFFECTED_BY.contact.length)
+    })
+  })
+
   it('select-all only picks the rows on the current page', () => {
     render(
       <DataTable

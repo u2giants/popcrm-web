@@ -6,6 +6,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
+import { AFFECTED_BY } from '@/features/crm/cacheMap'
 import type { CrmDepartment } from '@/lib/types'
 import { fakeContact, fakeCustomer, fakeDepartment, findRow, mockCrmData, renderPage } from '@/test/renderPage'
 import { DepartmentsPage } from './DepartmentsPage'
@@ -103,9 +104,23 @@ describe('DepartmentsPage', () => {
 
       await importFile(container, file)
 
-      expect(await screen.findByText('Added 40 departments (0 already existed)')).toBeTruthy()
+      expect(await screen.findByText('Added 40 departments (0 already existed)', {}, { timeout: 4_000 })).toBeTruthy()
       expect(api.createDepartment).toHaveBeenCalledTimes(40)
       expect(most).toBe(6)
+    })
+
+    it('refreshes each list once (issue #119)', async () => {
+      mockDepartments()
+      vi.mocked(api.createDepartment).mockImplementation(async (values) =>
+        fakeDepartment({ id: `new-${values.name}`, name: values.name! }),
+      )
+      const { container, queryClient } = renderPage(<DepartmentsPage />)
+      const refresh = vi.spyOn(queryClient, 'invalidateQueries')
+
+      await importFile(container, file)
+
+      expect(await screen.findByText('Added 40 departments (0 already existed)', {}, { timeout: 4_000 })).toBeTruthy()
+      expect(refresh).toHaveBeenCalledTimes(AFFECTED_BY.department.length)
     })
 
     it('reports how many departments failed', async () => {

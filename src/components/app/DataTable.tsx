@@ -87,6 +87,7 @@ export function DataTable<T>({
   getRowId,
   onRowClick,
   onCellEdit,
+  runBulk = (job) => job(),
   selectable,
   selectionActions,
   loading,
@@ -105,6 +106,8 @@ export function DataTable<T>({
   onRowClick?: (row: T) => void
   /** Persist an inline edit / drag-copy. Called once per affected row. */
   onCellEdit?: (row: T, columnKey: string, value: string, edit?: CellEditContext) => void | Promise<void>
+  /** Wraps each bulk edit and many-row drag-copy, so the caller can treat its saves as one job. */
+  runBulk?: <R>(job: () => Promise<R>) => Promise<R>
   loading?: boolean
   emptyTitle?: string
   emptyDescription?: string
@@ -353,10 +356,10 @@ export function DataTable<T>({
     setBulkProgress({ done: 0, total: targets.length })
     let result: WriteRowsResult<T>
     try {
-      result = await writeRows(targets, (row) => onCellEdit(row, col.key, value, { bulk: true }), {
+      result = await runBulk(() => writeRows(targets, (row) => onCellEdit(row, col.key, value, { bulk: true }), {
         concurrency: BULK_CONCURRENCY,
         onProgress: (done, total) => setBulkProgress({ done, total }),
-      })
+      }))
     } finally {
       setBulkBusy(false)
       setBulkProgress(null)
@@ -661,9 +664,9 @@ export function DataTable<T>({
         await onCellEdit(targets[0], f.key, f.value)
         return
       }
-      const result = await writeRows(targets, (row) => onCellEdit(row, f.key, f.value, { bulk: true }), {
+      const result = await runBulk(() => writeRows(targets, (row) => onCellEdit(row, f.key, f.value, { bulk: true }), {
         concurrency: BULK_CONCURRENCY,
-      })
+      }))
       reportManyRowSave(result, fillLabel(col, pageRows[startIndex], f.value), 'DataTable.onFillDown')
     }
     stopFill.current = () => {

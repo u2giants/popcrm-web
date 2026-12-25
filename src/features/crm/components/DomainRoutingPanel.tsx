@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Globe } from 'lucide-react'
 import { DataTable, type Column, type EditOption, type CellEditContext } from '@/components/app/DataTable'
+import { runBatch } from '@/features/crm/cacheMap'
 import { customerLabel, formatDateTime, textOf } from '@/features/crm/format'
 import { customerEditOptions, buildRetailerById, splitAliases } from '@/features/crm/pages/_shared'
 import {
@@ -265,6 +266,7 @@ export function DomainRoutingPanel({ query }: { query: string }) {
         columns={columns}
         getRowId={(r) => r.id}
         onCellEdit={route}
+        runBulk={runBatch}
         selectable
         loading={domainsQuery.isPending || customersQuery.isPending || allCustomersQuery.isPending || pickerQuery.isPending}
         emptyIcon={<Globe className="size-5" />}
