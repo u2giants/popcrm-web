@@ -6,7 +6,7 @@ read-when: changing contact/program/customer create, archive, or merge flows
 ---
 # Plan — CRM basic add / delete / merge gaps
 
-Issue: https://github.com/u2giants/popcrm-web/issues/24 · Handoff: [HANDOFF.d/2026-11-05T2105Z-hetz-claude-crm-basic-crud-plan.md](HANDOFF.d/2026-11-05T2105Z-hetz-claude-crm-basic-crud-plan.md)
+Issue: https://github.com/u2giants/popcrm-web/issues/24 · Handoff: retired 2026-12-25, issue 24 closed with live proof
 
 ## STATUS (read first — do not re-plan)
 

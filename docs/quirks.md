@@ -594,46 +594,10 @@ permissions, check `has_table_privilege` before believing the hint, and add an
 
 ### Adding a salesperson takes three separate grants
 
-Looks like:
-Adding a person to the CRM is one action.
-
-Actually:
-Three unrelated systems have to agree, and missing one fails quietly:
-
-1. **Sign-in** — Microsoft SSO. The person must exist in the Azure tenant; no
-   app-side signup exists.
-2. **App access** — rows in the shared database: `app.profile` for the person,
-   `app.user_role` for what they can do, and `app.app_access` granting `crm`.
-   Without the `app_access` row every CRM RPC raises `crm: not authorized`,
-   because they all check `app.has_app_access('crm')`. Administrators manage
-   roles, app access, active/inactive status and per-department salesperson
-   assignment (salespeople own departments at a customer, not whole customers)
-   in Settings → People & permissions / Salesperson assignments
-   (`src/features/admin/`, backed by the admin-gated `api.crm_admin_*`
-   functions). The person must have signed in once before they appear there.
-   Roles/apps are shared across CRM, PIM, DAM and PLM.
-3. **Their mail** — `OUTLOOK_MAILBOXES` in `/home/ai/.crm-worker.env`, a
-   comma-separated list read by `resolveOutlookMailboxes` (live since
-   2026-08-25: `adweck@popcre.com,jsafdieh@popcre.com`). Each mailbox keeps
-   its own Graph delta cursor and is ingested independently, so one failing
-   mailbox neither blocks nor rewinds another. Graph also has to allow the app
-   registration to read that mailbox. `OUTLOOK_MAILBOX` (singular) still works
-   for the original single-mailbox setup.
-
-Ingesting a second mailbox multiplies the routing work: every message is routed
-once, so watch the reroute runtime after adding one.
-
-`OUTLOOK_GATED=true` keeps purely internal mail out: a message is stored only if
-at least one participant is outside `popcre.com`. **That switch is an interim
-stand-in, not the business rule.** The settled rule is in shared-db's business
-rule library, `docs/business-rules/email-capture-and-program-linkage.md`: once a
-message can be linked to a program (e.g. by subject-line data), that linkage
-decides capture and *overrides* the external-participant test — internal-only
-mail belonging to a program is valuable and must be ingested. When that is
-built, evaluate program linkage FIRST; filtering on external participants first
-would discard program-linked internal mail before linkage is ever considered.
-Do not read `OUTLOOK_GATED` as a decision that internal email does not belong in
-the CRM.
+Sign-in, app access and mailbox reading are set up separately, and missing one fails
+quietly. `OUTLOOK_GATED` is an interim stand-in, not a rule that internal email stays
+out of the CRM. Full text:
+[Adding a salesperson](configuration.md#adding-a-salesperson-three-separate-grants).
 
 ### A parent and its banner share one email domain but stay separate customers
 
@@ -770,40 +734,9 @@ never writes on its own, and ingested domains still never write to
 
 ### Customer logos use token domains plus optional full-logo overrides
 
-Looks like:
-Logos might have been migrated from Twenty as uploaded files.
-
-Actually:
-Twenty's `company` table has **no logo/avatar/image column** — Twenty rendered
-logos live from each company's domain via its `twenty-favicon` service. There was
-nothing to migrate from Twenty. Compact token logos prefer the stored
-`logo_url` when one exists (an upload is an explicit human override) and
-otherwise come from `img.logo.dev` keyed on `retailer.domain` (token
-`VITE_LOGODEV_TOKEN`); a stored logo is `object-fit: contain` inside the round
-mark so wordmarks are not cropped. Until 2026-08-26 the round mark ignored
-`logo_url` entirely, so brands logo.dev does not know (Ross / `ros.com`) kept
-showing the initials placeholder after a successful upload. Full-width
-logos come from `api.crm_customer_list.logo_url`, which prefers the CRM manual
-override stored at `core.customer.metadata.crm_logo_url` and falls back to the
-PLM-imported `plm.customer_import.logo_url`. The Data Admin → Logos tab can
-upload full logos to the `crm-customer-logos` Supabase Storage bucket, save a
-full logo URL, clear the override, or update the token-logo domain. Since
-2026-08-25 the same upload / URL / remove actions also live in the customer
-drawer (`CustomerLogoField`), so a logo can be changed from any customer record
-without going through Data Admin.
-The publishable logo.dev token is stored in 1Password at
-`op://vibe_coding/logo.dev publishable token - popcrm-web/password` and mirrored
-to the GitHub Actions secret `LOGODEV_TOKEN`.
-
-Why:
-The user's "uploaded" Twenty logos never existed as stored files; domain-derivation
-is the same mechanism Twenty used.
-
-Do not change because:
-Don't go looking for legacy Twenty logo files — there weren't any. Preserve the
-two-layer contract: token domain on `core.customer.domain`; full logo URL from
-CRM override first, then PLM import. Do not write CRM uploads back into
-`plm.customer_import`.
+There are no old Twenty logo files to find. Keep both layers: the token domain, and the
+full logo (CRM override first, then PLM import). Never write CRM uploads into
+`plm.customer_import`. Full text: [Customer logos](architecture.md#customer-logos).
 
 ### The Customer column renders and sorts from an unfiltered brand map
 
@@ -842,75 +775,16 @@ Future sessions should:
 
 ### Supabase profile links control whether signed-in users see CRM rows
 
-What changed:
-During the 2026-06-22 contacts incident, the imported data was present but a
-signed-in user with no linked `app.profile.auth_user_id` saw empty CRM lists.
-Linking the existing `app.profile` row to the Supabase Auth user and confirming
-`app.app_access` for `crm` restored access. On 2026-07-03, Microsoft SSO for
-some users failed before the app rendered with Supabase Auth's
-`Database error saving new user` callback error because pre-seeded
-`app.profile` rows had unique emails but no `auth_user_id`. A follow-up case for
-`adweck@popcre.com` had the same callback error because the CRM profile email was
-linked to an older Google Auth user with a different email.
-
-Why:
-RLS and API views are app-access gated. Supabase Auth can authenticate a browser
-session while the CRM profile/app-access mapping is still missing or stale. The
-first-login auth trigger must link imported profiles by email before inserting a
-new profile, otherwise `app.profile.email` can collide and abort `auth.users`
-creation. It must also relink same-email CRM profiles when their existing
-`auth_user_id` points at an Auth user whose email does not match the CRM profile
-email.
-
-Future sessions should:
-If one user sees zero records while service-role counts are nonzero, verify
-`auth.users.id -> app.profile.auth_user_id` and the user's `app.app_access` row
-for `crm` before debugging frontend filters or rerunning imports. If Microsoft
-SSO redirects back with `error_description=Database error saving new user`, check
-the shared-db migration `20260703172500_fix_crm_auth_profile_email_link.sql`,
-follow-up migration `20260703220000_fix_crm_auth_profile_mismatched_email_relink.sql`,
-the `app.handle_new_auth_user()` trigger function, and whether the user's
-`app.profile.email` is unlinked or linked to an Auth user with a different email.
+If one person sees no records, or Microsoft sign-in returns "Database error saving
+new user", check that person's `app.profile.auth_user_id` link and `app.app_access`
+row for `crm` before debugging filters or rerunning imports. Full write-up:
+[critical incidents](critical-incidents.md#2026-06-22-supabase-profile-links-control-whether-signed-in-users-see-crm-rows).
 
 ### Admin impersonation is a frontend "view as", not a data-layer switch
 
-Looks like:
-Impersonation might run queries under the target user's Supabase session so RLS
-returns their rows.
-
-Actually:
-It is a **frontend identity overlay**. `src/auth/auth.tsx` keeps the real
-signed-in account (`realUser`) and, when an admin impersonates, an
-`impersonating` `AppUser`; `useAuth().user` returns `impersonating ?? realUser`.
-The Supabase session never changes — the admin's own JWT still authorizes every
-request. This is correct here because CRM `api.crm_*` list views gate on **app
-access**, not per-user row ownership: every crm-access user sees the same shared
-rows. The only things that vary per user are the rendered identity and
-role-gated UI (e.g. Email Routing's `canSeeAll = /admin/`), and those read
-`useAuth().user`, so the overlay reproduces them faithfully. Impersonation is
-admin-only (`isAdmin` from `realUser.roles`), persisted per tab in
-`sessionStorage` (`popcrm_impersonate`), and cleared on stop/logout.
-
-The user list comes from the admin-gated `api.crm_admin_user_list()` RPC in
-canonical `/worksp/shared-db` (migration
-`20260715184500_crm_admin_user_list.sql`) — the browser cannot read the `app`
-schema directly, so identity listing must go through an `api` function. A
-follow-up migration `20260715223108_crm_admin_user_list_exclude_service_accounts.sql`
-filters service/test accounts (`%@example.com`, `svc@%`, `codex%`, `%e2e%`) out
-of that RPC so the picker lists only real people; extend the denylist there
-(server-side), not in the frontend.
-
-Do not change because:
-Adding a real per-user session switch (service-role or minted JWTs) would be a
-large, security-sensitive backend build that returns identical rows anyway,
-since the data is shared. If per-user row scoping is ever added to the CRM
-views, revisit whether the overlay still reflects reality.
-
-Admin emails:
-`app.handle_new_auth_user()` auto-grants the `administrator` role to
-`u2giants@gmail.com` and `albert@popcre.com` on first SSO login (same migration
-also backfilled albert's existing profile). Impersonation and any other
-administrator-gated capability follow the DB role, not a frontend allowlist.
+The admin's own session still authorizes every request; only the shown identity and
+role-gated screens change. Do not add a real session switch. Full text:
+[Admin impersonation](architecture.md#admin-impersonation).
 
 ### `src/components/ui` is hand-maintained, imports from `radix-ui`
 
@@ -932,24 +806,10 @@ See Credentials and environment / `docs/deployment.md` — a static SPA bakes co
 
 ### DataTable horizontal scroll can be caused by header resize handles
 
-What changed:
-On 2026-06-30, Data Admin's department table showed a horizontal scrollbar even
-when there was visible empty page space. Two causes overlapped: the page body was
-capped at `max-w-6xl`, and `DataTable` rendered as `w-max` with resize handles
-positioned `right-[-4px]`, making the last header cell overflow by 4px.
-
-Why:
-The table was being squeezed inside an artificially narrow centered wrapper; the
-off-cell resize handle then created a scrollbar even when the table otherwise
-fit.
-
-Future sessions should:
-Keep wide table pages full-width unless there is a deliberate readability reason
-to cap them. If a table scrollbar looks unnecessary, verify with Playwright by
-comparing the table wrapper's `clientWidth` and `scrollWidth`; do not trust the
-visual screenshot alone. Current intended behavior is `DataTable` tables use
-`min-w-full`, and resize handles stay inside header cells (`right-0`).
-
+Keep resize handles inside header cells (`right-0`), tables `min-w-full`, and wide
+table pages full-width. Check a suspicious scrollbar by comparing `clientWidth` with
+`scrollWidth`, not by eye. Full write-up:
+[critical incidents](critical-incidents.md#2026-06-30-datatable-horizontal-scroll-can-be-caused-by-header-resize-handles).
 
 ### A drag-copy over several rows is a bulk edit
 
@@ -966,6 +826,12 @@ Bulk edits, many-row drag-copies, the Departments import and the Email Routing s
 Evidence: src/features/crm/cacheMap.test.ts
 
 <!-- kb-decision {"id":"popcrm-web.grouped-list-refresh-many-saves-at-once-refresh-the-lists-once","kind":"rule","scope":"grouped-list-refresh","authority":"application","date":"2026-12-25","status":"settled","source":"docs/quirks.md#a-drag-copy-over-several-rows-is-a-bulk-edit","terms":["bulk edit","runBatch","runBulk","grouped refresh","reload after each row"],"bindings":[],"includes":["Bulk edits, many-row drag-copies, the Departments import and the Email Routing sender sweep run inside runBatch (src/features/crm/cacheMap.ts), so each list refreshes once when the job ends, even if rows fail. Until the last job ends, or for 30 seconds, refreshAfter and refreshAfterLiveChange wait, for every kind of record; refreshEverything does not. A page passing onCellEdit to DataTable must also pass runBatch as runBulk, or each saved row reloads the lists. Live updates then reload them once more."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+In DataTable, drag-copy and its keyboard version write a value only to rows whose own choices include it, or to any row of a column that accepts typed values. An empty value is copied only where the row offers an empty choice. Other rows are left alone and one message gives the number skipped, so one customer's department, program or contact cannot land on another customer's row.
+
+Evidence: src/components/app/DataTable.fill.test.tsx
+
+<!-- kb-decision {"id":"popcrm-web.table-drag-copy-choices-drag-copy-writes-only-choices-the-row-offers","kind":"incident","scope":"table-drag-copy-choices","authority":"application","date":"2026-12-25","status":"settled","source":"docs/quirks.md#a-drag-copy-over-several-rows-is-a-bulk-edit","terms":["drag-copy","fill handle","skipped rows","editOptions"],"bindings":[],"includes":["In DataTable, drag-copy and its keyboard version write a value only to rows whose own choices include it, or to any row of a column that accepts typed values. An empty value is copied only where the row offers an empty choice. Other rows are left alone and one message gives the number skipped, so one customer's department, program or contact cannot land on another customer's row."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### "Delete" archives contacts/customers/programs but hard-deletes notes/tasks/meetings
 
