@@ -4,6 +4,7 @@
  * Issue #114: live refresh groups quick changes and stops when staff leave.
  * Issue #103: which lists a live change refreshes comes from cacheMap.ts.
  * Issue #138: lost live updates are reported once, and lists catch up afterwards.
+ * Issue #124: Email Routing refreshes from live changes, and polls slowly only while they arrive.
  */
 import { act, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,18 +21,20 @@ import {
   useNotesQuery,
 } from './queries'
 import { runBatch } from './cacheMap'
+import { LIVE_POLL_MS } from './liveUpdates'
 import { useCrmRealtimeInvalidation } from './realtime'
 
-type Listener = { filter: { schema: string; table: string }; notify: (change: { new: object }) => void }
+type Listener = { event: string; filter: { schema: string; table: string }; notify: (change: object) => void }
 
 const live = vi.hoisted(() => ({
   listeners: [] as Listener[],
   channel: { on: vi.fn(), subscribe: vi.fn() },
   removeChannel: vi.fn(),
+  setAuth: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: { channel: () => live.channel, removeChannel: live.removeChannel },
+  supabase: { channel: () => live.channel, removeChannel: live.removeChannel, realtime: { setAuth: live.setAuth } },
 }))
 vi.mock('@/features/crm/api')
 vi.mock('@/lib/report')
@@ -53,8 +56,13 @@ function change(table: string, row: object = {}) {
 
 /** Report the state of the live connection, as the Supabase client would. */
 function connection(status: string, error?: Error) {
-  const report = live.channel.subscribe.mock.calls[0][0] as (status: string, error?: Error) => void
+  const report = live.channel.subscribe.mock.calls.at(-1)![0] as (status: string, error?: Error) => void
   report(status, error)
+}
+
+/** Say whether database changes are being sent, as the live service does after connecting. */
+function databaseChanges(status: 'ok' | 'error') {
+  live.listeners.find((l) => l.event === 'system')!.notify({ extension: 'postgres_changes', status })
 }
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -64,8 +72,8 @@ const departmentLoads = () => vi.mocked(api.fetchDepartments).mock.calls.length
 beforeEach(() => {
   vi.useFakeTimers()
   live.listeners.length = 0
-  live.channel.on.mockImplementation((_event: string, filter: Listener['filter'], notify: Listener['notify']) => {
-    live.listeners.push({ filter, notify })
+  live.channel.on.mockImplementation((event: string, filter: Listener['filter'], notify: Listener['notify']) => {
+    live.listeners.push({ event, filter, notify })
     return live.channel
   })
   mockCrmData({})
@@ -146,6 +154,90 @@ describe('useCrmRealtimeInvalidation', () => {
     expect(api.fetchEmailStagePage).toHaveBeenCalledTimes(2)
     expect(api.fetchEmailsFor).toHaveBeenCalledTimes(2)
     expect(api.fetchEmailStageCounts).toHaveBeenCalledTimes(2)
+  })
+
+  describe('with Email Routing open', () => {
+    const countLoads = () => vi.mocked(api.fetchEmailStageCounts).mock.calls.length
+    const pageLoads = () => vi.mocked(api.fetchEmailStagePage).mock.calls.length
+    function EmailRouting() {
+      useCrmRealtimeInvalidation(true)
+      useEmailStagePageQuery('all', 50, 0)
+      useEmailStageCountsQuery()
+      return null
+    }
+    /** Loads of the counts while `ms` pass; the page list must keep step. */
+    async function loadsDuring(ms: number) {
+      const before = countLoads()
+      await advance(ms)
+      expect(pageLoads()).toBe(countLoads())
+      return countLoads() - before
+    }
+
+    beforeEach(async () => {
+      vi.mocked(api.fetchEmailStagePage).mockResolvedValue([])
+      vi.mocked(api.fetchEmailStageCounts).mockResolvedValue({} as Awaited<ReturnType<typeof api.fetchEmailStageCounts>>)
+      renderPage(<EmailRouting />)
+      await advance(0)
+    })
+
+    it('an email event refreshes the stage counts', async () => {
+      change('email_message')
+      expect(await loadsDuring(1_300)).toBe(1)
+    })
+
+    it('a burst of events refreshes at a bounded rate', async () => {
+      // Closer together than the pause it waits for, then further apart.
+      for (const gap of [500, 1_500]) {
+        const before = countLoads()
+        for (let ms = 0; ms < 30_000; ms += gap) {
+          change('email_message')
+          await advance(gap)
+        }
+        const loads = countLoads() - before
+        expect(loads).toBeGreaterThanOrEqual(2)
+        expect(loads).toBeLessThanOrEqual(4)
+        await advance(11_000)
+      }
+    })
+
+    it('refreshes once after reconnecting', async () => {
+      connection('SUBSCRIBED')
+      databaseChanges('ok')
+      connection('CHANNEL_ERROR', new Error('socket closed'))
+      expect(await loadsDuring(5_000)).toBe(0)
+      const before = countLoads()
+      connection('SUBSCRIBED')
+      databaseChanges('ok')
+      await advance(5_000)
+      expect(countLoads()).toBe(before + 1)
+    })
+
+    it('polls at the safety-net interval without live events', async () => {
+      // Never connected: as often as before.
+      expect(await loadsDuring(90_000)).toBe(2)
+      // Connected, but the database has not said it is sending changes.
+      connection('SUBSCRIBED')
+      expect(await loadsDuring(90_000)).toBe(2)
+      // Sending: one more quick load, for a change made just before, then only the safety net.
+      databaseChanges('ok')
+      expect(await loadsDuring(45_000)).toBe(1)
+      expect(await loadsDuring(LIVE_POLL_MS - 1_000)).toBe(0)
+      expect(await loadsDuring(1_000)).toBe(1)
+    })
+
+    it.each([
+      ['the connection drops', () => connection('CHANNEL_ERROR', new Error('socket closed'))],
+      ['the service closes it', () => connection('CLOSED')],
+      ['the database stops sending changes', () => databaseChanges('error')],
+    ])('polls quickly again when %s', async (_what, stop) => {
+      connection('SUBSCRIBED')
+      databaseChanges('ok')
+      await advance(45_000)
+      expect(await loadsDuring(100_000)).toBe(0)
+      act(stop)
+      expect(await loadsDuring(45_000)).toBe(1)
+      expect(await loadsDuring(45_000)).toBe(1)
+    })
   })
 
   describe('with a full contact list open', () => {
@@ -257,6 +349,37 @@ describe('useCrmRealtimeInvalidation', () => {
     await advance(5_000)
     expect(reportError).toHaveBeenCalledTimes(2)
     expect(noteLoads()).toBe(3)
+  })
+
+  it('a connection closed by the service is opened again with a fresh sign-in', async () => {
+    const { unmount } = renderPage(<Shell signedIn />)
+    connection('SUBSCRIBED')
+    await advance(0)
+
+    live.listeners.length = 0
+    connection('CLOSED')
+    await advance(29_000)
+    expect(live.channel.subscribe).toHaveBeenCalledTimes(1)
+    await advance(1_000)
+    expect(live.setAuth).toHaveBeenCalledTimes(1)
+    expect(live.channel.subscribe).toHaveBeenCalledTimes(2)
+    expect(live.setAuth.mock.invocationCallOrder[0]).toBeLessThan(live.channel.subscribe.mock.invocationCallOrder[1])
+
+    // Changes made meanwhile were missed, so open lists reload; then live changes work again.
+    connection('SUBSCRIBED')
+    await advance(5_000)
+    expect(noteLoads()).toBe(2)
+    change('note')
+    await advance(5_000)
+    expect(noteLoads()).toBe(3)
+    expect(reportError).not.toHaveBeenCalled()
+
+    // Leaving while it waits opens nothing.
+    connection('CLOSED')
+    unmount()
+    await advance(60_000)
+    expect(live.channel.subscribe).toHaveBeenCalledTimes(2)
+    expect(live.removeChannel).not.toHaveBeenCalled()
   })
 
   it('a normal connection and signing out report nothing', async () => {
