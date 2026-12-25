@@ -1,0 +1,39 @@
+name: Worker image check
+
+# Builds the background-job image on a pull request that can change it and tests
+# it, so a broken image shows before it is merged (#102). Publishes nothing.
+#
+# Not part of checks.yml on purpose: the release calls that file and then builds
+# and tests this image itself, so it would be built twice.
+#
+# Advisory, like checks.yml: do not make it required to merge (owner ruling
+# 2026-10-30). It gets no secrets and a read-only token, because this repository
+# is public. Never use pull_request_target.
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile.worker'
+      - 'Dockerfile.worker.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'shared/**'
+      - 'workers/**'
+      - '!**/*.md'
+      - '!**/*.test.mjs'
+      - 'scripts/check-worker-image.sh'
+      - '.github/workflows/worker-image-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  worker-image-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the worker image
+        run: docker build -f Dockerfile.worker --build-arg VCS_REF="${GITHUB_SHA}" -t popcrm-worker:check .
+      - name: Check the worker image
+        run: bash scripts/check-worker-image.sh popcrm-worker:check "${GITHUB_SHA}"

@@ -89,6 +89,7 @@ export function normalizeFirefliesWebhookPayload(payload) {
 const BASE_REQUIRED_ENV = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']
 const COMMAND_REQUIRED_ENV = {
   'fireflies-server': ['FIREFLIES_WEBHOOK_SECRET', 'FIREFLIES_API_KEY', 'OPENROUTER_API_KEY'],
+  'fireflies-import': ['FIREFLIES_API_KEY', 'OPENROUTER_API_KEY'],
   summarize: ['OPENROUTER_API_KEY'],
   'outlook-ingest': ['OUTLOOK_MAILBOXES'],
 }

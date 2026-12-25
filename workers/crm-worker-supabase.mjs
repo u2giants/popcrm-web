@@ -79,6 +79,12 @@ let scaledownMinConfidence
 let runtimeEnv = process.env
 let boundaries = createWorkerBoundaries()
 
+// The commit this code was built from. Dockerfile.worker bakes it into the
+// image; a run straight from a checkout has none and says so.
+export function workerCommit(env = process.env) {
+  return env.CRM_WORKER_COMMIT?.trim() || 'unknown'
+}
+
 function loadEnvironmentFile(env = process.env) {
   if (!env.POPPIM_ENV_FILE) return
   for (const line of readFileSync(env.POPPIM_ENV_FILE, 'utf8').split('\n')) {
@@ -1860,6 +1866,15 @@ export async function drainFirefliesRetries({ limit = FIREFLIES_RETRY_BATCH, now
   return { drained: rows.length, recovered, requeued }
 }
 
+// Imports one meeting by its Fireflies id, for a delivery that never arrived.
+// Safe to repeat, because a meeting that is already in the CRM is left alone.
+async function firefliesImport(meetingId) {
+  if (!meetingId?.trim()) throw new Error('fireflies-import needs one Fireflies meeting id')
+  const result = await handleFirefliesPayload({ event: 'meeting.transcribed', meeting_id: meetingId })
+  if (!result.success) throw new Error(`fireflies-import failed: ${result.errors.join('; ')}`)
+  console.log(`fireflies-import: meeting ${result.meetingId} ${result.skipped === 'duplicate' ? 'was already saved' : 'saved'}`)
+}
+
 async function requeueFirefliesRetry(row, message) {
   try {
     must(await crm('fireflies_retry').update({
@@ -1910,6 +1925,7 @@ export function createWorkerHttpHandler({
   chat = chatOpportunity,
   processFireflies = receiveFirefliesDelivery,
   trackWork = () => {},
+  commit = workerCommit(runtimeEnv),
   logWarn = console.warn,
   logError = console.error,
 } = {}) {
@@ -1924,18 +1940,18 @@ export function createWorkerHttpHandler({
     }
     try {
       if (req.method === 'OPTIONS') { res.writeHead(204, jsonHeaders); res.end(); return }
-      if (req.method === 'GET' && req.url === '/health') {
+      if (req.method === 'GET' && req.url?.split('?')[0] === '/health') {
         try {
           await checkHealth()
           res.writeHead(200, jsonHeaders)
-          res.end(JSON.stringify({ ok: true }))
+          res.end(JSON.stringify({ ok: true, git_sha: commit }))
         } catch (error) {
           logError('database health check failed', {
             name: typeof error?.name === 'string' ? error.name : 'Error',
             code: typeof error?.code === 'string' ? error.code : undefined,
           })
           res.writeHead(503, jsonHeaders)
-          res.end(JSON.stringify({ ok: false }))
+          res.end(JSON.stringify({ ok: false, git_sha: commit }))
         }
         return
       }
@@ -2080,6 +2096,7 @@ const TIMER_COMMANDS = new Set(['outlook-ingest', 'reroute', 'contact-sync', 'su
 export async function main(argv = process.argv, env = process.env, overrides = {}) {
   const command = argv[2] || 'help'
   loadEnvironmentFile(env)
+  console.log(`crm-worker ${command}: commit ${workerCommit(env)}`)
   validateCommandEnvironment(command, env)
   initializeRuntime(env, overrides)
   if (TIMER_COMMANDS.has(command)) {
@@ -2093,10 +2110,11 @@ export async function main(argv = process.argv, env = process.env, overrides = {
   if (command === 'outlook-ingest') await outlookIngest()
   else if (command === 'reroute') await reroute()
   else if (command === 'fireflies-server') await firefliesServer()
+  else if (command === 'fireflies-import') await firefliesImport(argv[3])
   else if (command === 'contact-sync') await contactSync()
   else if (command === 'summarize') await summarize()
   else if (command === 'apply-ignore-rules') await applyIgnoreRules()
-  else console.log('Usage: node workers/crm-worker-supabase.mjs <outlook-ingest|reroute|fireflies-server|contact-sync|summarize|apply-ignore-rules>')
+  else console.log('Usage: node workers/crm-worker-supabase.mjs <outlook-ingest|reroute|fireflies-server|fireflies-import <meeting id>|contact-sync|summarize|apply-ignore-rules>')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

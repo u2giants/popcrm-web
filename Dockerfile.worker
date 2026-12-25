@@ -1,0 +1,22 @@
+# Background jobs and the always-on meetings service (issue #102).
+# One image runs every command of workers/crm-worker-supabase.mjs, for example:
+#   docker run --rm --init --env-file <file> IMAGE node workers/crm-worker-supabase.mjs reroute
+# No settings or secrets are baked in; they arrive when the container starts.
+# Keep the Node version equal to the build stage in Dockerfile.
+FROM node:26-alpine
+ENV NODE_ENV=production
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# The worker imports ../shared/crm-rules, so both folders keep their places.
+COPY shared ./shared
+COPY workers ./workers
+# Full commit this image was built from. Last, so a new commit reuses the
+# package layer above.
+ARG VCS_REF=unknown
+ENV CRM_WORKER_COMMIT=$VCS_REF
+# uid 1000, the same number as the host's `ai` user, so a mounted state folder
+# stays writable. /app stays owned by root and is read-only to the job.
+USER node
+EXPOSE 8787
+CMD ["node", "workers/crm-worker-supabase.mjs", "fireflies-server"]
