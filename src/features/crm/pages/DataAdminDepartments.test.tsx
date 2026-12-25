@@ -4,8 +4,9 @@ import type { CrmContact } from '@/features/crm/contact'
  *
  * Issue #35: a department delete is two clicks (confirm dialog), and a
  * department still referenced by contacts, programs, emails, meetings, notes
- * or tasks is refused by the server-side count guard with the exact counts —
- * nothing is deleted and the cache is left unchanged.
+ * or tasks is refused by the database with the exact counts — nothing is
+ * deleted and the cache is left unchanged. The check and the delete are one
+ * command (issue #104).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -40,42 +41,25 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
   }
 })
 
-// Programmable supabase stub: exact head counts per api.* view plus the
-// crm.department delete, so the real api.ts deleteDepartment runs end-to-end.
-type FakeState = {
-  counts?: Record<string, { count?: number; error?: unknown }>
-  deleteError?: unknown
-  // Rows the crm.* delete reports back (issue #38 zero-row guard): [] means
-  // the RLS policy blocked the writer.
-  deleteRows?: unknown[]
-}
-type SupabaseCall = { schema: string; relation: string; kind: 'count' | 'delete'; column?: string; value?: unknown }
+// Records the commands sent, so the real api.ts deleteDepartment runs end-to-end.
+const commands: [string, unknown][] = []
 
-const supabaseCalls: SupabaseCall[] = []
-
-function installFakeSupabase(state: FakeState) {
-  supabaseCalls.length = 0
+function databaseAnswers(error: unknown) {
+  commands.length = 0
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(supabase as any).schema = (schema: string) => ({
-    from: (relation: string) => ({
-      select: () => ({
-        eq: (column: string, value: unknown) => {
-          supabaseCalls.push({ schema, relation, kind: 'count', column, value })
-          const entry = state.counts?.[relation]
-          return Promise.resolve({ count: entry?.count ?? 0, error: entry?.error ?? null })
-        },
-      }),
-      delete: () => ({
-        eq: (column: string, value: unknown) => ({
-          select: () => {
-            supabaseCalls.push({ schema, relation, kind: 'delete', column, value })
-            return Promise.resolve({ data: state.deleteRows ?? [{ id: value }], error: state.deleteError ?? null })
-          },
-        }),
-      }),
-    }),
+  ;(supabase as any).schema = () => ({
+    rpc: (name: string, args: unknown) => {
+      commands.push([name, args])
+      return Promise.resolve({ data: null, error })
+    },
   })
 }
+
+const inUse = (counts: object) => ({
+  code: '23503',
+  message: 'crm: department is still in use',
+  details: JSON.stringify({ contacts: 0, programs: 0, emails: 0, meetings: 0, notes: 0, tasks: 0, ...counts }),
+})
 
 const { DataAdminPage } = await import('./DataAdminPage')
 
@@ -107,87 +91,45 @@ afterEach(cleanup)
 
 describe('DataAdmin departments delete (issue #35)', () => {
   it('is two clicks: nothing is deleted until the confirm dialog says so', () => {
-    installFakeSupabase({})
+    databaseAnswers(null)
     renderPage()
     openDeleteConfirm()
-    expect(supabaseCalls).toHaveLength(0)
+    expect(commands).toHaveLength(0)
   })
 
-  it('checks all six references server-side, then deletes an unreferenced department', async () => {
-    installFakeSupabase({})
+  it('deletes an unreferenced department with one command', async () => {
+    databaseAnswers(null)
     const queryClient = renderPage()
     openDeleteConfirm()
     fireEvent.click(screen.getByRole('button', { name: 'Delete department' }))
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Department deleted'))
-    const counts = supabaseCalls.filter((c) => c.kind === 'count')
-    expect(counts).toHaveLength(6)
-    expect(counts.every((c) => c.schema === 'api' && c.column === 'department_id' && c.value === 'd1')).toBe(true)
-    expect(new Set(counts.map((c) => c.relation))).toEqual(
-      new Set(['crm_contact_list', 'crm_opportunity_list', 'crm_email_routing_queue', 'crm_meeting_list', 'crm_note_list', 'crm_task_list']),
-    )
-    expect(supabaseCalls.find((c) => c.kind === 'delete')).toMatchObject({
-      schema: 'crm',
-      relation: 'department',
-      column: 'id',
-      value: 'd1',
-    })
+    expect(commands).toEqual([['crm_delete_department', { p_department_id: 'd1' }]])
     expect(queryClient.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))?.map((d) => d.id)).toEqual(['d2'])
   })
 
   it('refuses an in-use department with the exact counts and leaves the cache unchanged', async () => {
-    installFakeSupabase({ counts: { crm_contact_list: { count: 1 }, crm_email_routing_queue: { count: 3 } } })
+    databaseAnswers(inUse({ contacts: 1, emails: 3 }))
     const queryClient = renderPage()
     openDeleteConfirm()
     fireEvent.click(screen.getByRole('button', { name: 'Delete department' }))
-    await waitFor(() => expect(toasts.error).toHaveBeenCalled())
-    expect(toasts.error).toHaveBeenCalledWith('Department not deleted — it is still in use', {
-      description: expect.stringContaining('1 contact and 3 emails'),
-    })
-    expect(supabaseCalls.filter((c) => c.kind === 'delete')).toHaveLength(0)
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Department not deleted — it is still in use', {
+      description: 'Still referenced by 1 contact and 3 emails. Reassign those records to another department first.',
+    }))
     expect(queryClient.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))?.map((d) => d.id)).toEqual(['d1', 'd2'])
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete department' })).toBeNull())
   })
 
-  it('fails closed when a reference count cannot be read', async () => {
-    installFakeSupabase({ counts: { crm_note_list: { count: 0, error: { message: 'view is offline' } } } })
+  it.each([
+    ['a missing permission', { code: '42501', message: 'crm: not authorized', details: '' }],
+    ['a refusal without readable counts', { code: '23503', message: 'still referenced', details: 'Key is still referenced' }],
+  ])('reports %s as an error and keeps the row', async (_case, error) => {
+    databaseAnswers(error)
     const queryClient = renderPage()
     openDeleteConfirm()
     fireEvent.click(screen.getByRole('button', { name: 'Delete department' }))
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Could not delete department', expect.anything()))
-    expect(supabaseCalls.filter((c) => c.kind === 'delete')).toHaveLength(0)
+    expect(toasts.success).not.toHaveBeenCalled()
     expect(queryClient.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))?.map((d) => d.id)).toEqual(['d1', 'd2'])
-  })
-
-  it('reports an error and keeps the row when the delete touches zero rows (issue #38)', async () => {
-    installFakeSupabase({ deleteRows: [] })
-    const queryClient = renderPage()
-    openDeleteConfirm()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete department' }))
-    // A blocked delete must surface as an error, never as "Department deleted".
-    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Could not delete department', expect.anything()))
-    expect(toasts.success).not.toHaveBeenCalledWith('Department deleted')
-    expect(queryClient.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))?.map((d) => d.id)).toEqual(['d1', 'd2'])
-  })
-})
-
-describe('deleteDepartment guard (issue #35)', () => {
-  it('throws a typed in-use error carrying the exact reference counts', async () => {
-    installFakeSupabase({ counts: { crm_task_list: { count: 2 } } })
-    const { deleteDepartment, DepartmentInUseError } = await import('@/features/crm/api')
-    const error = await deleteDepartment('d1').then(
-      () => null,
-      (e: unknown) => e,
-    )
-    expect(error).toBeInstanceOf(DepartmentInUseError)
-    expect((error as InstanceType<typeof DepartmentInUseError>).counts).toEqual({
-      contacts: 0,
-      programs: 0,
-      emails: 0,
-      meetings: 0,
-      notes: 0,
-      tasks: 2,
-    })
-    expect(supabaseCalls.filter((c) => c.kind === 'delete')).toHaveLength(0)
   })
 })
 

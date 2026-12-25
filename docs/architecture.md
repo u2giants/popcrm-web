@@ -213,6 +213,12 @@ Evidence: src/features/crm/cacheMap.test.ts
 
 <!-- kb-decision {"id":"popcrm-web.refresh-map-refresh-map","kind":"incident","scope":"refresh-map","authority":"application","date":"2026-12-24","status":"settled","source":"docs/architecture.md#data-loading","terms":["refresh map","stale list after a change","cacheMap"],"bindings":[],"includes":["Which lists refresh after a change is decided only in src/features/crm/cacheMap.ts, used by save hooks and realtime."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Routing a sender's backlog, renaming a division and deleting a department are each one database command (api.crm_route_sender_backlog, api.crm_rename_division, api.crm_delete_department): each finishes completely or changes nothing. A change that must cover many records together gets a command in shared-db, never a loop of saves in the browser. The delete command refuses a department in use with code 23503 and the counts as JSON in details.
+
+Evidence: src/features/crm/api.ts
+
+<!-- kb-decision {"id":"popcrm-web.all-or-none-changes-changes-to-many-records-are-one-command","kind":"incident","scope":"all-or-none-changes","authority":"application","date":"2026-12-25","status":"settled","source":"docs/architecture.md#data-loading","terms":["atomic change","sender backlog","division rename","department delete","all or none"],"bindings":[],"includes":["Routing a sender's backlog, renaming a division and deleting a department are each one database command (api.crm_route_sender_backlog, api.crm_rename_division, api.crm_delete_department): each finishes completely or changes nothing. A change that must cover many records together gets a command in shared-db, never a loop of saves in the browser. The delete command refuses a department in use with code 23503 and the counts as JSON in details."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Data model: customer vs. company vs. ingested domain
 
 The CRM works with three different things that are easy to conflate. They are

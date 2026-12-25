@@ -11,6 +11,7 @@ import {
   createOpportunity,
   createTask,
   createDepartment,
+  deleteDepartment,
   deleteIgnoreRule,
   deleteMeetingNote,
   deleteNote,
@@ -30,6 +31,8 @@ import {
   fetchEmailsFor,
   fetchIgnoreRules,
   mergeCustomers,
+  renameDivision,
+  routeSenderBacklog,
   mergeContacts,
   previewCustomerMerge,
   fetchIngestedDomains,
@@ -468,6 +471,18 @@ export function useUpdateEmailMutation() {
   })
 }
 
+/** Files a message under a department with its sender's backlog; `values` is what the clicked row shows meanwhile. */
+export function useRouteSenderBacklogMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, departmentId }: { id: string; departmentId: string; values: Partial<CrmEmailMessage> }) =>
+      routeSenderBacklog(id, departmentId),
+    onMutate: ({ id, values }) => optimisticUpdate<CrmEmailMessage>(queryClient, [crmFamilies.emails], id, values),
+    onError: (_error, _vars, undo) => undo?.(),
+    onSettled: () => refreshAfter(queryClient, 'email'),
+  })
+}
+
 export function useCustomerMergePreviewsQuery(survivorId: string | null, loserIds: string[]) {
   return useQuery({
     queryKey: crmKeys.customerMergePreviews(survivorId, loserIds),
@@ -710,6 +725,25 @@ export function useCreateDepartmentMutation() {
       prependMatchingLists<CrmDepartment>(queryClient, crmFamilies.departments, department)
     },
     onSettled: () => refreshAfter(queryClient, 'department'),
+  })
+}
+
+export function useDeleteDepartmentMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deleteDepartment(id),
+    onSuccess: (_result, id) => {
+      queryClient.setQueryData<CrmDepartment[]>(crmKeys.departments(-1), (rows) => rows?.filter((d) => d.id !== id))
+    },
+    onSettled: () => refreshAfter(queryClient, 'department'),
+  })
+}
+
+export function useRenameDivisionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ from, to }: { from: string; to: string }) => renameDivision(from, to),
+    onSettled: () => refreshAfter(queryClient, 'department', 'opportunity'),
   })
 }
 

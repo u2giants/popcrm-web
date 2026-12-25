@@ -1,11 +1,9 @@
 /**
  * @vitest-environment happy-dom
  *
- * Issue #62: a division rename is a bulk change over departments and programs.
- * It must confirm first with the record count, run updates in bounded batches
- * with allSettled, report saved/failed counts honestly on a partial failure,
- * and always invalidate the departments and programs feeds afterwards — never
- * restore a pre-rename cache snapshot that hides the rows that did save.
+ * Issues #62 and #104: a division rename covers every department and program.
+ * It must confirm first with the record count, then run as one command that
+ * changes everything or nothing, and refresh both feeds either way.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -60,13 +58,12 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
 
 // Hoisted: the queries mock factory loads the real queries module, which
 // imports the api module, so the api mock must not capture late consts.
-const { updateDepartment, updateOpportunity } = vi.hoisted(() => ({
-  updateDepartment: vi.fn(async () => {}),
-  updateOpportunity: vi.fn(async () => {}),
+const { renameDivision } = vi.hoisted(() => ({
+  renameDivision: vi.fn(async () => ({ departments: 2, programs: 1 })),
 }))
 vi.mock('@/features/crm/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/crm/api')>()
-  return { ...actual, updateDepartment, updateOpportunity }
+  return { ...actual, renameDivision }
 })
 
 const { DataAdminPage } = await import('./DataAdminPage')
@@ -97,8 +94,6 @@ function armRename() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  updateDepartment.mockImplementation(async () => {})
-  updateOpportunity.mockImplementation(async () => {})
 })
 
 afterEach(cleanup)
@@ -107,35 +102,30 @@ describe('DataAdmin division rename (issue #62)', () => {
   it('confirms with the record count and does not touch records before the confirm', () => {
     renderPage()
     armRename()
-    expect(updateDepartment).not.toHaveBeenCalled()
-    expect(updateOpportunity).not.toHaveBeenCalled()
+    expect(renameDivision).not.toHaveBeenCalled()
   })
 
-  it('reports 2 saved / 1 failed and invalidates both feeds when one update rejects', async () => {
-    updateOpportunity.mockRejectedValueOnce(new Error('rpc offline'))
+  it('a refused rename reports the error, keeps the form and refreshes both feeds', async () => {
+    renameDivision.mockRejectedValueOnce(new Error('rpc offline'))
     const { invalidateSpy } = renderPage()
     armRename()
     fireEvent.click(screen.getByRole('button', { name: 'Rename division' }))
-    await waitFor(() => expect(toasts.error).toHaveBeenCalled())
-    expect(toasts.error).toHaveBeenCalledWith(
-      expect.stringMatching(/2 saved, 1 failed/),
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(
+      'Could not rename division',
       expect.objectContaining({ description: expect.stringContaining('rpc offline') }),
-    )
+    ))
     expect(toasts.success).not.toHaveBeenCalled()
-    // All three records were attempted, each saved on its own.
-    expect(updateDepartment).toHaveBeenCalledTimes(2)
-    expect(updateOpportunity).toHaveBeenCalledTimes(1)
-    // The cache is never snapshotted back: both feeds are invalidated so the
-    // table refetches the true server state, including the failed remainder.
+    expect((screen.getByPlaceholderText('Clean division name') as HTMLInputElement).value).toBe('Modern')
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: crmFamilies.departments })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: crmFamilies.opportunities })
   })
 
-  it('renames every record and clears the form when all updates succeed', async () => {
+  it('renames every record with one command, reports its count and clears the form', async () => {
     renderPage()
     armRename()
     fireEvent.click(screen.getByRole('button', { name: 'Rename division' }))
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Renamed division on 3 records'))
+    expect(renameDivision.mock.calls).toEqual([['Legacy', 'Modern']])
     expect(toasts.error).not.toHaveBeenCalled()
     expect((screen.getByPlaceholderText('Clean division name') as HTMLInputElement).value).toBe('')
   })

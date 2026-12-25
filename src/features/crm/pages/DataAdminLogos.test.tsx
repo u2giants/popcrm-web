@@ -12,10 +12,8 @@ import type { Retailer } from '@/lib/types'
 
 const api = {
   createDepartment: vi.fn(),
-  deleteDepartment: vi.fn(),
   setRetailerLogo: vi.fn(),
   updateDepartment: vi.fn(),
-  updateOpportunity: vi.fn(),
   updateRetailer: vi.fn(),
   uploadRetailerLogo: vi.fn(),
 }
@@ -40,6 +38,8 @@ vi.mock('@/features/crm/queries', () => ({
   crmKeys: { all: ['crm'] },
   listData: <T,>(data: T[] | undefined): T[] => data ?? [],
   useDepartmentsQuery: () => queryStub([]),
+  useDeleteDepartmentMutation: () => ({ mutateAsync: vi.fn() }),
+  useRenameDivisionMutation: () => ({ mutateAsync: vi.fn() }),
   useAllContactsQuery: () => queryStub([]),
   useOpportunitiesQuery: () => queryStub([]),
   useCustomerPickerQuery: () => queryStub(pickerRows),

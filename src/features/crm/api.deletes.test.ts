@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // Issue #38: a delete blocked by an RLS policy touches zero rows and still
 // returns success, so the UI used to report "deleted" for a row that never
 // went away. These tests pin the zero-row guard on every hard-delete path
-// (deleteDepartment / deleteMeetingNote / deleteNote / deleteTask), mirroring
+// (deleteMeetingNote / deleteNote / deleteTask), mirroring
 // the updateRow guard from 2026-11-05.
 
 // Every builder method returns the same object, which also carries the
@@ -34,21 +34,6 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 const api = await import('./api')
-
-const DEPARTMENT_REFERENCE_VIEWS = [
-  'crm_contact_list',
-  'crm_opportunity_list',
-  'crm_email_routing_queue',
-  'crm_meeting_list',
-  'crm_note_list',
-  'crm_task_list',
-]
-
-function unreferencedDepartmentViews() {
-  const out: Record<string, Record<string, unknown>> = {}
-  for (const view of DEPARTMENT_REFERENCE_VIEWS) out[`api.${view}`] = { count: 0, error: null }
-  return out
-}
 
 beforeEach(() => {
   mockTables = {}
@@ -82,17 +67,5 @@ describe('hard deletes ask for the deleted row back (issue #38)', () => {
   ] as const)('%s still surfaces a transport/RLS error unchanged', async (fn, table) => {
     mockTables[`crm.${table}`] = { data: null, error: { code: '42501', message: 'crm: not authorized' } }
     await expect(api[fn]('row-1')).rejects.toMatchObject({ code: '42501' })
-  })
-
-  it('deleteDepartment deletes through the zero-row guard once unreferenced', async () => {
-    Object.assign(mockTables, unreferencedDepartmentViews(), { 'crm.department': { data: [{ id: 'd1' }], error: null } })
-    await expect(api.deleteDepartment('d1')).resolves.toBeUndefined()
-  })
-
-  it('deleteDepartment rejects with a permission message when zero rows come back', async () => {
-    Object.assign(mockTables, unreferencedDepartmentViews(), { 'crm.department': { data: [], error: null } })
-    await expect(api.deleteDepartment('d1')).rejects.toThrow(
-      'No rows were deleted in department — your account may lack write permission for it.',
-    )
   })
 })

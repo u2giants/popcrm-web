@@ -1,9 +1,7 @@
 // Issue #43: paged reads must pin a deterministic order. Postgres returns rows
 // in any order unless the query says one, so .range() pages can silently skip
 // or repeat records (contacts especially run past 1,000 rows). These tests pin
-// the shared helpers' trailing `id` order and the true paging of the sender
-// department backlog, whose old single .limit(2000) request hit the 1,000-row
-// server ceiling.
+// the shared helpers' trailing `id` order.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const CEILING = 1000
@@ -125,28 +123,5 @@ describe('paged reads always carry a final id order (issue #43 step 1)', () => {
     expect(requests[0].view).toBe('crm_contact_segment_counts')
     expect(requests[0].orders).toEqual([])
     expect(requests[0].range).toBeNull()
-  })
-})
-
-describe('fetchSenderDepartmentBacklog pages past the row ceiling (issue #43 step 2)', () => {
-  it('2,300 matching rows are all returned, page by ordered page', async () => {
-    dataset = rows(2300)
-    const ids = await api.fetchSenderDepartmentBacklog('c1', 'someone@example.com')
-    expect(ids).toHaveLength(2300)
-    expect(ids[0]).toBe('r0')
-    expect(ids[2299]).toBe('r2299')
-    expect(requests.map((r) => r.range)).toEqual([
-      { from: 0, to: 999 },
-      { from: 1000, to: 1999 },
-      { from: 2000, to: 2999 },
-    ])
-    for (const request of requests) expect(lastOrder(request)?.col).toBe('id')
-  })
-
-  it('a short first page stops after one request', async () => {
-    dataset = rows(7)
-    const ids = await api.fetchSenderDepartmentBacklog('c1', 'someone@example.com')
-    expect(ids).toHaveLength(7)
-    expect(requests).toHaveLength(1)
   })
 })
