@@ -7,6 +7,7 @@ import {
   mayReroute,
   normalizeFirefliesWebhookPayload,
   routingImproves,
+  resolveSupabaseKeys,
   validateCommandEnvironment,
 } from './lib/worker-foundation.mjs'
 import { buildRerouteWrite, main, runReroute } from './crm-worker-supabase.mjs'
@@ -480,7 +481,7 @@ describe('Fireflies webhook payload normalization', () => {
 describe('Fireflies command configuration', () => {
   const completeEnv = {
     SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+    SUPABASE_SECRET_KEY: 'test-only-secret-key',
     FIREFLIES_WEBHOOK_SECRET: 'test-only-webhook-secret',
     FIREFLIES_API_KEY: 'test-only-fireflies-key',
     OPENROUTER_API_KEY: 'test-only-openrouter-key',
@@ -494,7 +495,7 @@ describe('Fireflies command configuration', () => {
 
   it.each([
     'SUPABASE_URL',
-    'SUPABASE_SERVICE_ROLE_KEY',
+    'SUPABASE_SECRET_KEY',
     'FIREFLIES_API_KEY',
     'OPENROUTER_API_KEY',
   ])('requires %s for the enabled Fireflies server endpoints', (name) => {
@@ -504,8 +505,63 @@ describe('Fireflies command configuration', () => {
   it('does not impose Fireflies-only configuration on other commands', () => {
     expect(() => validateCommandEnvironment('reroute', {
       SUPABASE_URL: completeEnv.SUPABASE_URL,
-      SUPABASE_SERVICE_ROLE_KEY: completeEnv.SUPABASE_SERVICE_ROLE_KEY,
+      SUPABASE_SECRET_KEY: completeEnv.SUPABASE_SECRET_KEY,
     })).not.toThrow()
+  })
+})
+
+describe('Supabase key settings (#127)', () => {
+  const oldStyleKey = (role) => `eyJ0ZXN0.${Buffer.from(JSON.stringify({ role })).toString('base64url')}.test-only`
+  const thrownBy = (env) => {
+    try {
+      validateCommandEnvironment('reroute', { SUPABASE_URL: 'https://example.supabase.co', ...env })
+    } catch (error) {
+      return error.message
+    }
+    return null
+  }
+
+  it('prefers the new key name and falls back to the old', () => {
+    const old = oldStyleKey('service_role')
+    expect(resolveSupabaseKeys({ SUPABASE_SECRET_KEY: 'sb_secret_test-only', SUPABASE_SERVICE_ROLE_KEY: old }).serverKey)
+      .toBe('sb_secret_test-only')
+    for (const blank of [undefined, '', '   ']) {
+      const env = { SUPABASE_SECRET_KEY: blank, SUPABASE_SERVICE_ROLE_KEY: old }
+      expect(resolveSupabaseKeys(env).serverKey).toBe(old)
+      expect(thrownBy(env)).toBeNull()
+    }
+  })
+
+  it('names the missing key without printing it', () => {
+    expect(thrownBy({ SUPABASE_SECRET_KEY: ' ', SUPABASE_SERVICE_ROLE_KEY: '' })).toBe('SUPABASE_SECRET_KEY is required')
+  })
+
+  it.each([
+    ['SUPABASE_SECRET_KEY', 'sb_publishable_test-only'],
+    ['SUPABASE_SECRET_KEY', oldStyleKey('anon')],
+    ['SUPABASE_SERVICE_ROLE_KEY', 'sb_publishable_test-only'],
+  ])('refuses a browser key in %s', (name, value) => {
+    const message = thrownBy({ [name]: value })
+    expect(message).toMatch(`${name} holds a Supabase browser key`)
+    expect(message).not.toContain(value)
+  })
+
+  it('refuses a wrong new key even when the old one is good', () => {
+    expect(thrownBy({ SUPABASE_SECRET_KEY: 'sb_publishable_test-only', SUPABASE_SERVICE_ROLE_KEY: oldStyleKey('service_role') }))
+      .toMatch(/^SUPABASE_SECRET_KEY holds/)
+  })
+
+  it('uses the publishable key for user requests, and the server key until it is set', () => {
+    const env = { SUPABASE_SECRET_KEY: 'sb_secret_test-only' }
+    expect(resolveSupabaseKeys({ ...env, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' }).publishableKey)
+      .toBe('sb_publishable_test-only')
+    expect(resolveSupabaseKeys({ ...env, SUPABASE_PUBLISHABLE_KEY: ' ' }).publishableKey).toBe('sb_secret_test-only')
+  })
+
+  it.each(['sb_secret_test-only', oldStyleKey('service_role')])('refuses a server key as the publishable key', (value) => {
+    const message = thrownBy({ SUPABASE_SECRET_KEY: 'sb_secret_test-only', SUPABASE_PUBLISHABLE_KEY: value })
+    expect(message).toMatch(/^SUPABASE_PUBLISHABLE_KEY holds a Supabase server key/)
+    expect(message).not.toContain(value)
   })
 })
 
