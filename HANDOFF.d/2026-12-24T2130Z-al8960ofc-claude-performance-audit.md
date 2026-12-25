@@ -16,13 +16,13 @@ Albert asked for a performance review of the codebase (algorithms, repeated work
 
 ## 3. Current state — what is true right now
 
-Each issue is the complete plan, with its own STATUS table. Nothing has been fixed.
+Each issue is the complete plan, with its own STATUS table. A ticked line is live, proven and closed.
 
 - [ ] [popcrm-web#118](https://github.com/u2giants/popcrm-web/issues/118) — re-routing repeats lookups per message, about 2.2 million requests in 10 days (High, P1)
 - [ ] [popcrm-web#119](https://github.com/u2giants/popcrm-web/issues/119) — bulk edits reload every list after each row (Medium, P2)
-- [ ] [popcrm-web#120](https://github.com/u2giants/popcrm-web/issues/120) — whole contact list downloaded to use a few contacts (Medium, P2)
+- [x] [popcrm-web#120](https://github.com/u2giants/popcrm-web/issues/120) — whole contact list downloaded to use a few contacts (Medium, P2)
 - [ ] [popcre/shared-db#8236](https://github.com/popcre/shared-db/issues/8236) — Email Routing page query cannot use its index (Medium, P2)
-- [ ] [popcrm-web#121](https://github.com/u2giants/popcrm-web/issues/121) — database syncs trigger releases and full re-downloads (Medium, P2)
+- [x] [popcrm-web#121](https://github.com/u2giants/popcrm-web/issues/121) — database syncs trigger releases and full re-downloads (Medium, P2)
 - [ ] [popcrm-web#122](https://github.com/u2giants/popcrm-web/issues/122) — Outlook duplicate check reads the whole email table (Low, P3)
 - [ ] [popcrm-web#123](https://github.com/u2giants/popcrm-web/issues/123) — nightly contact sync rewrites unchanged domains; "Last seen" is wrong (Low, P3)
 - [ ] [popcrm-web#124](https://github.com/u2giants/popcrm-web/issues/124) — Email Routing recounts all email every 45 seconds (Low, P3)
