@@ -64,9 +64,18 @@ function parseOrFragment(fragment) {
   return { column, op, value }
 }
 
-function rowMatchesFilter(row, filter) {
-  const [kind, column, value] = filter
-  const cell = row[column]
+// Columns stored as citext, which Postgres compares without regard to case.
+const CITEXT_COLUMNS = { 'core.contact': ['email'], 'crm.ingested_domain': ['domain'] }
+const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : value)
+
+function rowMatchesFilter(row, filter, key) {
+  const [kind, column] = filter
+  let [, , value] = filter
+  let cell = row[column]
+  if (CITEXT_COLUMNS[key]?.includes(column) && (kind === 'eq' || kind === 'in')) {
+    cell = lower(cell)
+    value = kind === 'in' ? value.map(lower) : lower(value)
+  }
   switch (kind) {
     case 'eq':
       return cell === value
@@ -88,7 +97,7 @@ function rowMatchesFilter(row, filter) {
       })
     case 'not': {
       const [op, operand] = value
-      return !rowMatchesFilter(row, [op, column, operand])
+      return !rowMatchesFilter(row, [op, column, operand], key)
     }
     default:
       return true
@@ -128,7 +137,7 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
       // An op-scoped failure stays queued until its operation runs.
       if (!rows.has(key)) rows.set(key, [])
       const tableRows = rows.get(key)
-      const matched = tableRows.filter((row) => record.filters.every((filter) => rowMatchesFilter(row, filter)))
+      const matched = tableRows.filter((row) => record.filters.every((filter) => rowMatchesFilter(row, filter, key)))
       let resultRows
       if (record.op === 'insert') {
         const payload = Array.isArray(record.payload) ? record.payload : [record.payload]

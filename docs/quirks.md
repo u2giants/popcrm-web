@@ -982,9 +982,14 @@ archive allow administrator, sales or licensing.
 
 ## Ingested-domain `email_count` is pinned by contact sync (2026-11-08)
 
-`crm.record_ingested_domain` adds 1 per call, and contact sync re-records every
-unknown domain on each daily run. Since PR #27, contact sync then sets
-`email_count` to the real number of email messages naming that domain, so the
-value means "emails", not "times recorded". A Fireflies meeting's +1 is
+`crm.record_ingested_domain` adds 1 per call and stamps `last_seen_at`, so
+contact sync then sets `email_count` to the real number of email messages naming
+that domain: the value means "emails", not "times recorded". Since issue #123 it
+writes a domain only when the domain is new or that number differs from the
+stored one. More mail moves "Last seen" to the time of the run; a number that
+went down is corrected without moving it. `domainsRecorded` in the
+`contact_sync_done` log line counts only these real writes, so a quiet night
+reports a few or none, not every unknown domain. "Last seen" values stamped
+before that change were not repaired. A Fireflies meeting's +1 is
 overwritten on the next daily sync. The buyer `contact_company` insert is an
 on-conflict-ignore upsert (PR #26), so a re-run cannot fail on that key.
