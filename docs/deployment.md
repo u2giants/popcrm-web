@@ -134,11 +134,13 @@ POP CRM also owns host-side maintenance workers for the shared Supabase backend:
 
 Each scheduled one-shot unit has a `TimeoutStartSec` ceiling so a stuck network
 call or process cannot occupy the service forever. The checked-in ceilings are
-10 minutes for Outlook ingest, 30 minutes for reroute, 20 minutes for contact
+10 minutes for Outlook ingest, 3 hours for reroute, 20 minutes for contact
 sync, 30 minutes for summaries, and 20 minutes for ignore-rule sweeps. These
 allow substantial headroom over the read-only production observations on
 2026-08-10: under one second, 3 minutes 12 seconds, 8 seconds, 1 second, and
-1 second respectively. A timeout is a loud failed unit result and must be
+1 second respectively. Reroute later outgrew a 30-minute ceiling when it began
+reading every message; on 2026-12-24 it took 22 to 32 minutes, and the installed
+unit's ceiling was confirmed as 3 hours. A timeout is a loud failed unit result and must be
 investigated rather than hidden by raising the ceiling.
 
 Installing changed unit files requires `systemctl daemon-reload`; existing
