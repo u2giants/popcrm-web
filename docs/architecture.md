@@ -80,8 +80,9 @@ the inbox delta stream to completion. On later runs it resumes from one opaque
 cursor held by the CRM-owned `crm.worker_delta_cursor` contract. The worker
 processes every returned message before it saves the final delta link, and the
 save presents the version returned by `crm.load_worker_delta_cursor(...)` so a
-stale concurrent worker cannot overwrite newer progress. Existing
-`outlook_message_id` checks make replay safe. Tombstones are acknowledged
+stale concurrent worker cannot overwrite newer progress. One check on the
+indexed pair `external_source` + `external_id` makes replay safe; the unindexed
+`outlook_message_id` is written but never searched. Tombstones are acknowledged
 without deleting the retained CRM email record. A page, message, or cursor-save
 failure exits non-zero while preserving the prior cursor.
 

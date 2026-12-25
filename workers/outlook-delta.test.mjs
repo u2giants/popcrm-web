@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createGraphCursorStore, createOutlookFailureStore, resolveOutlookDeltaSettings, resolveOutlookMailboxes, runOutlookDeltaSync, validateGraphDeltaLink } from './crm-worker-supabase.mjs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createGraphCursorStore, createOutlookFailureStore, main, resolveOutlookDeltaSettings, resolveOutlookMailboxes, runOutlookDeltaSync, validateGraphDeltaLink } from './crm-worker-supabase.mjs'
+import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 const graph = (path) => `https://graph.microsoft.com/v1.0/${path}`
 const message = (id) => ({ id })
@@ -369,5 +370,89 @@ describe('resolveOutlookMailboxes', () => {
   it('prefers the list over the single-mailbox variable', () => {
     expect(resolveOutlookMailboxes({ OUTLOOK_MAILBOXES: 'new@popcre.com', OUTLOOK_MAILBOX: 'old@popcre.com' }))
       .toEqual(['new@popcre.com'])
+  })
+})
+
+// #122: one indexed lookup decides whether a message is already stored.
+describe('Outlook duplicate check', () => {
+  let stateDir
+  let lines
+  beforeEach(() => {
+    stateDir = mkdtempSync(join(tmpdir(), 'outlook-duplicate-'))
+    lines = []
+    vi.spyOn(console, 'log').mockImplementation((line) => { lines.push(JSON.parse(line)) })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    rmSync(stateDir, { recursive: true, force: true })
+  })
+
+  const mail = (id) => ({ id, subject: 'Test', body: { content: '' }, from: { emailAddress: { address: 'someone@unknown.example' } } })
+
+  // Runs the whole import job over one page of messages.
+  async function importMail(stored, messages) {
+    const fake = createFakeSupabase({ tables: { 'crm.email_message': stored } })
+    const saveCursor = vi.fn(async () => ({ advanced: true, version: 'v1' }))
+    const error = await main(['node', 'worker', 'outlook-ingest'], {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SECRET_KEY: 'test-only-key',
+      AZURE_TENANT_ID: 'tenant',
+      AZURE_CLIENT_ID: 'client',
+      AZURE_CLIENT_SECRET: 'test-only-secret',
+      OUTLOOK_MAILBOXES: 'mailbox@popcre.example',
+      OUTLOOK_QUARANTINE_FILE: join(stateDir, 'quarantine.json'),
+    }, {
+      supabaseClient: fake,
+      fetch: async (url) => new Response(JSON.stringify(String(url).includes('/oauth2/')
+        ? { access_token: 'test-only-token' }
+        : { value: messages, '@odata.deltaLink': graph('final') })),
+      graphCursorStore: { load: async () => null, save: saveCursor },
+    }).then(() => null, (caught) => caught)
+    const checks = fake.calls.filter((call) => call.table === 'email_message' && call.op === 'select'
+      && call.filters.some(([, column]) => column === 'external_id' || column === 'outlook_message_id'))
+    // The unindexed column is never searched.
+    for (const check of checks) {
+      expect(check.filters).toEqual([['eq', 'external_source', 'outlook'], ['eq', 'external_id', expect.any(String)]])
+    }
+    return {
+      error,
+      saveCursor,
+      checks,
+      rows: fake.rows.get('crm.email_message'),
+      done: lines.find((line) => line.event === 'outlook_mailbox_done'),
+    }
+  }
+
+  it('imports a repeated message once', async () => {
+    const { error, checks, rows, done } = await importMail([], [mail('m-1'), mail('m-1')])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 1, duplicate: 1 })
+    expect(checks).toHaveLength(2)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ external_source: 'outlook', external_id: 'm-1', outlook_message_id: 'm-1' })
+  })
+
+  it('recognises an older row without outlook_message_id', async () => {
+    const older = { id: 'row-1', external_source: 'outlook', external_id: 'm-1', outlook_message_id: null }
+    const { error, rows, done } = await importMail([older], [mail('m-1')])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 0, duplicate: 1 })
+    expect(rows).toEqual([older])
+  })
+
+  it("does not confuse another source's id", async () => {
+    const other = { id: 'row-1', external_source: 'other', external_id: 'm-1', outlook_message_id: null }
+    const { error, rows, done } = await importMail([other], [mail('m-1')])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 1, duplicate: 0 })
+    expect(rows).toHaveLength(2)
+  })
+
+  it('rejects a message without an id', async () => {
+    const { error, saveCursor, rows } = await importMail([], [mail(undefined)])
+    expect(error.message).toBe('outlook-ingest: 1/1 mailboxes failed')
+    expect(lines.find((line) => line.event === 'outlook_mailbox_failed')).toMatchObject({ reason: 'Microsoft Graph returned a mail change without an id' })
+    expect(saveCursor).not.toHaveBeenCalled()
+    expect(rows).toEqual([])
   })
 })
