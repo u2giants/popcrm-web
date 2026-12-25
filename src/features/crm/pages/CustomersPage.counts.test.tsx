@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import type { Retailer } from '@/lib/types'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/components/CustomerDrawer', () => ({ CustomerDrawer: () => null }))
