@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import type { CrmEmailMessage } from '@/lib/types'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/auth/auth', () => ({ useAuth: vi.fn(() => ({ user: null })) }))
@@ -87,7 +88,7 @@ function dragDepartmentTo(index: number) {
   fireEvent.mouseDown(screen.getByRole('tab', { name: /needs department/i }))
   const first = screen.getByText('Message 1').closest('tr')!
   // Editable columns in order: customer, department, program, status.
-  const handle = first.querySelectorAll('[aria-label="Drag to copy down"]')[1]
+  const handle = itemAt(first.querySelectorAll('[aria-label="Drag to copy down"]'), 1)
   vi.spyOn(document, 'elementFromPoint').mockReturnValue(
     document.querySelector(`td[data-row-index="${index}"]`),
   )

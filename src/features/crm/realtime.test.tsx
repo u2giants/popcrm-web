@@ -23,6 +23,7 @@ import {
 import { runBatch } from './cacheMap'
 import { LIVE_POLL_MS } from './liveUpdates'
 import { useCrmRealtimeInvalidation } from './realtime'
+import { itemAt } from '@/test/itemAt'
 
 type Listener = { event: string; filter: { schema: string; table: string }; notify: (change: object) => void }
 
@@ -51,7 +52,7 @@ function Shell({ signedIn }: { signedIn: boolean }) {
 function change(table: string, row: object = {}) {
   const matches = live.listeners.filter((l) => l.filter.table === table)
   expect(matches).toHaveLength(1)
-  matches[0].notify({ new: row })
+  itemAt(matches, 0).notify({ new: row })
 }
 
 /** Report the state of the live connection, as the Supabase client would. */
@@ -363,7 +364,7 @@ describe('useCrmRealtimeInvalidation', () => {
     await advance(1_000)
     expect(live.setAuth).toHaveBeenCalledTimes(1)
     expect(live.channel.subscribe).toHaveBeenCalledTimes(2)
-    expect(live.setAuth.mock.invocationCallOrder[0]).toBeLessThan(live.channel.subscribe.mock.invocationCallOrder[1])
+    expect(live.setAuth.mock.invocationCallOrder[0]).toBeLessThan(itemAt(live.channel.subscribe.mock.invocationCallOrder, 1))
 
     // Changes made meanwhile were missed, so open lists reload; then live changes work again.
     connection('SUBSCRIBED')

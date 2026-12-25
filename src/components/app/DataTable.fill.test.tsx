@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { DataTable, type Column } from './DataTable'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
@@ -44,7 +45,7 @@ const COLUMNS: Column<Row>[] = [
 const rowTd = (index: number) => document.querySelector(`td[data-row-index="${index}"]`) as HTMLElement
 
 // The fill handle of the first row's editable cell.
-const fillHandle = () => screen.getAllByRole('button', { name: 'Drag to copy down' })[0]
+const fillHandle = () => itemAt(screen.getAllByRole('button', { name: 'Drag to copy down' }), 0)
 
 describe('DataTable drag-fill state', () => {
   afterEach(() => {
@@ -197,13 +198,13 @@ describe('DataTable drag-copy over several rows', () => {
     fireEvent.mouseUp(window)
 
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    const { description } = vi.mocked(toast.error).mock.calls[0][1] as { description: string }
+    const { description } = itemAt(vi.mocked(toast.error).mock.calls, 0)[1] as { description: string }
     expect(description).not.toContain('selected')
   })
 
   it('a successful drag-copy leaves an existing selection alone', async () => {
     renderMany(vi.fn(async () => {}), true)
-    fireEvent.click(screen.getAllByLabelText('Select row')[5])
+    fireEvent.click(itemAt(screen.getAllByLabelText('Select row'), 5))
     dragTo(2)
     fireEvent.mouseUp(window)
 
@@ -317,7 +318,7 @@ describe('DataTable drag-copy only writes choices the row offers', () => {
   it('keyboard copy obeys the same rule', () => {
     const onCellEdit = renderMail([mail('1', 'a', 'a1'), mail('2', 'a'), mail('3', 'b')])
     const handles = screen.getAllByRole('button', { name: 'Drag to copy down' })
-    fireEvent.keyDown(handles[0], { key: 'Enter' })
+    fireEvent.keyDown(itemAt(handles, 0), { key: 'Enter' })
     expect(writes(onCellEdit)).toEqual([['2', 'a1']])
     expect(toast.info).not.toHaveBeenCalled()
     cleanup()

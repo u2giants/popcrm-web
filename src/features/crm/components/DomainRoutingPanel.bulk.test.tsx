@@ -12,6 +12,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { CrmIngestedDomain, Retailer } from '@/lib/types'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('sonner', () => ({
@@ -115,7 +116,7 @@ describe('DomainRoutingPanel bulk routing', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalled())
     const targetWrites = writesFor('customer-y')
     expect(targetWrites).toHaveLength(6)
-    expect(aliasesOfWrite(targetWrites[targetWrites.length - 1])).toEqual([
+    expect(aliasesOfWrite(itemAt(targetWrites, targetWrites.length - 1))).toEqual([
       'shop1.example', 'shop2.example', 'shop3.example', 'shop4.example', 'shop5.example', 'shop6.example',
     ])
   })

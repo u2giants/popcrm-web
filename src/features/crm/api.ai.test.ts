@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { itemAt } from '@/test/itemAt'
 
 // #58: askOpportunityAi must abort after 60 s so a hung backend cannot spin
 // the Ask-AI box forever, and must distinguish that timeout from an ordinary
@@ -50,7 +51,7 @@ describe('askOpportunityAi timeout (#58)', () => {
     pending.catch(() => {})
     await vi.advanceTimersByTimeAsync(1)
 
-    const init = fetchMock.mock.calls[0][1] as RequestInit
+    const init = itemAt(fetchMock.mock.calls, 0)[1] as RequestInit
     expect(init.signal).toBeInstanceOf(AbortSignal)
     await vi.advanceTimersByTimeAsync(60_000)
     await expect(pending).rejects.toThrow('The AI answer took too long; try again.')

@@ -13,6 +13,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CrmDepartment, CrmEmailMessage, CrmOpportunity, Retailer } from '@/lib/types'
+import { itemAt } from '@/test/itemAt'
 
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }),
@@ -116,7 +117,7 @@ function renderDrawer(row: CrmEmailMessage = emailWithArchivedProgram) {
 // pointer-type ref defaults to "touch"). The trigger's accessible name
 // computes empty, so Status is picked as the first select.
 function pickStatus(option: string) {
-  fireEvent.click(screen.getAllByRole('combobox')[0])
+  fireEvent.click(itemAt(screen.getAllByRole('combobox'), 0))
   fireEvent.click(screen.getByRole('option', { name: option }))
 }
 
@@ -134,7 +135,7 @@ function feedTwoCustomers() {
 
 async function savedValues() {
   await waitFor(() => expect(state.updateEmail).toHaveBeenCalledTimes(1))
-  return (state.updateEmail.mock.calls[0][0] as { values: Partial<CrmEmailMessage> }).values
+  return (itemAt(state.updateEmail.mock.calls, 0)[0] as { values: Partial<CrmEmailMessage> }).values
 }
 
 function apply() {
@@ -163,7 +164,7 @@ describe('Email drawer routing save (issue #50)', () => {
     apply()
 
     await waitFor(() => expect(state.updateEmail).toHaveBeenCalledTimes(1))
-    const { values } = state.updateEmail.mock.calls[0][0] as { id: string; values: Partial<CrmEmailMessage> }
+    const { values } = itemAt(state.updateEmail.mock.calls, 0)[0] as { id: string; values: Partial<CrmEmailMessage> }
     expect(values).toEqual({ routing_status: 'SKIPPED' })
     expect('opportunity' in values).toBe(false)
     expect('department' in values).toBe(false)
@@ -181,7 +182,7 @@ describe('Email drawer routing save (issue #50)', () => {
     apply()
 
     await waitFor(() => expect(state.updateEmail).toHaveBeenCalledTimes(1))
-    const { values } = state.updateEmail.mock.calls[0][0] as { id: string; values: Partial<CrmEmailMessage> }
+    const { values } = itemAt(state.updateEmail.mock.calls, 0)[0] as { id: string; values: Partial<CrmEmailMessage> }
     expect(values.opportunity).toMatchObject({ id: 'opp-live' })
     expect(values.retailer).toMatchObject({ id: 'c1' })
     expect(values.department).toMatchObject({ id: 'd1' })

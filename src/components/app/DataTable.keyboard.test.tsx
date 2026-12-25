@@ -9,6 +9,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataTable, type Column } from './DataTable'
+import { itemAt } from '@/test/itemAt'
 
 type Row = { id: string; name: string; status: string }
 
@@ -34,7 +35,7 @@ const COLUMNS: Column<Row>[] = [
 
 const editableTd = () => document.querySelectorAll('td[data-row-index="0"]')[1] as HTMLElement
 
-const fillHandle = () => screen.getAllByRole('button', { name: 'Drag to copy down' })[0]
+const fillHandle = () => itemAt(screen.getAllByRole('button', { name: 'Drag to copy down' }), 0)
 
 describe('DataTable keyboard access', () => {
   afterEach(cleanup)

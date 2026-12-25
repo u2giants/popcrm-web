@@ -45,7 +45,7 @@ interface ProfileRow {
 
 function splitName(displayName: string | null): { first: string | null; last: string | null } {
   const parts = (displayName ?? '').trim().split(/\s+/).filter(Boolean)
-  const first = parts.length ? parts[0] : null
+  const first = parts[0] ?? null
   const last = parts.length > 1 ? parts.slice(1).join(' ') : null
   return { first, last }
 }
