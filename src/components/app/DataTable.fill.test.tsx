@@ -10,7 +10,10 @@
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { DataTable, type Column } from './DataTable'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 type Row = { id: string; name: string; status: string }
 
@@ -99,5 +102,116 @@ describe('DataTable drag-fill state', () => {
     fireEvent.mouseUp(window)
     await vi.waitFor(() => expect(copied).toHaveBeenCalledTimes(1))
     expect(copied).toHaveBeenCalledWith(ROWS[2], 'status', 'NEW')
+  })
+})
+
+// Issue #115: a drag-copy over several rows is a bulk edit, not N single edits.
+describe('DataTable drag-copy over several rows', () => {
+  const MANY: Row[] = [
+    { id: '1', name: 'Alpha', status: 'NEW' },
+    { id: '2', name: 'Bravo', status: 'ACTIVE' },
+    { id: '3', name: 'Charlie', status: 'ACTIVE' },
+    { id: '4', name: 'Delta', status: 'NEW' },
+    { id: '5', name: 'Echo', status: 'ACTIVE' },
+    { id: '6', name: 'Foxtrot', status: 'ACTIVE' },
+  ]
+
+  /** Presses the first row's handle and hovers another row, without letting go. */
+  function dragTo(index: number) {
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(rowTd(index))
+    fireEvent.mouseDown(fillHandle())
+    fireEvent.mouseMove(window, { clientX: 20, clientY: 20 })
+  }
+
+  function renderMany(onCellEdit: (row: Row) => Promise<void>, selectable = false) {
+    return render(
+      <DataTable rows={MANY} columns={COLUMNS} getRowId={(r) => r.id} onCellEdit={onCellEdit} selectable={selectable} />,
+    )
+  }
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+    vi.clearAllMocks()
+  })
+
+  it('a drag-copy over several rows shows one summary', async () => {
+    const onCellEdit = vi.fn(async () => {})
+    renderMany(onCellEdit)
+    dragTo(4)
+    fireEvent.mouseUp(window)
+
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(toast.success).toHaveBeenCalledWith('Set 3 rows to New')
+    // Delta already has the value and Foxtrot was not dragged over.
+    expect(onCellEdit.mock.calls).toEqual([
+      [MANY[1], 'status', 'NEW', { bulk: true }],
+      [MANY[2], 'status', 'NEW', { bulk: true }],
+      [MANY[4], 'status', 'NEW', { bulk: true }],
+    ])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('failed drag-copy rows are reported once and stay selected', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onCellEdit = vi.fn(async (row: Row, _key?: string, _value?: string, edit?: { bulk: boolean }) => {
+      if (row.id !== '2' && row.id !== '5') return
+      // What the pages do: toast a single edit, throw a bulk one.
+      if (edit?.bulk) throw new Error('boom')
+      toast.error('Could not save change')
+    })
+    renderMany(onCellEdit, true)
+    dragTo(5)
+    fireEvent.mouseUp(window)
+
+    await vi.waitFor(() => expect(onCellEdit).toHaveBeenCalledTimes(4))
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith('2 of 4 rows were not saved', expect.anything())
+    expect(toast.success).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(screen.getByText('2 selected')).toBeTruthy())
+    const ticked = screen.getAllByLabelText('Select row').map((box) => (box as HTMLInputElement).checked)
+    expect(ticked).toEqual([false, true, false, false, true, false])
+  })
+
+  it('a table without selection does not claim failed rows are selected', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderMany(vi.fn().mockRejectedValue(new Error('boom')))
+    dragTo(2)
+    fireEvent.mouseUp(window)
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    const { description } = vi.mocked(toast.error).mock.calls[0][1] as { description: string }
+    expect(description).not.toContain('selected')
+  })
+
+  it('a successful drag-copy leaves an existing selection alone', async () => {
+    renderMany(vi.fn(async () => {}), true)
+    fireEvent.click(screen.getAllByLabelText('Select row')[5])
+    dragTo(2)
+    fireEvent.mouseUp(window)
+
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('1 selected')).toBeTruthy()
+  })
+
+  it('closing the table during a drag saves nothing', async () => {
+    const onCellEdit = vi.fn(async () => {})
+    const { unmount } = renderMany(onCellEdit)
+    dragTo(4)
+    unmount()
+    fireEvent.mouseUp(window)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(onCellEdit).not.toHaveBeenCalled()
+  })
+
+  it('copying to one row keeps single-edit behaviour', async () => {
+    const onCellEdit = vi.fn(async () => {})
+    renderMany(onCellEdit)
+    dragTo(1)
+    fireEvent.mouseUp(window)
+    await vi.waitFor(() => expect(onCellEdit).toHaveBeenCalledTimes(1))
+    expect(onCellEdit.mock.calls).toEqual([[MANY[1], 'status', 'NEW']])
+    expect(toast.success).not.toHaveBeenCalled()
   })
 })
