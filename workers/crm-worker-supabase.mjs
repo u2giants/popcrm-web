@@ -64,6 +64,7 @@ import {
   resolveScaledownMinConfidence,
   retailerOptions,
 } from './lib/scaledown-router.mjs'
+import { decideMeeting, loadMeetingRule, saveMissingMeetings } from './lib/meeting-rule.mjs'
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
 import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
@@ -1720,25 +1721,29 @@ export async function applyIgnoreRules() {
 function isValidFirefliesSignature(rawBody, signature) {
   return boundaries.validateSignature(rawBody, signature, runtimeEnv.FIREFLIES_WEBHOOK_SECRET)
 }
+async function firefliesQuery(label, query, variables) {
+  const res = await upstreamFetch(label, FIREFLIES_BASE, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${runtimeEnv.FIREFLIES_API_KEY}` },
+    body: JSON.stringify({ query, variables }),
+  }, { timeoutMs: upstreamSettings.FIREFLIES_FETCH_TIMEOUT_MS, retryTransient: true })
+  if (!res.ok) throw new Error(`Fireflies API failed: HTTP ${res.status}`)
+  const json = await res.json()
+  if (json.errors?.length) throw new Error(`Fireflies GraphQL failed: ${json.errors[0].message}`)
+  return json.data
+}
 async function firefliesTranscript(meetingId) {
   const query = `
     query GetTranscript($transcriptId: String!) {
       transcript(id: $transcriptId) {
         id title date duration participants organizer_email
+        user { email } meeting_attendees { email }
         summary { action_items overview keywords topics_discussed meeting_type }
         transcript_url audio_url video_url meeting_link
       }
     }
   `
-  const res = await upstreamFetch('Fireflies transcript', FIREFLIES_BASE, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${runtimeEnv.FIREFLIES_API_KEY}` },
-    body: JSON.stringify({ query, variables: { transcriptId: meetingId } }),
-  }, { timeoutMs: upstreamSettings.FIREFLIES_FETCH_TIMEOUT_MS, retryTransient: true })
-  if (!res.ok) throw new Error(`Fireflies API failed: HTTP ${res.status}`)
-  const json = await res.json()
-  if (json.errors?.length) throw new Error(`Fireflies GraphQL failed: ${json.errors[0].message}`)
-  const t = json.data?.transcript
+  const t = (await firefliesQuery('Fireflies transcript', query, { transcriptId: meetingId }))?.transcript
   if (!t) throw new Error(`Fireflies transcript not found: ${meetingId}`)
   return t
 }
@@ -1772,7 +1777,14 @@ export async function handleFirefliesPayload(payload) {
   const existing = must(await crm('meeting_note').select('id').eq('fireflies_transcript_id', meetingId).limit(1))
   if (existing.length) return { success: true, meetingId, noteIds: [existing[0].id], skipped: 'duplicate' }
 
-  const transcript = normalized.transcript || await firefliesTranscript(meetingId)
+  // Always from Fireflies: a V1 delivery's own copy does not say who recorded it.
+  const rule = await loadMeetingRule(sb)
+  const transcript = await firefliesTranscript(meetingId)
+  const { allowed, reason } = decideMeeting(transcript, rule)
+  if (!allowed) {
+    log('info', 'fireflies_meeting_refused', { meetingId, reason })
+    return { success: true, meetingId, skipped: 'not_allowed', reason }
+  }
   const participants = firefliesParticipants(transcript)
   const participantText = participants.map((p) => `${p.name} <${p.email}>`).join(', ')
   const summary = transcript.summary || {}
@@ -1975,7 +1987,26 @@ async function firefliesImport(meetingId) {
   if (!meetingId?.trim()) throw new Error('fireflies-import needs one Fireflies meeting id')
   const result = await handleFirefliesPayload({ event: 'meeting.transcribed', meeting_id: meetingId })
   if (!result.success) throw new Error(`fireflies-import failed: ${result.errors.join('; ')}`)
+  if (result.skipped === 'not_allowed') throw new Error(`fireflies-import refused: ${result.reason}`)
   log('info', 'fireflies_import_done', { meetingId: result.meetingId, alreadySaved: result.skipped === 'duplicate' })
+}
+
+// Fireflies sends only the connected account's meetings (#178). This saves the
+// allowed ones it did not send, for the drains of the next timer runs.
+export async function findMissingMeetings({ now = Date.now() } = {}) {
+  const { listed, toSave, overdue, refused } = await saveMissingMeetings({
+    supabase: sb, query: (query, variables) => firefliesQuery('Fireflies meeting list', query, variables), now,
+  })
+  log('info', 'fireflies_meeting_search', {
+    listed, saved: toSave.length, notListed: refused.not_listed, ownerUnknown: refused.owner_unknown,
+    message: `fireflies meeting search: ${toSave.length} missing of ${listed} listed`,
+  })
+  if (overdue.length) {
+    log('error', 'fireflies_meetings_missing', {
+      count: overdue.length, meetingIds: overdue,
+      message: `${overdue.length} Fireflies meetings older than a day are not in the CRM`,
+    })
+  }
 }
 
 async function recordFirefliesRetry(row, patch) {
@@ -2215,6 +2246,13 @@ export async function main(argv = process.argv, env = process.env, overrides = {
     } catch (error) {
       // A stuck retry queue must not take the timer command down with it.
       log('warn', 'fireflies_retry_drain_failed', errorFields(error))
+    }
+  }
+  if (command === 'reroute' && runtimeEnv.FIREFLIES_API_KEY?.trim()) {
+    try {
+      await findMissingMeetings()
+    } catch (error) {
+      log('error', 'fireflies_meeting_search_failed', errorFields(error))
     }
   }
   if (command === 'outlook-ingest') await outlookIngest()
