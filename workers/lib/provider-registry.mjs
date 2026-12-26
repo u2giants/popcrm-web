@@ -1,4 +1,6 @@
-const VALID_STATUSES = new Set(['allow', 'block', 'prefer'])
+// Contract: popcre/shared-db docs/ai-provider-registry.md. 'prefer' is the legacy name of 'validated'.
+const VALID_STATUSES = new Set(['allow', 'block', 'validated', 'prefer'])
+const PRICE_SNAPSHOT_MAX_AGE_MS = 8 * 60 * 60 * 1000
 const VALID_SLUG = /^[a-z0-9._-]+(?:\/(?:[a-z0-9._-]+|\*))?$/
 const ENDPOINT_TTL_MS = 10 * 60 * 1000
 const ENDPOINT_FAILURE_TTL_MS = 30 * 1000
@@ -39,7 +41,21 @@ function mergeTips(target, source) {
   }
 }
 
-export function resolveProviderDirective({ model, taskScopes, rules, endpointTags = [], callerProvider = null }) {
+function hasFreshPrices(model, rules, now) {
+  const key = modelKey(model)
+  const times = (Array.isArray(rules) ? rules : [])
+    .filter((rule) => modelKey(rule?.model_id) === key)
+    .map((rule) => Date.parse(rule.price_checked_at))
+    .filter(Number.isFinite)
+  return times.length > 0 && now - Math.max(...times) <= PRICE_SNAPSHOT_MAX_AGE_MS
+}
+
+function rulePrice(rule) {
+  const parts = [rule.price_prompt, rule.price_completion].map((value) => Number.parseFloat(value))
+  return parts.every((value) => Number.isFinite(value) && value >= 0) ? parts[0] + parts[1] : Infinity
+}
+
+export function resolveProviderDirective({ model, taskScopes, rules, endpointTags = [], callerProvider = null, now = Date.now() }) {
   const tags = endpointTags.filter(validSlug)
   const matched = matchingRules(model, taskScopes, rules).map((rule) => ({ rule, tags: expand(rule, tags) }))
   const ignore = new Set((Array.isArray(callerProvider?.ignore) ? callerProvider.ignore : []).filter(validSlug))
@@ -48,23 +64,29 @@ export function resolveProviderDirective({ model, taskScopes, rules, endpointTag
   }
 
   const blocked = (tag) => ignore.has(tag) || ignore.has(tag.split('/')[0])
-  const preferred = new Set()
+  const validated = new Map()
   const tips = {}
   for (const { rule, tags: ruleTags } of matched) {
     if (rule.status === 'block') continue
     const eligible = ruleTags.filter((tag) => !blocked(tag))
     if (!eligible.length) continue
-    if (rule.status === 'prefer') for (const tag of eligible) preferred.add(tag)
+    if (rule.status !== 'allow') {
+      for (const tag of eligible) validated.set(tag, Math.min(validated.get(tag) ?? Infinity, rulePrice(rule)))
+    }
     mergeTips(tips, rule.request_tips)
   }
 
   const provider = { ...(callerProvider || {}) }
   if (ignore.size) provider.ignore = [...ignore]
-  const hardPin = callerProvider?.allow_fallbacks === false
-    && (callerProvider.only?.length || callerProvider.order?.length)
-  if (!hardPin && preferred.size) {
-    provider.order = [...new Set([...preferred, ...(callerProvider?.order || [])])]
+  const pinned = callerProvider?.only?.length
+    || (callerProvider?.allow_fallbacks === false && callerProvider.order?.length)
+  if (!pinned && validated.size && hasFreshPrices(model, rules, now)) {
+    const cheapestFirst = [...validated].sort(([tagA, a], [tagB, b]) => (a === b ? (tagA < tagB ? -1 : 1) : a - b))
+    provider.order = [...new Set([...cheapestFirst.map(([tag]) => tag), ...(callerProvider?.order || [])])]
     provider.allow_fallbacks ??= true
+    delete provider.sort
+  } else if (!pinned && !provider.order?.length) {
+    provider.sort ??= 'price'
   }
   return { provider: Object.keys(provider).length ? provider : null, tips }
 }
@@ -115,7 +137,7 @@ export function createProviderRegistry({ fetchImpl = globalThis.fetch, now = Dat
     const applicable = matchingRules(model, taskScopes, rules)
     const needsEndpoints = applicable.some((rule) => rule.provider_slug.endsWith('/*'))
     const endpointTags = needsEndpoints ? await getEndpointTags(model) : []
-    const directive = resolveProviderDirective({ model, taskScopes, rules, endpointTags, callerProvider })
+    const directive = resolveProviderDirective({ model, taskScopes, rules, endpointTags, callerProvider, now: now() })
     const next = { ...body }
     if (directive.provider) next.provider = directive.provider
     if (Number.isInteger(directive.tips.max_tokens_cap) && directive.tips.max_tokens_cap > 0) {
