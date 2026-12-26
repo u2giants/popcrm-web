@@ -11,7 +11,8 @@ import {
   receiveFirefliesDelivery,
   shutdownServer,
 } from './crm-worker-supabase.mjs'
-import { createFakeSupabase } from './lib/fake-supabase.mjs'
+import { createFakeSupabase as createEmptyFake } from './lib/fake-supabase.mjs'
+import { MEETING_RULE_SETTING } from './lib/meeting-rule.mjs'
 
 // Issue #68 step 3: one meeting note per Fireflies transcript (upsert on the
 // unique index), participant addresses validated with the worker's own parser,
@@ -27,9 +28,29 @@ const ENV = {
 
 const MEETING = 'transcript-1'
 
-// V1 payload with the transcript inline, so no upstream Fireflies call happens.
+// Whose meetings go in (#178): the organizer below is the listed person.
+const RULE = {
+  people: ['organizer@popcre.com'], countAttended: false, importFrom: '2025-01-01T00:00:00Z', olderMeetings: 'none',
+}
+const ruleRow = (over) => ({ key: MEETING_RULE_SETTING, value: { ...RULE, ...over } })
+const createFakeSupabase = ({ tables = {} } = {}) => createEmptyFake({
+  tables: { 'public.admin_config': [ruleRow()], ...tables },
+})
+
+// What Fireflies answers per meeting; webhookPayload adds the meeting it makes.
+const upstream = new Map()
+const firefliesFetch = async (_url, init) => {
+  const { transcriptId } = JSON.parse(init.body).variables
+  const data = transcriptId
+    ? { transcript: upstream.get(transcriptId) ?? null }
+    : { transcripts: [...upstream.values()] }
+  return new Response(JSON.stringify({ data }), { status: 200 })
+}
+beforeEach(() => upstream.clear())
+const initialize = (fake, env = ENV) => initializeRuntime(env, { supabaseClient: fake, fetch: firefliesFetch })
+
 function webhookPayload(meetingId = MEETING, participants = ['Buyer One <buyer@acme.example>']) {
-  return {
+  const payload = {
     meetingId,
     transcript: {
       id: meetingId,
@@ -40,6 +61,8 @@ function webhookPayload(meetingId = MEETING, participants = ['Buyer One <buyer@a
       summary: { action_items: ['follow up'], overview: 'Quarterly line review.' },
     },
   }
+  upstream.set(meetingId, { ...payload.transcript, user: { email: 'organizer@popcre.com' } })
+  return payload
 }
 
 function meetingNotes(fake) {
@@ -61,7 +84,7 @@ function parkedRetries(fake) {
 describe('Fireflies ingest dedupe (#68)', () => {
   it('two deliveries of one transcript processed together produce exactly one note', async () => {
     const fake = createFakeSupabase({})
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
 
     const [first, second] = await Promise.all([
       handleFirefliesPayload(webhookPayload()),
@@ -110,7 +133,7 @@ describe('Fireflies ingest dedupe (#68)', () => {
         },
       }
     }
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
 
     expect(await handleFirefliesPayload(webhookPayload())).toEqual({
       success: true, meetingId: MEETING, noteIds: ['older-note'], skipped: 'duplicate',
@@ -120,7 +143,7 @@ describe('Fireflies ingest dedupe (#68)', () => {
 
   it('ignores malformed participant addresses instead of failing the meeting', async () => {
     const fake = createFakeSupabase({})
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
 
     const result = await handleFirefliesPayload(
       webhookPayload(MEETING, [
@@ -143,7 +166,7 @@ describe('Fireflies ingest dedupe (#68)', () => {
 describe('Fireflies saved deliveries and drain (#68)', () => {
   it('keeps a failed meeting after the 202 and recovers it on a later timer run', async () => {
     const fake = createFakeSupabase({})
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
 
     // The write fails after the webhook was already acknowledged...
     fake.failNext('crm', 'meeting_note', 'meeting_note write failed', { op: 'upsert' })
@@ -165,7 +188,7 @@ describe('Fireflies saved deliveries and drain (#68)', () => {
 
   it('requeues a still-failing meeting with attempts+1 and last_error', async () => {
     const fake = createFakeSupabase({})
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
 
     fake.failNext('crm', 'meeting_note', 'first failure', { op: 'upsert' })
     await expect(deliver(webhookPayload())).rejects.toThrow('first failure')
@@ -191,10 +214,10 @@ describe('Fireflies saved deliveries and drain (#68)', () => {
     })
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
-      initializeRuntime(ENV, { supabaseClient: fake })
+      initialize(fake)
       // apply-ignore-rules with zero rules exits immediately after its own
       // preamble; the drain must already have run.
-      await main(['node', 'crm-worker-supabase.mjs', 'apply-ignore-rules'], ENV, { supabaseClient: fake })
+      await main(['node', 'crm-worker-supabase.mjs', 'apply-ignore-rules'], ENV, { supabaseClient: fake, fetch: firefliesFetch })
 
       expect(meetingNotes(fake)).toHaveLength(1)
       expect(parkedRetries(fake)).toHaveLength(0)
@@ -237,7 +260,7 @@ describe('Fireflies webhook saves before answering (#129)', () => {
 
   function setup(tables = {}) {
     const fake = createFakeSupabase({ tables })
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
     return fake
   }
 
@@ -441,7 +464,7 @@ describe('Fireflies retry order, delay and reporting (#134)', () => {
 
   function setup(rows) {
     const fake = createFakeSupabase({ tables: { 'crm.fireflies_retry': rows } })
-    initializeRuntime(ENV, { supabaseClient: fake })
+    initialize(fake)
     return fake
   }
   const row = (fake, id) => parkedRetries(fake).find((r) => r.meeting_id === id)
@@ -536,7 +559,10 @@ describe('importing one meeting by id (#102)', () => {
   const importMeeting = (fake, fetch, ...args) =>
     main(['node', 'crm-worker-supabase.mjs', 'fireflies-import', ...args], env, { supabaseClient: fake, fetch })
   const answer = (body) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }))
-  const found = () => answer({ data: { transcript: webhookPayload().transcript } })
+  const found = () => {
+    webhookPayload()
+    return answer({ data: { transcript: upstream.get(MEETING) } })
+  }
 
   it('fetches the meeting, saves it once, and leaves it alone when repeated', async () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -563,7 +589,7 @@ describe('importing one meeting by id (#102)', () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     try {
       const fake = createFakeSupabase({})
-      initializeRuntime(env, { supabaseClient: fake })
+      initialize(fake, env)
       await receiveFirefliesDelivery(webhookPayload(), { handle: () => new Promise(() => {}) })
       await importMeeting(fake, found(), MEETING)
       expect(await drainFirefliesRetries({ now: later() })).toEqual({ drained: 1, recovered: 1, requeued: 0 })
@@ -585,5 +611,94 @@ describe('importing one meeting by id (#102)', () => {
     } finally {
       logSpy.mockRestore()
     }
+  })
+})
+
+describe('whose meetings go in (#178)', () => {
+  let logSpy
+  beforeEach(() => { logSpy = vi.spyOn(console, 'log').mockImplementation(() => {}) })
+  afterEach(() => vi.restoreAllMocks())
+  const logged = (event) => logSpy.mock.calls.map(([line]) => JSON.parse(line)).filter((line) => line.event === event)
+  const setup = (tables) => {
+    const fake = createFakeSupabase({ tables })
+    initialize(fake)
+    return fake
+  }
+  const recordedBy = (id, email, over = {}) => {
+    webhookPayload(id)
+    upstream.set(id, { ...upstream.get(id), user: email && { email }, ...over })
+    return { event: 'meeting.transcribed', meeting_id: id }
+  }
+
+  it('a sent meeting of a listed person goes in, a colleague\'s stays out and leaves nothing behind', async () => {
+    const fake = setup()
+    await deliver(recordedBy('ours', 'organizer@popcre.com'))
+    const callsBefore = fake.calls.length
+    await deliver(recordedBy('theirs', 'colleague@popcre.com'))
+
+    expect(meetingNotes(fake).map((note) => note.fireflies_transcript_id)).toEqual(['ours'])
+    expect(parkedRetries(fake)).toEqual([])
+    const written = fake.calls.slice(callsBefore).filter((call) => call.op !== 'select').map((call) => call.table)
+    expect(new Set(written)).toEqual(new Set(['fireflies_retry']))
+    expect(logged('fireflies_meeting_refused')).toEqual([expect.objectContaining({ meetingId: 'theirs', reason: 'not_listed' })])
+  })
+
+  it('believes Fireflies about the owner, not the delivery itself', async () => {
+    const fake = setup()
+    const payload = webhookPayload()
+    payload.transcript.user = { email: 'organizer@popcre.com' }
+    recordedBy(MEETING, null)
+    await deliver(payload)
+    expect(meetingNotes(fake)).toEqual([])
+    expect(logged('fireflies_meeting_refused')[0].reason).toBe('owner_unknown')
+  })
+
+  it('keeps the delivery and imports nothing while the setting is missing', async () => {
+    const fake = setup({ 'public.admin_config': [] })
+    const payload = recordedBy(MEETING, 'organizer@popcre.com')
+    await expect(deliver(payload)).rejects.toThrow(MEETING_RULE_SETTING)
+    expect(meetingNotes(fake)).toEqual([])
+    expect(parkedRetries(fake)).toHaveLength(1)
+
+    fake.rows.get('public.admin_config').push(ruleRow())
+    expect((await drainFirefliesRetries({ now: later() })).recovered).toBe(1)
+    expect(meetingNotes(fake)).toHaveLength(1)
+  })
+
+  it('counts attendance when the setting says so', async () => {
+    const fake = setup({ 'public.admin_config': [ruleRow({ countAttended: true })] })
+    await deliver(recordedBy(MEETING, 'colleague@popcre.com', { meeting_attendees: [{ email: 'organizer@popcre.com' }] }))
+    expect(meetingNotes(fake)).toHaveLength(1)
+  })
+
+  it('leaves a stored meeting alone, even one outside the rule', async () => {
+    const stored = { id: 'n1', fireflies_transcript_id: 'theirs' }
+    const fake = setup({ 'crm.meeting_note': [stored] })
+    await deliver(recordedBy('theirs', 'colleague@popcre.com'))
+    expect(meetingNotes(fake)).toEqual([stored])
+  })
+
+  it('reroute finds a meeting that was never sent, and the next job imports it once', async () => {
+    const fake = setup()
+    recordedBy('unsent', 'organizer@popcre.com')
+    recordedBy('theirs', 'colleague@popcre.com')
+    const reroute = () => main(['node', 'worker', 'reroute'], ENV, { supabaseClient: fake, fetch: firefliesFetch })
+    await reroute()
+    expect(parkedRetries(fake).map((row) => row.meeting_id)).toEqual(['unsent'])
+    // The test meetings are from 2025, so the one that goes in is also late.
+    expect(logged('fireflies_meetings_missing')).toEqual([expect.objectContaining({ level: 'error', count: 1, meetingIds: ['unsent'] })])
+
+    expect((await drainFirefliesRetries({ now: later() })).recovered).toBe(1)
+    await reroute()
+    expect(meetingNotes(fake).map((note) => note.fireflies_transcript_id)).toEqual(['unsent'])
+    expect(parkedRetries(fake)).toEqual([])
+    expect(logged('fireflies_meetings_missing')).toHaveLength(1)
+  })
+
+  it('a failed search is reported and does not stop the job', async () => {
+    const fake = setup()
+    const fetch = async () => new Response('{"errors":[{"message":"no access"}]}', { status: 200 })
+    await main(['node', 'worker', 'reroute'], ENV, { supabaseClient: fake, fetch })
+    expect(logged('fireflies_meeting_search_failed')).toHaveLength(1)
   })
 })
