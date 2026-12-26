@@ -7,8 +7,8 @@ import {
   safeProviderFailureDetail,
 } from './lib/provider-registry.mjs'
 
-// Vectors source: popcre/shared-db@2958daae4d60df50f4124decf71eb0f91dcb702b.
-const vectors = JSON.parse(readFileSync(new URL('./provider-registry-test-vectors.json', import.meta.url), 'utf8'))
+// The published fixtures themselves (synced from popcre/shared-db), never a private copy.
+const vectors = JSON.parse(readFileSync(new URL('../shared-db/docs/ai-provider-registry-test-vectors.json', import.meta.url), 'utf8'))
 
 describe('POP CRM provider registry directives', () => {
   it.each(vectors.cases.map((testCase) => [testCase.name, testCase]))('%s matches the shared contract', (_name, testCase) => {
@@ -18,11 +18,24 @@ describe('POP CRM provider registry directives', () => {
       rules: testCase.rules,
       endpointTags: testCase.endpoint_tags,
       callerProvider: testCase.caller_provider,
+      now: Date.parse(vectors.now),
     })
     expect(actual.provider?.ignore || []).toEqual(testCase.expect.ignore)
     expect(actual.provider?.order || []).toEqual(testCase.expect.order)
     expect(actual.provider?.allow_fallbacks ?? null).toBe(testCase.expect.allow_fallbacks)
+    expect(actual.provider?.sort ?? null).toBe(testCase.expect.sort)
     expect(actual.tips).toEqual(testCase.expect.tips)
+  })
+
+  it('sends the validated order only while the price check is at most 8 hours old', async () => {
+    const model = 'z-ai/glm-5.3-flash'
+    const checkedAt = Date.parse('2026-12-04T18:00:00Z')
+    const rules = [{ model_id: model, provider_slug: 'wafer/us', status: 'validated', task_scope: 'text', request_tips: {},
+      price_prompt: 1e-7, price_completion: 4e-7, price_checked_at: new Date(checkedAt).toISOString() }]
+    const send = (now) => createProviderRegistry({ fetchImpl: vi.fn(), now: () => now }).applyToBody({ model }, { model, rules })
+    const eightHours = 8 * 60 * 60 * 1000
+    expect((await send(checkedAt + eightHours)).provider).toEqual({ order: ['wafer/us'], allow_fallbacks: true })
+    expect((await send(checkedAt + eightHours + 1)).provider).toEqual({ sort: 'price' })
   })
 
   it('caps output only for a valid positive token limit', async () => {
