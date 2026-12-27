@@ -883,3 +883,9 @@ reports a few or none, not every unknown domain. "Last seen" values stamped
 before that change were not repaired. A Fireflies meeting's +1 is
 overwritten on the next daily sync. The buyer `contact_company` insert is an
 on-conflict-ignore upsert (PR #26), so a re-run cannot fail on that key.
+
+Contact sync never writes a stored email domain that belongs to an active or potential customer, so its email total and "Last seen" stay old. The screens that show that date hide those domains (issue #217).
+
+Evidence: workers/crm-worker-supabase.mjs
+
+<!-- kb-decision {"id":"popcrm-web.contact-sync-customer-domains-contact-sync-skips-customer-domains","kind":"incident","scope":"contact-sync-customer-domains","authority":"application","date":"2026-12-27","status":"settled","source":"docs/quirks.md#ingested-domain-email_count-is-pinned-by-contact-sync-2026-11-08","terms":["last seen","customer domain","contact sync"],"bindings":[],"includes":["Contact sync never writes a stored email domain that belongs to an active or potential customer, so its email total and \"Last seen\" stay old. The screens that show that date hide those domains (issue #217)."],"excludes":[],"exception_to":[],"supersedes":[]} -->
