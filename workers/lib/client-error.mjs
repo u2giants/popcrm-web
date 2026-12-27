@@ -33,6 +33,7 @@ export function createClientErrorReceiver({
     return minute
   }
 
+  /** @returns {ReturnType<typeof authorizeCrmUser>} */
   async function checkAccess(token) {
     checking += 1
     // A check that hangs keeps its place until it really ends, so unanswered
@@ -56,6 +57,7 @@ export function createClientErrorReceiver({
     if (body === null || typeof body !== 'object' || typeof body.area !== 'string' || typeof body.message !== 'string') return 400
     if (checking >= MAX_SIGN_IN_CHECKS) return 429
 
+    /** @type {Awaited<ReturnType<typeof authorizeCrmUser>>} */
     let access
     try {
       access = await checkAccess(token)

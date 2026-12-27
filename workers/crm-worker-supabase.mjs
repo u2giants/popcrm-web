@@ -71,14 +71,19 @@ import { errorFields, log, logCrash, setLogJob } from './lib/log.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
+/** @type {ReturnType<typeof resolveSupabaseKeys>} */
 let supabaseKeys
 let sb
 let crm
 let core
+/** @type {ReturnType<typeof createSharedAiConfigReader>} */
 let sharedAiConfig
+/** @type {ReturnType<typeof createProviderRegistry>} */
 let providerRegistry
 let sharedAiRefreshTimer
+/** @type {ReturnType<typeof resolveHttpBodyLimits>} */
 let httpBodyLimits
+/** @type {ReturnType<typeof resolveUpstreamSettings>} */
 let upstreamSettings
 let scaledownMinConfidence
 let runtimeEnv = process.env
@@ -103,6 +108,7 @@ function loadEnvironmentFile(env = process.env) {
   }
 }
 
+/** @param {Record<string, any>} [overrides] test doubles for the client and the boundaries */
 export function initializeRuntime(env = process.env, overrides = {}) {
   // `supabaseClient` swaps the real client for an injected one (tests); every
   // other override feeds the boundaries object as before.
@@ -113,7 +119,8 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   boundaries = createWorkerBoundaries(boundaryOverrides)
   sb = supabaseClient || createClient(SUPABASE_URL, supabaseKeys.serverKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    realtime: { transport: WebSocket },
+    // The library asks for the browser's socket type; `ws` works but is typed differently.
+    realtime: { transport: /** @type {any} */ (WebSocket) },
   })
   crm = (table) => sb.schema('crm').from(table)
   core = (table) => sb.schema('core').from(table)
@@ -147,6 +154,12 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   referenceCache.clear()
 }
 
+/**
+ * @param {string} operation
+ * @param {string} url
+ * @param {RequestInit} init
+ * @param {{ timeoutMs?: number, retryTransient?: boolean }} [options]
+ */
 function upstreamFetch(operation, url, init, { timeoutMs, retryTransient = false } = {}) {
   return fetchWithPolicy(boundaries.fetch, url, init, {
     operation,
@@ -658,6 +671,11 @@ async function centralModelRoutes() {
   return modelRoutesCache.routes
 }
 
+/**
+ * @param {Pick<ReturnType<typeof targetFor>, 'provider' | 'model'>} target
+ * @param {any} body
+ * @param {{ registry?: Pick<typeof providerRegistry, 'applyToBody'>, config?: Pick<typeof sharedAiConfig, 'getProviderRules'>, taskScopes?: string[] }} [options]
+ */
 export async function applyProviderRegistryForTarget(target, body, {
   registry = providerRegistry,
   config = sharedAiConfig,
@@ -702,6 +720,12 @@ export async function chatCompletion(label, title, model, payload) {
   throw new Error(`${label} skipped: no AI endpoint for ${model}`)
 }
 
+/**
+ * @param {string} label
+ * @param {string} title
+ * @param {ReturnType<typeof targetFor>} target
+ * @param {any} payload
+ */
 async function chatCompletionOnce(label, title, target, payload) {
   if (!target.key) throw new Error(`${target.provider} ${label} skipped: ${target.keyName} is not set`)
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${target.key}` }
@@ -952,6 +976,7 @@ export function resolveOutlookDeltaSettings(env) {
 
 function cursorRpcResult(result, operation) {
   if (!result?.error) return result?.data
+  /** @type {Error & { code?: string }} */
   const error = new Error(`Outlook cursor ${operation} failed`)
   error.code = result.error.code
   throw error
@@ -998,6 +1023,7 @@ async function fetchGraphDeltaPage(accessToken, url) {
   const trustedUrl = validateGraphDeltaLink(url)
   const res = await upstreamFetch('Microsoft Graph mail delta', trustedUrl, { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' } }, { timeoutMs: upstreamSettings.GRAPH_FETCH_TIMEOUT_MS, retryTransient: true })
   if (!res.ok) {
+    /** @type {Error & { status?: number, expiredDeltaToken?: boolean }} */
     const error = new Error(`Microsoft Graph mail delta failed: HTTP ${res.status}`)
     error.status = res.status
     error.expiredDeltaToken = isExpiredDeltaResponse(res)
@@ -2015,7 +2041,7 @@ export async function verifyDatabaseHealth(query = () => (
 }
 
 export function createWorkerHttpHandler({
-  bodyLimits = httpBodyLimits,
+  bodyLimits = /** @type {ReturnType<typeof resolveHttpBodyLimits>} */ (httpBodyLimits),
   readBody = boundaries.readJsonBody,
   validateSignature = isValidFirefliesSignature,
   verifyToken = verifySupabaseUser,
@@ -2023,7 +2049,7 @@ export function createWorkerHttpHandler({
   checkHealth = verifyDatabaseHealth,
   chat = chatOpportunity,
   processFireflies = receiveFirefliesDelivery,
-  trackWork = () => {},
+  trackWork = /** @type {(work: Promise<unknown>) => void} */ (() => {}),
   commit = workerCommit(runtimeEnv),
   log: write = log,
 } = {}) {
@@ -2167,6 +2193,10 @@ export async function shutdownServer({ server, inFlight, deadlineMs = SHUTDOWN_D
   }
 }
 
+/**
+ * @param {{ server: import('node:http').Server, inFlight: Set<unknown>, proc?: any, deadlineMs?: number }} options
+ *   `proc` is any: tests pass a stand-in for the process.
+ */
 export function installShutdownHandlers({ server, inFlight, proc = process, deadlineMs }) {
   let stopping = false
   const stop = async (signal) => {
