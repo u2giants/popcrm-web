@@ -6,6 +6,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import type { CrmContact } from './contact'
+import { refreshContacts } from './contactLists'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
 
 export type RecordType =
@@ -76,7 +77,7 @@ export const LOAD_WHEN_NEXT_OPENED: Partial<Record<RecordType, readonly QueryFam
 /**
  * Lists that also wait when the change was announced by realtime. Contact sync
  * announces many contacts at once to every open browser, so only the contact
- * lists and counts reload then (#105 will make this cheaper).
+ * lists and counts refresh then.
  */
 export const WAIT_AFTER_LIVE_CHANGE: Partial<Record<RecordType, readonly QueryFamily[]>> = {
   contact: [
@@ -97,33 +98,56 @@ export function refreshAfterLiveChange(queryClient: QueryClient, type: RecordTyp
   refresh(queryClient, [type], [LOAD_WHEN_NEXT_OPENED, WAIT_AFTER_LIVE_CHANGE])
 }
 
-function refresh(queryClient: QueryClient, types: RecordType[], waiting: (typeof LOAD_WHEN_NEXT_OPENED)[]): void {
+/**
+ * After a change to these contacts only: the full contact lists read them by id
+ * instead of loading again (issue #105). Every other list refreshes as usual.
+ */
+export function refreshAfterContacts(queryClient: QueryClient, ids: string[]): void {
+  refresh(queryClient, ['contact'], [LOAD_WHEN_NEXT_OPENED], ids)
+}
+
+/** The same, for contacts changed by anyone, as announced by realtime. */
+export function refreshAfterLiveContacts(queryClient: QueryClient, ids: string[]): void {
+  refresh(queryClient, ['contact'], [LOAD_WHEN_NEXT_OPENED, WAIT_AFTER_LIVE_CHANGE], ids)
+}
+
+/** `contactIds`, when given, are all the contacts that changed. */
+function refresh(
+  queryClient: QueryClient,
+  types: RecordType[],
+  waiting: (typeof LOAD_WHEN_NEXT_OPENED)[],
+  contactIds?: string[],
+): void {
   const reloadNow = new Map<QueryFamily, boolean>()
   for (const type of types) {
     for (const family of AFFECTED_BY[type]) {
+      if (contactIds && FULL_CONTACT_LISTS.includes(family)) continue
       const canWait = waiting.some((lists) => lists[type]?.includes(family))
       reloadNow.set(family, reloadNow.get(family) || !canWait)
     }
   }
   if (runningBatches > 0) {
-    const held = heldRefreshes.get(queryClient) ?? new Map<QueryFamily, boolean>()
-    for (const [family, now] of reloadNow) held.set(family, held.get(family) || now)
+    const held = heldRefreshes.get(queryClient) ?? { lists: new Map<QueryFamily, boolean>(), contactIds: new Set<string>() }
+    for (const [family, now] of reloadNow) held.lists.set(family, held.lists.get(family) || now)
+    contactIds?.forEach((id) => held.contactIds.add(id))
     heldRefreshes.set(queryClient, held)
     sendTimer ??= setTimeout(sendHeld, LONGEST_HOLD_MS)
     return
   }
-  send(queryClient, reloadNow)
+  send(queryClient, reloadNow, contactIds)
 }
 
 /** `true` reloads the list now if it is on screen; `false` only marks it old. */
-function send(queryClient: QueryClient, lists: Map<QueryFamily, boolean>): void {
+function send(queryClient: QueryClient, lists: Map<QueryFamily, boolean>, contactIds: Iterable<string> = []): void {
   for (const [family, now] of lists) {
     void queryClient.invalidateQueries({ queryKey: crmFamilies[family], ...(now ? {} : { refetchType: 'none' as const }) })
   }
+  // Not needed when the full lists load anyway.
+  if (!FULL_CONTACT_LISTS.every((family) => lists.get(family))) void refreshContacts(queryClient, contactIds)
 }
 
 let runningBatches = 0
-const heldRefreshes = new Map<QueryClient, Map<QueryFamily, boolean>>()
+const heldRefreshes = new Map<QueryClient, { lists: Map<QueryFamily, boolean>; contactIds: Set<string> }>()
 /** Saves have no time limit, so one that never returns must not leave every list old. */
 const LONGEST_HOLD_MS = 30_000
 let sendTimer: ReturnType<typeof setTimeout> | undefined
@@ -133,7 +157,7 @@ function sendHeld(): void {
   sendTimer = undefined
   const held = [...heldRefreshes]
   heldRefreshes.clear()
-  for (const [queryClient, lists] of held) send(queryClient, lists)
+  for (const [queryClient, { lists, contactIds }] of held) send(queryClient, lists, contactIds)
 }
 
 /**

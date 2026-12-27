@@ -961,6 +961,40 @@ export async function fetchContactById(id: string): Promise<CrmContact | null> {
   return data ? toContact(data as Row) : null
 }
 
+/** How many archived contacts `fetchContactChanges` reads, newest first. */
+export const ARCHIVED_READ = 100
+
+/**
+ * The present state of a few contacts, for putting into loaded lists (#105).
+ * An id that is not in `found` is deleted, archived or hidden from this person.
+ * The newest archived contacts come too, because archiving is not announced and
+ * a merge announces only the contact that was kept.
+ */
+export async function fetchContactChanges(ids: string[]): Promise<{
+  found: { contact: CrmContact; segment: Exclude<ContactSegment, 'all'> }[]
+  archivedIds: string[]
+}> {
+  const [contacts, archived] = await Promise.all([
+    supabase.schema('api').from('crm_contact_segment_list').select('*').in('id', ids),
+    supabase
+      .schema('crm')
+      .from('contact_ext')
+      .select('contact_id')
+      .not('archived_at', 'is', null)
+      .order('archived_at', { ascending: false })
+      .limit(ARCHIVED_READ),
+  ])
+  if (contacts.error) throw contacts.error
+  if (archived.error) throw archived.error
+  return {
+    found: ((contacts.data ?? []) as Row[]).map((row) => ({
+      contact: toContact(row),
+      segment: row.crm_segment as Exclude<ContactSegment, 'all'>,
+    })),
+    archivedIds: ((archived.data ?? []) as Row[]).map((row) => row.contact_id as string),
+  }
+}
+
 export async function fetchContactSegmentCounts(): Promise<ContactSegmentCounts> {
   try {
     // Bounded single request, not the paged helper: this view returns one row
