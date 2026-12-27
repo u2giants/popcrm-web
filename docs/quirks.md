@@ -434,11 +434,9 @@ the canonical checkout, so pull `main` there after worker changes.
 ### Manual email routing survives the 6-hourly reroute sweep (2026-11-18)
 
 What changed:
-A person's assignment on an email is final for the company. `reroute` never
-changes the company of a row whose `routing_method` is `MANUAL` — it may still
-add the department or program beneath the company the person chose
-(`mayReroute` in `workers/lib/worker-foundation.mjs`). Every reroute write is
-also a compare-and-set gated on the routing status and company that were read
+A person's assignment on an email is final. The reroute and ignore-rule sweeps
+leave every row whose `routing_method` is `MANUAL` untouched. Every reroute write
+is a compare-and-set gated on the routing status, method and company that were read
 (`.select('id')`), so an edit made while the job is running is left alone and
 counted as `changed underneath` in the run's final log line instead of being
 overwritten from a stale snapshot.
@@ -450,8 +448,8 @@ unconditional `.eq('id')` update could overwrite a concurrent edit
 (full-codebase audit 2026-11-18, issue #36).
 
 Future sessions should:
-Never let `reroute` move a `MANUAL` row's company, and never drop the
-status/company compare-and-set from its writes. The protection depends on the
+Preserve the entire `MANUAL` row and compare the last-read routing status,
+method and company before writing. The protection depends on the
 word `MANUAL`, so every screen that changes a customer, department or program
 must save through `manualRouteChange` in `src/features/crm/emailRouting.ts`. It
 clears the levels below a change, derives the status and sets `MANUAL`. The
@@ -605,40 +603,33 @@ Looks like:
 Two customers on one email domain is a duplicate to be merged.
 
 Actually:
-Ross Stores and its dd's banner are one company commercially but must stay two
-customers in the CRM, and every dd's buyer writes from `@ros.com`. Same shape
-applies to any parent/banner pair. Three separate pieces make that work, and all
-three must be present or the pair silently mis-routes:
+Separate Customers can share one email domain. Follow the [company rule for
+shared-domain email](https://github.com/popcre/shared-db/blob/main/docs/business-rules/email-capture-and-program-linkage.md#routing-email-on-a-shared-customer-domain).
 
-1. **The parent owns the domain.** `core.customer.domain` holds `ros.com` on
-   ROSS STORES INC SUPPLIERS only. `domain` must stay unique across customers:
-   `core.match_customer` treats an exact domain hit as a confident ERP/PLM link,
-   so two customers holding one domain would make that link a coin toss.
-2. **The banner carries the domain as a routing alias.** dd's has `ros.com` in
-   `routing_aliases`, which makes it a *candidate* for the domain
-   (`customerOwnsDomain` reads `domain` and `routing_aliases`) without claiming
-   ownership. An alias containing `.` or `@` is deliberately ignored by
-   `aliasMatchesSubject`, so a domain alias never leaks into subject matching.
-3. **A shared-domain rule picks between the candidates per message.**
-   `SHARED_DOMAIN_RULES` in `workers/crm-worker-supabase.mjs` maps
-   `ros.com` -> keywords (`DDS`, `DD'S`, `NYBO`) matched against the *sender
-   display names* on that message, and name fragments matched against the
-   candidate customers. A dd's-branded message routes to dd's; anything else
-   falls through to the parent: when the rule does not fire,
-   `matchingRetailersByDomain` returns the candidate that owns the domain, and
-   null only if nobody owns it. That fallback matters because `reroute` replays
-   stored messages, which no longer carry sender display names — without it,
-   every historical message on a shared domain would go unrouted the moment a
-   banner is added.
+The domain holder retains its unique Customer domain. The other Customer
+carries that domain as a routing alias. Both need Active Customer or Potential
+Customer status for automatic email routing. The worker uses a shared-domain
+list to identify cases where a domain match is insufficient, including
+subdomains. The list contains domains only. Customer names, relationships and
+Programs come from their existing CRM records.
 
-Both customers must have `customer_status` of ACTIVE_CUSTOMER or
-POTENTIAL_CUSTOMER — every matcher filters on that, so a status-less customer is
-invisible to routing no matter how its domain and aliases are set.
+For new mail, the worker uses an exact company display label from an actual
+participant, a Buyer relationship with a verified department at that Customer,
+or an exact Program reference. A conflicting match stays unassigned in Email
+Routing under **Needs company**. A shared domain found only in quoted text
+cannot cause a company assignment. Subject history, fuzzy matching and AI do not
+resolve shared-domain ambiguity or supply a Program.
 
-Contact sync has no message to judge by, so it never applies the rule: it
-assigns contacts to whichever customer owns the domain outright, and logs and
-skips the domain if no one owns it. Adding a banner therefore never silently
-re-parents existing contacts.
+Stored messages lack the original Outlook display names. The scheduled recheck
+preserves historical messages identified by their retained addresses or
+existing shared-domain Customer assignment. It preserves manually edited rows
+and messages already flagged for shared-domain review. Correcting historical
+assignments requires checking original evidence and privately exporting the
+old values first.
+
+Contact sync uses the unique Customer domain to identify the domain holder.
+The company-wide link it creates is excluded from the Buyer evidence used for
+shared-domain routing.
 
 Merging customers is a real button: tick two or more rows on the Customers grid
 and press Merge. Pick one survivor; every other selected row is preflighted and
@@ -661,12 +652,15 @@ second domain added as an alias routes its email to that customer. An alias
 containing `.` or `@` is domain matching only; a plain word is subject matching
 only. The merge UI is for true duplicate records, not routing consolidation.
 
-Future sessions should:
-Add a new pair by setting the parent's `domain`, adding the same domain to the
-banner's `routing_aliases`, giving both a customer status, and adding a
-`SHARED_DOMAIN_RULES` entry keyed on how the banner's people actually sign their
-mail. Verify with `workers/shared-domain-rules.test.mjs`. Never solve it by
-putting the same `domain` on both customers, and never merge the two records.
+For another verified parent and banner, keep both Customer records and
+register their shared domain after setting the direct domain and routing alias.
+Verify with `workers/shared-domain-rules.test.mjs`.
+
+Reroute and ignore-rule writes compare the saved routing method with the method read before classification. A concurrent manual save wins even when the Customer and routing status stay the same.
+
+Evidence: workers/worker-foundation.test.mjs
+
+<!-- kb-decision {"id":"popcrm-web.shared-domain-manual-edit-protection-concurrent-manual-routing-edits","kind":"incident","scope":"shared-domain-manual-edit-protection","authority":"application","date":"2026-12-27","status":"settled","source":"docs/quirks.md#a-parent-and-its-banner-share-one-email-domain-but-stay-separate-customers","terms":["shared-domain email","reroute","manual assignment","concurrent manual edit"],"bindings":[],"includes":["Reroute and ignore-rule writes compare the saved routing method with the method read before classification. A concurrent manual save wins even when the Customer and routing status stay the same."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Full-table worker reads must page, and Customer domain is curated by hand
 

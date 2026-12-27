@@ -40,7 +40,7 @@ describe('worker pure helpers', () => {
     expect(routingImproves('ROUTED', { routing_status: 'ROUTED', retailer: 'a' }, 'a')).toBe(false)
   })
 
-  it('never moves a manually assigned company, but may complete beneath it', () => {
+  it('never changes a manually assigned route', () => {
     const manualRow = { routing_status: 'COMPANY_ONLY', routing_method: 'MANUAL', company_id: 'customer-a' }
     // Manual row + different company -> false, even as a status upgrade.
     expect(mayReroute(manualRow, { routing_status: 'COMPANY_ONLY', retailer: 'customer-b' })).toBe(false)
@@ -48,9 +48,8 @@ describe('worker pure helpers', () => {
     expect(mayReroute(manualRow, { routing_status: 'ROUTED', retailer: 'customer-b', opportunity: 'opportunity-1' })).toBe(false)
     // The job may not strip a manually assigned company either.
     expect(mayReroute(manualRow, { routing_status: 'COMPANY_ONLY', retailer: null })).toBe(false)
-    // Manual row + same company + department -> true.
-    expect(mayReroute(manualRow, { routing_status: 'COMPANY_DEPT', retailer: 'customer-a', department: 'department-1' })).toBe(true)
-    expect(mayReroute(manualRow, { routing_status: 'ROUTED', retailer: 'customer-a', opportunity: 'opportunity-1' })).toBe(true)
+    expect(mayReroute(manualRow, { routing_status: 'COMPANY_DEPT', retailer: 'customer-a', department: 'department-1' })).toBe(false)
+    expect(mayReroute(manualRow, { routing_status: 'ROUTED', retailer: 'customer-a', opportunity: 'opportunity-1' })).toBe(false)
     // Same company with nothing new to add stays untouched.
     expect(mayReroute(manualRow, { routing_status: 'COMPANY_ONLY', retailer: 'customer-a' })).toBe(false)
     // A company a person manually cleared is not silently reassigned.
@@ -144,6 +143,7 @@ describe('reroute compare-and-set writes', () => {
     expect(table.recorded.filters).toEqual([
       ['eq', 'id', 'email-1'],
       ['eq', 'routing_status', 'COMPANY_ONLY'],
+      ['eq', 'routing_method', 'EMAIL_DOMAIN'],
       ['eq', 'company_id', 'customer-a'],
     ])
     expect(table.recorded.selected).toBe('id')
@@ -166,6 +166,15 @@ describe('reroute compare-and-set writes', () => {
     expect(logs.at(-1).message).toBe('reroute: 1 messages evaluated, 1 improved, 0 changed underneath')
   })
 
+  it('rejects a concurrent manual assignment with the same status and Customer', async () => {
+    const manual = { ...staleRow, routing_method: 'MANUAL' }
+    const fake = createFakeSupabase({ tables: { 'crm.email_message': [manual] } })
+    const table = fake.schema('crm').from('email_message')
+    const written = await updateRowThrough(table, staleRow, { department_id: 'department-1' })
+    expect(written).toBe(0)
+    expect(fake.rows.get('crm.email_message')).toEqual([manual])
+  })
+
   it('gates a row without a company on company_id being null', async () => {
     const row = { ...staleRow, routing_status: 'UNROUTED', company_id: null }
     const table = fakeEmailTable([])
@@ -178,18 +187,21 @@ describe('reroute compare-and-set writes', () => {
     expect(table.recorded.filters).toEqual([
       ['eq', 'id', 'email-1'],
       ['eq', 'routing_status', 'UNROUTED'],
+      ['eq', 'routing_method', 'EMAIL_DOMAIN'],
       ['is', 'company_id', null],
     ])
   })
 
-  it('never issues a write that would move a manual company choice', async () => {
+  it('does not evaluate or write a manual row', async () => {
     const updateRow = vi.fn()
+    const routeMessage = vi.fn()
     const result = await runReroute({
       fetchRows: () => [{ ...staleRow, routing_method: 'MANUAL' }],
-      routeMessage: () => ({ routing_status: 'COMPANY_ONLY', routing_method: 'EMAIL_DOMAIN', retailer: 'customer-b' }),
+      routeMessage,
       updateRow,
       log: () => {},
     })
+    expect(routeMessage).not.toHaveBeenCalled()
     expect(updateRow).not.toHaveBeenCalled()
     expect(result).toEqual({ evaluated: 1, updated: 0, changedUnderneath: 0, failed: 0 })
   })
