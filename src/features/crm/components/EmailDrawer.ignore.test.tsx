@@ -43,12 +43,14 @@ vi.mock('@/features/crm/queries', () => ({
 const countEmailsMatchingSubject = vi.fn()
 vi.mock('@/features/crm/api', () => ({ countEmailsMatchingSubject }))
 // ContactDrawer (mounted empty by EmailDrawer) reads the auth context.
-vi.mock('@/auth/auth', () => ({ useAuth: vi.fn(() => ({ user: { roles: ['administrator'] } })) }))
+const authState = vi.hoisted(() => ({ user: { roles: ['administrator'] } as { roles?: string[] } }))
+vi.mock('@/auth/auth', () => ({ useAuth: vi.fn(() => ({ user: authState.user })) }))
 
 const { EmailDrawer } = await import('./EmailDrawer')
 
 beforeEach(() => {
   vi.clearAllMocks()
+  authState.user = { roles: ['administrator'] }
   countEmailsMatchingSubject.mockResolvedValue(0)
 })
 
@@ -107,6 +109,15 @@ describe('EmailDrawer ignore rule (issue #53)', () => {
       }),
     )
     await waitFor(() => expect(screen.queryByText('Create this subject rule?')).toBeNull())
+  })
+
+  it('offers no ignore rule button to a sales user, but keeps Cancel and Apply routing', () => {
+    authState.user = { roles: ['sales'] }
+    render(<EmailDrawer row={email({ id: 'e1', subject: 'Spring line review' })} onClose={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: 'Create ignore rule' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Apply routing/ })).toBeTruthy()
   })
 
   it('cancel does not create the rule', async () => {

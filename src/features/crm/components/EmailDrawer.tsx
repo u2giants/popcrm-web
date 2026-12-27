@@ -5,6 +5,7 @@ import { Ban, Copy, Save, UserRound, X } from 'lucide-react'
 import { DetailDrawer, DescriptionItem, DescriptionList, DrawerSection } from '@/components/app/DetailDrawer'
 import { Combobox, type ComboOption } from '@/components/app/Combobox'
 import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
+import { useIsEffectiveAdmin } from '@/auth/adminAccess'
 import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
 import { CrmStatusBadge } from '@/features/crm/components/CrmStatusBadge'
 import { Button } from '@/components/ui/button'
@@ -108,6 +109,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   const departmentsQuery = useDepartmentsQuery(-1)
   const updateEmailMutation = useUpdateEmailMutation()
   const createIgnoreRuleMutation = useCreateIgnoreRuleMutation()
+  const isEffectiveAdmin = useIsEffectiveAdmin()
   const retailers = listData(retailersQuery.data)
   // Only the sender's own contact is needed, never the whole list (#120).
   const senderQuery = useContactsByEmailQuery(senderAddress(row.sender))
@@ -405,13 +407,15 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
         </div>
       </DrawerSection>
 
-      {/* Action row — ignore rule left, cancel + save right */}
+      {/* Action row — ignore rule left (administrators only), cancel + save right */}
       <DrawerSection>
         <div className="flex items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" onClick={requestIgnoreSubject} disabled={ignoring} className="text-muted-foreground">
-            <Ban className="size-[13px]" /> Create ignore rule
-          </Button>
-          <div className="flex items-center gap-2">
+          {isEffectiveAdmin ? (
+            <Button variant="ghost" size="sm" onClick={requestIgnoreSubject} disabled={ignoring} className="text-muted-foreground">
+              <Ban className="size-[13px]" /> Create ignore rule
+            </Button>
+          ) : null}
+          <div className="ml-auto flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={onClose}>
               <X className="size-[13px]" /> Cancel
             </Button>
@@ -422,22 +426,24 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
         </div>
       </DrawerSection>
 
-      <ConfirmDeleteDialog
-        open={confirmingIgnore}
-        title="Create this subject rule?"
-        message={`Every future message whose subject contains "${pendingIgnorePattern || ''}" will be skipped as not-customer mail.`}
-        detail={
-          countingMatches
-            ? 'Counting the stored email this would match…'
-            : ignoreMatchCount === null
-              ? 'The stored-email match count is unavailable right now.'
-              : `Matches ${ignoreMatchCount.toLocaleString()} stored email message${ignoreMatchCount === 1 ? '' : 's'} right now.`
-        }
-        confirmLabel="Create rule"
-        pending={ignoring}
-        onConfirm={() => void confirmIgnoreSubject()}
-        onClose={closeIgnoreConfirm}
-      />
+      {isEffectiveAdmin ? (
+        <ConfirmDeleteDialog
+          open={confirmingIgnore}
+          title="Create this subject rule?"
+          message={`Every future message whose subject contains "${pendingIgnorePattern || ''}" will be skipped as not-customer mail.`}
+          detail={
+            countingMatches
+              ? 'Counting the stored email this would match…'
+              : ignoreMatchCount === null
+                ? 'The stored-email match count is unavailable right now.'
+                : `Matches ${ignoreMatchCount.toLocaleString()} stored email message${ignoreMatchCount === 1 ? '' : 's'} right now.`
+          }
+          confirmLabel="Create rule"
+          pending={ignoring}
+          onConfirm={() => void confirmIgnoreSubject()}
+          onClose={closeIgnoreConfirm}
+        />
+      ) : null}
     </>
   )
 }

@@ -295,7 +295,8 @@ target.
 | `NotesPage` | `/notes` | DataTable + NoteDrawer |
 | `TasksPage` | `/tasks` | Board (kanban by status) + List (DataTable) toggle |
 | `ApprovalsPage` | `/approvals` | DataTable + ApprovalDrawer |
-| `SettingsPage` | `/settings` | AI model config |
+| `DataAdminPage` | `/data-admin` | Administrators only. Shown and routed only for the effective user (`src/auth/adminAccess.ts`); anyone else is sent to Overview and the page is not loaded |
+| `SettingsPage` | `/settings` | AI model config, read-only for everyone. The not-customer rules panel and the POP Admin link are for administrators, decided on the effective user by `src/auth/adminAccess.ts` |
 
 ## Shared app components (`src/components/app/`)
 
@@ -325,7 +326,7 @@ Each drawer is a `DetailDrawer` with domain-specific sections. All support deep-
 | `CustomerDrawer` | Logo avatar (`CustomerLogo`) in header, colored status/chain chips, contact list, opportunity list, close button footer |
 | `ContactDrawer` | Related customer, opportunity list |
 | `DepartmentDrawer` | Department detail panel with core fields, all contacts assigned to that department, and all programs assigned to that department |
-| `EmailDrawer` | Mail-header preview band; routing fields that save through `emailRouting.ts`, the same rule as the Email Routing table; read-only method; Apply routing / Create ignore rule actions |
+| `EmailDrawer` | Mail-header preview band; routing fields that save through `emailRouting.ts`, the same rule as the Email Routing table; read-only method; Apply routing for everyone, and Create ignore rule for administrators only (decided on the effective user by `src/auth/adminAccess.ts`) |
 | `MeetingDrawer` | Participant chips (`NameAvatar`), Fireflies transcript tile, action items checklist |
 | `TaskDrawer` | Clickable status chips, overdue amber callout, assignee avatar |
 | `NoteDrawer` | Source badge, action items checklist, save button |

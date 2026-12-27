@@ -23,6 +23,8 @@ export interface NavItem {
   badgeMuted?: boolean
   /** Only shown in the mobile nav sheet; hidden from the desktop sidebar. */
   mobileOnly?: boolean
+  /** Only shown to an effective administrator. */
+  adminOnly?: boolean
 }
 
 export interface NavSection {
@@ -55,8 +57,21 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/notes', label: 'Notes', icon: NotebookTabs, iconColor: 'oklch(0.64 0.15 130)' },
       { to: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'oklch(0.64 0.16 95)', badgeMuted: true },
       { to: '/approvals', label: 'Approvals', icon: ShieldCheck, iconColor: 'oklch(0.60 0.16 340)', badgeMuted: true },
-      { to: '/data-admin', label: 'Data Admin', icon: Database, iconColor: 'oklch(0.62 0.15 165)' },
+      { to: '/data-admin', label: 'Data Admin', icon: Database, iconColor: 'oklch(0.62 0.15 165)', adminOnly: true },
       { to: '/settings', label: 'Settings', icon: Settings2, iconColor: 'oklch(0.55 0.02 256)' },
     ],
   },
 ]
+
+/**
+ * The sections the sidebar shows. `mobileOnly` items appear only in the mobile
+ * sheet; `adminOnly` items appear only when `admin` is true. Empty sections are dropped.
+ */
+export function visibleNavSections({ admin, mobile }: { admin: boolean; mobile: boolean }): NavSection[] {
+  return NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter(
+      (item) => (mobile || !item.mobileOnly) && (admin || !item.adminOnly),
+    ),
+  })).filter((section) => section.items.length > 0)
+}

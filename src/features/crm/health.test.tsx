@@ -16,6 +16,7 @@ import { healthLabel, healthTone } from './health'
 
 const fetchMock = vi.fn()
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['sales'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 // Keep useFirefliesHealth real (the queryFn catch is under test); stub only

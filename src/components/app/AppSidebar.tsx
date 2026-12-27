@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { Route } from 'lucide-react'
-import { NAV_SECTIONS } from '@/app/navigation'
+import { visibleNavSections } from '@/app/navigation'
+import { useIsEffectiveAdmin } from '@/auth/adminAccess'
 import { healthLabel } from '@/features/crm/health'
 import {
   useFirefliesHealth,
@@ -47,11 +48,9 @@ function SidebarContent({
   // directly, an unanswered check is not "All systems normal".
   const health = healthLabel(fireflies)
 
-  // `mobileOnly` items (e.g. Quick Triage) surface only in the mobile nav sheet.
-  const sections = NAV_SECTIONS.map((section) => ({
-    ...section,
-    items: section.items.filter((item) => variant === 'mobile' || !item.mobileOnly),
-  })).filter((section) => section.items.length > 0)
+  // `mobileOnly` items (e.g. Quick Triage) surface only in the mobile nav sheet;
+  // `adminOnly` items (Data Admin) only for an effective administrator.
+  const sections = visibleNavSections({ admin: useIsEffectiveAdmin(), mobile: variant === 'mobile' })
 
   return (
     <div className="flex h-full flex-col" style={{ background: 'var(--sidebar)', color: 'var(--sidebar-foreground)' }}>
