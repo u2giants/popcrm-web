@@ -419,7 +419,9 @@ upload full logos to the `crm-customer-logos` Supabase Storage bucket, save a
 full logo URL, clear the override, or update the token-logo domain. Since
 2026-08-25 the same upload / URL / remove actions also live in the customer
 drawer (`CustomerLogoField`), so a logo can be changed from any customer record
-without going through Data Admin.
+without going through Data Admin. Logo files are PNG, JPEG or WebP up to 5 MB. In
+the drawer, a logo address must start with `https://` and be an image
+(`src/features/crm/logoRules.ts`).
 The publishable logo.dev token is stored in 1Password at
 `op://vibe_coding/logo.dev publishable token - popcrm-web/password` and mirrored
 to the GitHub Actions secret `LOGODEV_TOKEN`.
