@@ -49,10 +49,11 @@ function Shell({ signedIn }: { signedIn: boolean }) {
 }
 
 /** Report one changed row, as the database would. */
-function change(table: string, row: object = {}) {
+function change(table: string, row: object = {}, eventType = 'UPDATE') {
   const matches = live.listeners.filter((l) => l.filter.table === table)
   expect(matches).toHaveLength(1)
-  itemAt(matches, 0).notify({ new: row })
+  const rows = eventType === 'DELETE' ? { new: {}, old: row } : { new: row, old: {} }
+  itemAt(matches, 0).notify({ table, eventType, errors: null, ...rows })
 }
 
 /** Report the state of the live connection, as the Supabase client would. */
@@ -282,19 +283,47 @@ describe('useCrmRealtimeInvalidation', () => {
       expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
     })
 
-    it('one contact save, announced by two tables, reloads the contact list once', async () => {
+    /** What the database now holds for contact k1. */
+    const nowIn = (name: string) =>
+      vi.mocked(api.fetchContactChanges).mockResolvedValue({
+        found: [{ segment: 'department', contact: fakeContact({ id: 'k1', name: 'Dana Reed', department: fakeDepartment({ id: 'd9', name }) }) }],
+        archivedIds: [],
+      })
+
+    it('one contact save, announced by two tables, reads that contact once', async () => {
+      nowIn('Garden')
       change('contact', { id: 'k1' })
       await advance(300)
-      change('contact_company')
+      change('contact_company', { id: 'link', contact_id: 'k1' })
       await advance(5_000)
+      expect(names()).toBe('Garden;Lighting;')
+      expect(vi.mocked(api.fetchContactChanges).mock.calls).toEqual([[['k1']]])
+      expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
+      expect(departmentLoads()).toBe(1)
+    })
+
+    it('a contact deleted by someone else goes, without downloading the list', async () => {
+      vi.mocked(api.fetchContactChanges).mockResolvedValue({ found: [], archivedIds: [] })
+      change('contact', { id: 'k1' }, 'DELETE')
+      await advance(5_000)
+      expect(names()).toBe('Lighting;')
+      expect(api.fetchAllContacts).toHaveBeenCalledTimes(1)
+    })
+
+    it("a link of one contact deleted with a change of another loads the list in full", async () => {
+      change('contact', { id: 'k2' })
+      change('contact_company', { id: 'link-of-k1' }, 'DELETE')
+      await advance(5_000)
+      expect(api.fetchContactChanges).not.toHaveBeenCalled()
       expect(api.fetchAllContacts).toHaveBeenCalledTimes(2)
     })
 
-    it('a contact changed by someone else reloads the contact list only', async () => {
-      change('contact', { id: 'k1' })
+    it('contact changes missed during an outage load the list in full on reconnecting', async () => {
+      connection('SUBSCRIBED')
+      connection('CHANNEL_ERROR', new Error('socket closed'))
+      connection('SUBSCRIBED')
       await advance(5_000)
       expect(api.fetchAllContacts).toHaveBeenCalledTimes(2)
-      expect(departmentLoads()).toBe(1)
     })
   })
 

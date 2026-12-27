@@ -12,6 +12,8 @@ import { AFFECTED_BY, refreshAfter, runBatch } from '@/features/crm/cacheMap'
 import { DataTable, type Column } from './DataTable'
 import { itemAt } from '@/test/itemAt'
 
+vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+
 type Row = { id: string; name: string; status: string }
 
 const ROWS: Row[] = [

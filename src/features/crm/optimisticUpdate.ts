@@ -6,7 +6,7 @@
  * refresh every prefix passed here, because loads paused by an edit only start
  * again on that refresh.
  */
-import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 
 interface ShownEdit {
   before: object
@@ -17,6 +17,9 @@ interface ShownEdit {
 // The edit that produced a row, so undoing a later edit can see past an
 // earlier one that failed too. Entries go when the cache drops the row.
 const shownEdits = new WeakMap<object, ShownEdit>()
+
+/** Loads that an instant edit stopped. Their lists may miss changes, so they must load in full (#105). */
+export const pausedLoads = new WeakSet<Query>()
 
 function valueBefore<T extends object>(row: T, field: keyof T): T[keyof T] {
   const edit = shownEdits.get(row)
@@ -35,6 +38,9 @@ export async function optimisticUpdate<T extends { id: string }>(
   id: string,
   patch: Partial<T>,
 ): Promise<() => void> {
+  for (const queryKey of prefixes) {
+    for (const query of queryClient.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' })) pausedLoads.add(query)
+  }
   await Promise.all(prefixes.map((queryKey) => queryClient.cancelQueries({ queryKey })))
 
   const rowIn = (key: QueryKey) => queryClient.getQueryData<T[]>(key)?.find((row) => row.id === id)
