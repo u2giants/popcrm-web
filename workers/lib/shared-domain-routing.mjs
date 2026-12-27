@@ -1,13 +1,16 @@
 import { domainMatches, domainOf } from '../../shared/crm-rules/domains.mjs'
 
-function markerWords(label) {
-  return String(label ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+function normalizeParticipantLabel(label) {
+  return String(label ?? '').normalize('NFKC').toLowerCase()
+    .replace(/[.'’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 /**
  * Resolve a Customer only when independent evidence points to one of the
  * eligible Customers for this shared domain. A caller must keep the message
- * unassigned when the result is null.
+ * unassigned when the result is null. Participant markers are complete,
+ * company-specific display labels, such as a named buying office. A short
+ * company name inside someone's personal name is insufficient evidence.
  *
  * @param {{
  *   sharedDomain: string,
@@ -37,11 +40,11 @@ export function resolveSharedDomainCustomer({
     // Only a participant on the shared domain can supply a company marker.
     // Quoted addresses and display names supplied by other domains do not count.
     if (!domainMatches(domainOf(email), sharedDomain)) continue
-    const label = ` ${markerWords(displayNames[email])} `
+    const label = normalizeParticipantLabel(displayNames[email])
     for (const { customerId, markers } of participantMarkers) {
       if (markers.some((marker) => {
-        const words = markerWords(marker)
-        return words && label.includes(` ${words} `)
+        const normalized = normalizeParticipantLabel(marker)
+        return normalized.includes(' ') && label === normalized
       })) customers.add(customerId)
     }
   }
