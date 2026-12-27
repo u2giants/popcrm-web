@@ -8,7 +8,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CustomerBrand } from '@/features/crm/api'
+import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE } from '@/features/crm/logoRules'
 import type { Retailer } from '@/lib/types'
+
+const toasts = { error: vi.fn(), success: vi.fn() }
+vi.mock('sonner', () => ({ toast: toasts }))
 
 const api = {
   createDepartment: vi.fn(),
@@ -51,7 +55,10 @@ vi.mock('@/features/crm/queries', () => ({
 
 const { DataAdminPage } = await import('./DataAdminPage')
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 function pickerCustomer(overrides: Partial<Retailer> & { id: string; name: string }): Retailer {
   return {
@@ -78,6 +85,14 @@ function seedCustomers() {
 // Radix tabs activate on mousedown, not click.
 function openLogosTab() {
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Logos' }))
+}
+
+function openLogoEditor() {
+  seedCustomers()
+  const { container } = render(<DataAdminPage />)
+  openLogosTab()
+  fireEvent.click(within(screen.getByText('target.com').closest('tr')!).getByRole('button', { name: 'Edit' }))
+  return container.querySelector<HTMLInputElement>('input[type="file"]')!
 }
 
 function invalidationCount(key: string) {
@@ -130,5 +145,27 @@ describe('Data Admin Logos tab', () => {
     await waitFor(() => expect(api.uploadRetailerLogo).toHaveBeenCalledWith('c-target', expect.any(File)))
     await waitFor(() => expect(invalidationCount('customerBrands')).toBe(3))
     expect(invalidationCount('customerPicker')).toBe(3)
+  })
+
+  it('offers the shared logo file types in the file picker', () => {
+    expect(openLogoEditor().accept).toBe(LOGO_FILE_ACCEPT)
+  })
+
+  it('refuses a file that is not a logo type, and uploads nothing', () => {
+    const picker = openLogoEditor()
+    fireEvent.change(picker, { target: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } })
+
+    expect(toasts.error).toHaveBeenCalledWith(LOGO_FILE_TYPE_MESSAGE)
+    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+  })
+
+  it('checks a typed address before saving it', async () => {
+    openLogoEditor()
+    const urlSection = screen.getByText('Full logo URL').parentElement!
+    fireEvent.change(within(urlSection).getByPlaceholderText('https://...'), { target: { value: 'http://cdn.example/logo.png' } })
+    fireEvent.click(within(urlSection).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Enter a full image address that starts with https://'))
+    expect(api.setRetailerLogo).not.toHaveBeenCalled()
   })
 })

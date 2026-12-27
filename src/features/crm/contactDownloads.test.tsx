@@ -47,6 +47,7 @@ function makeBuilder(view: string) {
   return builder
 }
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['sales'] } }) }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     schema: () => ({

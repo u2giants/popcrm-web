@@ -8,6 +8,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
+import { AI_MODEL_FIELDS } from '@/features/crm/constants'
 
 vi.mock('@/lib/supabase', () => ({
   SUPABASE_URL: 'https://example.supabase.co',
@@ -19,7 +20,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 vi.mock('@/features/crm/components/IgnoreRulesPanel', () => ({
-  IgnoreRulesPanel: () => null,
+  IgnoreRulesPanel: () => <p>Not-customer rules panel</p>,
 }))
 vi.mock('@/features/admin/PeoplePanel', () => ({ PeoplePanel: () => null }))
 vi.mock('@/features/admin/AssignmentsPanel', () => ({ AssignmentsPanel: () => null }))
@@ -38,7 +39,10 @@ vi.mock('@/features/crm/queries', () => ({
   useIgnoreRulesQuery: vi.fn(() => ({ data: [] })),
   useFirefliesHealth: vi.fn(() => ({ data: false })),
 }))
-vi.mock('@/auth/auth', () => ({ useAuth: vi.fn(() => ({ isAdmin: false })) }))
+const authState = vi.hoisted(() => ({
+  current: { isAdmin: false, user: undefined as { roles?: string[] } | undefined },
+}))
+vi.mock('@/auth/auth', () => ({ useAuth: vi.fn(() => authState.current) }))
 
 const { SettingsPage } = await import('./SettingsPage')
 
@@ -52,6 +56,7 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   refetch.mockClear()
+  authState.current = { isAdmin: false, user: undefined }
 })
 
 afterEach(cleanup)
@@ -82,6 +87,7 @@ describe('SettingsPage (#58)', () => {
   })
 
   it('keeps the honest empty state when the query succeeds with no rows', () => {
+    authState.current = { isAdmin: true, user: { roles: ['administrator'] } }
     aiConfigsState.isError = false
     aiConfigsState.data = []
 
@@ -97,11 +103,56 @@ describe('SettingsPage (#58)', () => {
     aiConfigsState.isError = true
   })
 
-  it('renders embedded POP Admin AI Settings for admins when switching to AI Settings tab', async () => {
-    const authMod = await import('@/auth/auth')
-    vi.mocked(authMod.useAuth).mockReturnValueOnce({ isAdmin: true } as ReturnType<typeof authMod.useAuth>)
+  it('renders embedded POP Admin AI Settings for admins when switching to AI Settings tab', () => {
+    authState.current = { isAdmin: true, user: { roles: ['administrator'] } }
     renderAt('/settings?tab=ai-settings')
     const aiFrame = screen.getByTitle('PopCRM AI Settings')
     expect(aiFrame.getAttribute('src')).toBe('https://admin.designflow.app/ai-settings?app=popcrm&embed=1')
   })
 })
+
+describe('SettingsPage admin-only general settings', () => {
+  beforeEach(() => {
+    aiConfigsState.isError = false
+    aiConfigsState.data = [{ id: 'c1', name: 'Routing config' }]
+  })
+
+  afterEach(() => {
+    aiConfigsState.data = undefined
+    aiConfigsState.isError = true
+  })
+
+  it('shows the not-customer rules panel and the Manage button to an administrator', () => {
+    authState.current = { isAdmin: true, user: { roles: ['administrator'] } }
+    renderAt('/settings')
+
+    expect(screen.getByText('Not-customer rules panel')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Manage AI Settings in POP Admin Portal/i })).toBeTruthy()
+  })
+
+  it('hides the not-customer rules panel and the Manage button from a sales user', () => {
+    authState.current = { isAdmin: false, user: { roles: ['sales'] } }
+    renderAt('/settings')
+
+    expect(screen.queryByText('Not-customer rules panel')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Manage AI Settings in POP Admin Portal/i })).toBeNull()
+  })
+
+  it('hides them when a real administrator is viewing as sales', () => {
+    authState.current = { isAdmin: true, user: { roles: ['sales'] } }
+    renderAt('/settings')
+
+    expect(screen.queryByText('Not-customer rules panel')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Manage AI Settings in POP Admin Portal/i })).toBeNull()
+  })
+
+  it('keeps the AI model values visible read-only to a sales user', () => {
+    authState.current = { isAdmin: false, user: { roles: ['sales'] } }
+    renderAt('/settings')
+
+    expect(screen.getByText('AI model configuration')).toBeTruthy()
+    expect(screen.getByText('Routing config')).toBeTruthy()
+    expect(screen.getAllByText('Unset')).toHaveLength(AI_MODEL_FIELDS.length)
+  })
+})
+
