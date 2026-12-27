@@ -126,3 +126,24 @@ it('saves nothing when the changes are not confirmed', async () => {
   expect(confirmChanges).toHaveBeenCalledWith(2)
   expect(api.importBuyerDepartment).not.toHaveBeenCalled()
 })
+
+it('damaged workbook shows the friendly error', async () => {
+  const confirmChanges = vi.fn(async () => true)
+  // Not a zip at all, and a real template cut off halfway.
+  const { file: whole } = await prepareImport()
+  const files = [new File(['not a workbook'], 'buyers.xlsx'), new File([whole.slice(0, whole.size / 2)], 'buyers.xlsx')]
+  for (const file of files) {
+    await expect(exchange({ file, confirmChanges })).rejects.toThrow('Cannot read this file. Choose a saved .xlsx template.')
+  }
+  expect(confirmChanges).not.toHaveBeenCalled()
+  expect(api.importBuyerDepartment).not.toHaveBeenCalled()
+})
+
+it('oversize workbook refused', async () => {
+  const file = new File([new Uint8Array(15000001)], 'buyers.xlsx')
+  const read = vi.spyOn(file, 'arrayBuffer')
+  const confirmChanges = vi.fn(async () => true)
+  await expect(exchange({ file, confirmChanges })).rejects.toThrow('Choose a template under 15 MB.')
+  expect(read).not.toHaveBeenCalled()
+  expect(api.importBuyerDepartment).not.toHaveBeenCalled()
+})
