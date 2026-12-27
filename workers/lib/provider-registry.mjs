@@ -88,7 +88,7 @@ export function resolveProviderDirective({ model, taskScopes, rules, endpointTag
   } else if (!pinned && !provider.order?.length) {
     provider.sort ??= 'price'
   }
-  return { provider: Object.keys(provider).length ? provider : null, tips }
+  return /** @type {{ provider: Record<string, any> | null, tips: { image_as_base64?: boolean, no_strict_schema?: boolean, max_tokens_cap?: number } }} */ ({ provider: Object.keys(provider).length ? provider : null, tips })
 }
 
 function timeoutSignal(timeoutMs) {
@@ -97,9 +97,16 @@ function timeoutSignal(timeoutMs) {
   return { signal: controller.signal, clear: () => clearTimeout(timer) }
 }
 
+/**
+ * @returns {{
+ *   getEndpointTags: (model: string) => Promise<string[]>,
+ *   applyToBody: (body: any, options?: { model?: string, taskScopes?: string[], rules?: any[], callerProvider?: any }) => Promise<any>,
+ * }}
+ */
 export function createProviderRegistry({ fetchImpl = globalThis.fetch, now = Date.now, imageOrigin = null } = {}) {
   const endpointCache = new Map()
 
+  /** @returns {Promise<string[]>} */
   async function getEndpointTags(model) {
     const key = modelKey(model)
     const cached = endpointCache.get(key)
@@ -117,7 +124,7 @@ export function createProviderRegistry({ fetchImpl = globalThis.fetch, now = Dat
         redirect: 'error',
       })
       if (!response.ok) throw new Error('endpoint lookup failed')
-      const json = await response.json()
+      const json = /** @type {any} */ (await response.json())
       if (!Array.isArray(json?.data?.endpoints)) throw new Error('Invalid endpoint catalog')
       const tags = [...new Set(json.data.endpoints.map((endpoint) => (
         typeof endpoint?.tag === 'string' ? endpoint.tag.trim().toLowerCase() : ''
@@ -133,6 +140,10 @@ export function createProviderRegistry({ fetchImpl = globalThis.fetch, now = Dat
     return pending
   }
 
+  /**
+   * @param {any} body
+   * @param {{ model?: string, taskScopes?: string[], rules?: any[], callerProvider?: any }} [options]
+   */
   async function applyToBody(body, { model, taskScopes = ['text'], rules = [], callerProvider = body?.provider } = {}) {
     const applicable = matchingRules(model, taskScopes, rules)
     const needsEndpoints = applicable.some((rule) => rule.provider_slug.endsWith('/*'))
@@ -217,12 +228,14 @@ async function convertImageUrls(messages, fetchImpl, imageOrigin) {
   }))
 }
 
+/** @param {{ status?: number, kind?: string }} [failure] */
 export function safeProviderFailureDetail({ status, kind = 'http_error' } = {}) {
   const code = Number.isInteger(status) && status >= 100 && status <= 599 ? ` ${status}` : ''
   const outcome = ['http_error', 'timeout'].includes(kind) ? kind : 'other'
   return `OpenRouter ${outcome}${code}`
 }
 
+/** @param {{ schemaApi: any, model: string, taskScope?: string, status?: number, kind?: string }} failure */
 export function reportProviderFailure({ schemaApi, model, taskScope = 'text', status, kind = 'http_error' }) {
   if (typeof schemaApi?.rpc !== 'function') return
   try {

@@ -8,6 +8,7 @@
  * popcre/shared-db#7649). A model with no central route uses direct, then Straitly.
  */
 
+/** @type {Record<string, { provider: string, url: string, keyName: string }>} */
 export const ENDPOINTS = {
   'openai-direct': { provider: 'OpenAI', url: 'https://api.openai.com/v1/chat/completions', keyName: 'OPENAI_API_KEY' },
   'anthropic-direct': { provider: 'Anthropic', url: 'https://api.anthropic.com/v1/chat/completions', keyName: 'ANTHROPIC_API_KEY' },
@@ -32,7 +33,10 @@ function defaultDirect(model) {
   return null
 }
 
-/** Map of bare model id -> { provider_endpoint, fallback_endpoint } from the RPC rows. */
+/**
+ * Map of bare model id -> { provider_endpoint, fallback_endpoint } from the RPC rows.
+ * @returns {Map<string, { model_id: string, provider_endpoint: string, fallback_endpoint?: string | null }>}
+ */
 export function routesFromRpc(rows) {
   const map = new Map()
   for (const row of Array.isArray(rows) ? rows : []) {
@@ -41,7 +45,13 @@ export function routesFromRpc(rows) {
   return map
 }
 
-/** Ordered endpoint names to try for `model`. */
+/**
+ * Ordered endpoint names to try for `model`.
+ * @param {string} model
+ * @param {ReturnType<typeof routesFromRpc>} [routes]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string[]}
+ */
 export function endpointChain(model, routes = new Map(), env = {}) {
   const route = routes.get(bareModelId(model))
   if (route) {
@@ -55,7 +65,10 @@ export function endpointChain(model, routes = new Map(), env = {}) {
   return [direct, 'straitly-direct']
 }
 
-/** Concrete target for one endpoint: provider label, URL, key, and the model id that endpoint expects. */
+/**
+ * Concrete target for one endpoint: provider label, URL, key, and the model id that endpoint expects.
+ * @returns {{ endpoint: string, provider: string, url: string, key: string | undefined, keyName: string, model: string }}
+ */
 export function targetFor(endpoint, model, env = {}) {
   const spec = ENDPOINTS[endpoint]
   const key = env[spec.keyName]

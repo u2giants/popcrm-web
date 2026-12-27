@@ -28,6 +28,13 @@ code, and again before any release image is built. On a pull request the result 
 advisory and never blocks merging; before a release a failure stops it. See
 `docs/deployment.md`.
 
+`npm run build` also checks the types of the background jobs
+(`tsconfig.workers.json`). They stay JavaScript; types come from JSDoc comments.
+A function in `workers/lib/` that returns an object must describe it with
+`@returns`: without that, TypeScript accepts any field name on it, misspelled or
+not. Full strict mode is off because it reports several hundred missing
+descriptions. Test files are not covered.
+
 ### Coverage and the quality report
 
 ```bash
