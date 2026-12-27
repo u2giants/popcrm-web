@@ -2,7 +2,7 @@
 summary: Real deploy path: push to main, GitHub Actions verify/build/publish to GHCR, Coolify pulls; env ownership, rollback by sha tag, SSH break-glass rules.
 kind: ops
 status: current
-read-when: changing deploy, CI/CD, Docker, nginx, rollback, or runtime environment
+read-when: changing deploy, CI/CD, Docker, nginx, rollback, runtime environment, or GitHub security settings
 ---
 # Deployment — popcrm-web
 
@@ -269,6 +269,38 @@ The image is pushed to GHCR with the workflow's built-in `GITHUB_TOKEN`
 (`packages: write`); no registry PAT is stored. Because `popcrm-web` is a public
 repo, its GHCR package is public, so Coolify pulls it anonymously. The worker's
 package, `popcrm-worker`, is private; the server pulls it with its stored GHCR login.
+
+### GitHub security settings
+
+This repository is public, so these are on (issue #98, 2026-12-26):
+
+| Setting | What it does |
+|---|---|
+| Secret scanning | Reports a known key format found in the files or the history |
+| Push protection | Stops a push that contains a recognized key, before it becomes public |
+| Vulnerability alerts | Reports packages with known security problems. Automatic fix pull requests stay off |
+| Private vulnerability reporting | Lets an outsider report a weakness privately |
+| Ruleset `protect-main-history` | Blocks deleting `main` and force-pushing to it. Nobody is exempt |
+
+The ruleset must never require pull requests, reviews or checks. The shared-db
+sync pushes straight to `main`, and so may a session. No workflow force-pushes
+`main`; `doc-health.yml` force-pushes only its own branch.
+
+- **Push protection stops your push:** take the value out of the commit. If it is
+  a real secret, never bypass; a value that did reach GitHub is replaced. Allow it
+  once, with a reason, only when it is public by design.
+- **A secret scanning alert:** treat a real secret as compromised and replace it.
+  Never write the value or where it is in an issue, commit or pull request.
+- **A bad commit on `main`:** revert it with a new commit. Do not rewrite history.
+
+Read the settings back:
+
+```bash
+gh api repos/u2giants/popcrm-web --jq .security_and_analysis
+gh api -i repos/u2giants/popcrm-web/vulnerability-alerts   # 204 means on
+gh api repos/u2giants/popcrm-web/private-vulnerability-reporting
+gh api repos/u2giants/popcrm-web/rules/branches/main       # deletion, non_fast_forward
+```
 
 ### Runtime config note (static SPA)
 
