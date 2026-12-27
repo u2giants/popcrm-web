@@ -112,6 +112,13 @@ conservative background refetch intervals. The Email Routing list and counts pol
 every 5 minutes only while the live service confirms it is sending database
 changes, and every 45 seconds otherwise (`liveUpdates.ts`, issue #124).
 
+A change to a few contacts does not reload the full contact lists (issue #105).
+`contactLists.ts` reads up to 50 changed contacts by id, with the newest archived
+ids, and puts them into, moves them between or takes them out of the loaded lists.
+Above 50, after a failed read, or when a live message does not say which contact
+changed, the lists reload in full. Archiving is not announced to other browsers,
+so they take the contact out at the next contact change or normal reload.
+
 Reads in `src/features/crm/api.ts` go through browser-safe `api.crm_*` views.
 Core customer/contact writes use guarded RPCs (`api.crm_update_customer`,
 `api.crm_update_contact`); CRM-owned rows write to `crm.*` tables or narrower RPCs.

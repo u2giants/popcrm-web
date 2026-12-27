@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import type { CrmIngestedDomain, Retailer } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
+vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }),

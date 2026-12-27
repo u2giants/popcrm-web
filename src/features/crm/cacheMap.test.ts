@@ -289,6 +289,9 @@ describe('local edits', () => {
     const reloaded = refresh.mock.calls.filter(([f]) => f?.refetchType !== 'none').map(([f]) => f?.queryKey ?? [])
     for (const [filters] of pause.mock.calls) {
       const key = filters?.queryKey ?? []
+      // One contact is put into these; a load that was stopped starts again
+      // (contactLists.test.tsx, "when an instant edit stopped its load").
+      if (key === crmFamilies.allContacts || key === crmFamilies.contactSegment) continue
       expect(reloaded.some((start) => startsWith(key, start)), JSON.stringify(key)).toBe(true)
     }
   })

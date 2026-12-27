@@ -83,7 +83,7 @@ import { FIREFLIES_HEALTH_URL } from './constants'
 import { relatedName } from './format'
 import { useLivePollInterval } from './liveUpdates'
 import { optimisticUpdate } from './optimisticUpdate'
-import { refreshAfter, refreshEverything, showInContactLists } from './cacheMap'
+import { refreshAfter, refreshAfterContacts, refreshEverything, showInContactLists } from './cacheMap'
 import { crmFamilies, crmKeys } from './queryKeys'
 import type {
   CrmDepartment,
@@ -564,7 +564,7 @@ export function useUpdateContactMutation() {
         display,
       ),
     onError: (_error, _vars, undo) => undo?.(),
-    onSettled: () => refreshAfter(queryClient, 'contact'),
+    onSettled: (_result, _error, { id }) => refreshAfterContacts(queryClient, [id]),
   })
 }
 
@@ -572,9 +572,9 @@ export function useCreateContactMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: createContact,
-    // Same surfaces as useUpdateContactMutation: a new contact changes every
-    // contact list and the segment counts.
-    onSettled: () => refreshAfter(queryClient, 'contact'),
+    // A failure names no contact, and may come after the contact was saved.
+    onSettled: (created) =>
+      created ? refreshAfterContacts(queryClient, [created.id]) : refreshAfter(queryClient, 'contact'),
   })
 }
 
@@ -582,7 +582,7 @@ export function useArchiveContactMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: archiveContact,
-    onSettled: () => refreshAfter(queryClient, 'contact'),
+    onSettled: (_result, _error, id) => refreshAfterContacts(queryClient, [id]),
   })
 }
 
