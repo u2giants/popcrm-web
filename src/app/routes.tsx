@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '@/app/AppLayout'
+import { useIsEffectiveAdmin } from '@/auth/adminAccess'
 
 // Code-split each page so heavy dependencies (e.g. recharts on Overview) stay
 // out of the initial bundle and load on demand.
@@ -23,6 +24,12 @@ function PageFallback() {
   return (
     <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading…</div>
   )
+}
+
+// Data Admin is for administrators. The page chunk is only rendered, and so only
+// loaded, for an effective administrator; anyone else lands on Overview.
+function AdminOnly({ children }: { children: ReactNode }) {
+  return useIsEffectiveAdmin() ? <>{children}</> : <Navigate to="/" replace />
 }
 
 export function AppRoutes() {
@@ -50,7 +57,16 @@ export function AppRoutes() {
         <Route path="notes" element={<Suspense fallback={<PageFallback />}><NotesPage /></Suspense>} />
         <Route path="tasks" element={<Suspense fallback={<PageFallback />}><TasksPage /></Suspense>} />
         <Route path="approvals" element={<Suspense fallback={<PageFallback />}><ApprovalsPage /></Suspense>} />
-        <Route path="data-admin" element={<Suspense fallback={<PageFallback />}><DataAdminPage /></Suspense>} />
+        <Route
+          path="data-admin"
+          element={
+            <AdminOnly>
+              <Suspense fallback={<PageFallback />}>
+                <DataAdminPage />
+              </Suspense>
+            </AdminOnly>
+          }
+        />
         <Route path="settings" element={<Suspense fallback={<PageFallback />}><SettingsPage /></Suspense>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

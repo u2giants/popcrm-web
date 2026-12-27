@@ -19,6 +19,7 @@ vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['sales'] } }) }))
 // The stacked contact card is not under test here.
 vi.mock('@/features/crm/components/ContactDrawer', () => ({ ContactDrawer: () => null }))
 
