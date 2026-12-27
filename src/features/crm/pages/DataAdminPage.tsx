@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CustomerLogo, LOGODEV_TOKEN, logoDevImageUrl, logoHost } from '@/components/app/CustomerLogo'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
+import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE, logoFileExtension, logoUrlProblem } from '@/features/crm/logoRules'
 import {
   createDepartment,
   DepartmentInUseError,
@@ -351,8 +352,26 @@ export function DataAdminPage() {
     }
   }
 
+  async function saveTypedLogo() {
+    const url = logoUrlDraft.trim()
+    if (url) {
+      setLogoBusy(true)
+      const problem = await logoUrlProblem(url)
+      if (problem) {
+        setLogoBusy(false)
+        toast.error(problem)
+        return
+      }
+    }
+    await saveFullLogo(url || null)
+  }
+
   async function uploadFullLogo(file: File | null | undefined) {
     if (!selectedLogoCustomer || !file) return
+    if (!logoFileExtension(file)) {
+      toast.error(LOGO_FILE_TYPE_MESSAGE)
+      return
+    }
     if (!file.type.startsWith('image/')) {
       toast.error('Choose an image file')
       return
@@ -673,7 +692,7 @@ export function DataAdminPage() {
                       <Label>Upload full logo</Label>
                       <Input
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        accept={LOGO_FILE_ACCEPT}
                         disabled={logoBusy}
                         onChange={(event) => {
                           const file = event.target.files?.[0]
@@ -692,7 +711,7 @@ export function DataAdminPage() {
                           placeholder="https://..."
                           disabled={logoBusy}
                         />
-                        <Button type="button" onClick={() => void saveFullLogo(logoUrlDraft)} disabled={logoBusy}>
+                        <Button type="button" onClick={() => void saveTypedLogo()} disabled={logoBusy}>
                           <Link2 className="size-4" />
                           Save
                         </Button>
