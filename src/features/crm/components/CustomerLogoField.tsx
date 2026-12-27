@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { setRetailerLogo, uploadRetailerLogo } from '@/features/crm/api'
 import { refreshAfter } from '@/features/crm/cacheMap'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
+import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE, logoFileExtension, logoUrlProblem } from '@/features/crm/logoRules'
 import { logError } from '@/lib/errors'
 import type { Retailer } from '@/lib/types'
 
@@ -53,10 +54,24 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
     }
   }
 
+  async function saveUrl() {
+    const url = urlDraft.trim()
+    if (url) {
+      setBusy(true)
+      const problem = await logoUrlProblem(url)
+      if (problem) {
+        setBusy(false)
+        toast.error(problem)
+        return
+      }
+    }
+    await save(url || null)
+  }
+
   async function upload(file: File | null | undefined) {
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      toast.error('Choose an image file')
+    if (!logoFileExtension(file)) {
+      toast.error(LOGO_FILE_TYPE_MESSAGE)
       return
     }
     if (file.size > MAX_LOGO_BYTES) {
@@ -107,7 +122,7 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
       <input
         ref={fileInput}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept={LOGO_FILE_ACCEPT}
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0]
@@ -152,14 +167,14 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
             value={urlDraft}
             onChange={(e) => setUrlDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void save(urlDraft.trim() || null)
+              if (e.key === 'Enter') void saveUrl()
               if (e.key === 'Escape') setShowUrl(false)
             }}
             placeholder="https://…/logo.png"
             aria-label="Logo image URL"
             className="h-[26px] text-[11.5px]"
           />
-          <Button size="sm" variant="outline" className="h-[26px]" disabled={busy} onClick={() => void save(urlDraft.trim() || null)}>
+          <Button size="sm" variant="outline" className="h-[26px]" disabled={busy} onClick={() => void saveUrl()}>
             Save
           </Button>
         </div>

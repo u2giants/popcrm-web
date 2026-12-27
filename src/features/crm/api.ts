@@ -1,5 +1,7 @@
 import type { CrmContact } from '@/features/crm/contact'
 import { CUSTOMER_STATUSES } from './buyerEligibility'
+import { isDomainShape } from './domainSuggestion'
+import { LOGO_FILE_TYPE_MESSAGE, logoFileExtension } from './logoRules'
 import { supabase } from '@/lib/supabase'
 import type {
   AdminUserSummary,
@@ -177,13 +179,23 @@ function isMissingApiObject(error: unknown): boolean {
   return code === '42P01' || code === 'PGRST205' || code === 'PGRST202'
 }
 
-function searchPattern(raw: string): string | null {
-  const term = raw.trim().replace(/[,%()]/g, ' ').replace(/\s+/g, ' ')
-  return term ? `%${term}%` : null
+/** Makes LIKE wildcards in typed text match themselves. */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`)
 }
 
-function ilikeAny(columns: string[], pattern: string): string {
-  return columns.map((column) => `${column}.ilike.${pattern}`).join(',')
+// PostgREST reads every * in a like pattern as a wildcard and has no escape
+// for it, so a typed * is dropped.
+function searchPattern(raw: string): string | null {
+  const term = raw.replace(/\*/g, ' ').replace(/\s+/g, ' ').trim()
+  return term ? `%${escapeLike(term)}%` : null
+}
+
+/** Quoted, so commas, dots and brackets in a pattern stay part of the text. */
+function ilikeAny(columns: string[], ...patterns: string[]): string {
+  return columns
+    .flatMap((column) => patterns.map((p) => `${column}.ilike."${p.replace(/["\\]/g, (c) => `\\${c}`)}"`))
+    .join(',')
 }
 
 function applyCustomerSegment(q: ReturnType<typeof anyDb.schema>, segment: CustomerSegment) {
@@ -842,11 +854,12 @@ export async function createCustomer(values: {
 /** Contacts whose email is on a domain or one of its subdomains. */
 export async function fetchContactsByDomain(domain: string): Promise<CrmContact[]> {
   const d = domain.trim().toLowerCase()
+  if (!isDomainShape(d)) throw new Error(`"${d}" is not a valid email domain`)
   const { data, error } = await supabase
     .schema('api')
     .from('crm_contact_list')
     .select('*')
-    .or(`email.ilike.*@${d},email.ilike.*.${d}`)
+    .or(ilikeAny(['email'], `%@${escapeLike(d)}`, `%.${escapeLike(d)}`))
     .order('email', { ascending: true })
     .limit(200)
   if (error) throw error
@@ -861,21 +874,13 @@ export async function setRetailerLogo(id: string, logoUrl: string | null): Promi
   if (error) throw error
 }
 
-function logoExtension(file: File): string {
-  const fromName = file.name.split('.').pop()?.toLowerCase()
-  if (fromName && ['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(fromName)) return fromName === 'jpeg' ? 'jpg' : fromName
-  if (file.type === 'image/svg+xml') return 'svg'
-  if (file.type === 'image/webp') return 'webp'
-  if (file.type === 'image/png') return 'png'
-  return 'jpg'
-}
-
 export async function uploadRetailerLogo(id: string, file: File): Promise<string> {
-  const ext = logoExtension(file)
+  const ext = logoFileExtension(file)
+  if (!ext) throw new Error(LOGO_FILE_TYPE_MESSAGE)
   const path = `${id}/full-logo-${Date.now()}.${ext}`
   const { error } = await supabase.storage
     .from('crm-customer-logos')
-    .upload(path, file, { cacheControl: '31536000', upsert: true, contentType: file.type || undefined })
+    .upload(path, file, { cacheControl: '31536000', upsert: true, contentType: file.type })
   if (error) throw error
   const { data } = supabase.storage.from('crm-customer-logos').getPublicUrl(path)
   return data.publicUrl
@@ -1354,12 +1359,11 @@ export async function deleteIgnoreRule(id: string) {
 // matches case-insensitively, so an ilike head count on the raw stored
 // subject mirrors it closely enough for a human preview.
 export async function countEmailsMatchingSubject(pattern: string): Promise<number> {
-  const escaped = pattern.replace(/[\\%_]/g, (c) => `\\${c}`)
   const { count, error } = await supabase
     .schema('api')
     .from('crm_email_routing_queue')
     .select('id', { count: 'exact', head: true })
-    .ilike('subject', `%${escaped}%`)
+    .ilike('subject', `%${escapeLike(pattern)}%`)
   if (error) throw error
   return count ?? 0
 }
