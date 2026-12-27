@@ -138,6 +138,13 @@ trimmed and lower-cased, reply and forward prefixes are ignored, and a blank
 pattern never matches. Customer lists and ignore rules are read in full with
 `fetchAllRows`, never with a large `.limit()`.
 
+Sales-order and PO numbers are read from a message by `extractOrderNumbers` in
+`workers/lib/order-patterns.mjs`: the built-in patterns plus the customer's own
+`core.customer.so_patterns`, one per line, `#` for a comment. A customer pattern
+that is invalid or over a limit in that file is skipped, and the message continues
+with the others. Each skip writes a warning whose event starts with
+`order_pattern_`, with the customer id and the line number of the pattern.
+
 Reroute uses the paid AI fallback only when `CRM_REROUTE_AI` is `true` in the
 worker environment; it is off otherwise.
 
