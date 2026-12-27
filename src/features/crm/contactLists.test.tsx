@@ -384,8 +384,8 @@ describe('list state', () => {
 })
 
 describe('which contacts a live message touches', () => {
-  const message = (table: string, eventType: string, row: object, commit = 't1', errors: unknown = null) => ({
-    table, eventType, commit_timestamp: commit, errors,
+  const message = (table: string, eventType: string, row: object, errors: unknown = null) => ({
+    table, eventType, errors,
     new: eventType === 'DELETE' ? {} : row, old: eventType === 'DELETE' ? row : {},
   })
 
@@ -395,13 +395,11 @@ describe('which contacts a live message touches', () => {
     ['a changed link', [message('contact_company', 'UPDATE', { id: 'link', contact_id: 'k1' })], ['k1']],
     ['one save announced by two tables',
       [message('contact', 'UPDATE', { id: 'k1' }), message('contact_company', 'INSERT', { id: 'link', contact_id: 'k1' })], ['k1']],
-    ['a link deleted with its contact change',
-      [message('contact', 'UPDATE', { id: 'k1' }), message('contact_company', 'DELETE', { id: 'link' })], ['k1']],
     ['a link deleted on its own', [message('contact_company', 'DELETE', { id: 'link' })], null],
-    ['a link deleted in another transaction',
-      [message('contact', 'UPDATE', { id: 'k1' }), message('contact_company', 'DELETE', { id: 'link' }, 't2')], null],
+    ['a link of contact B deleted together with a change of contact A',
+      [message('contact', 'UPDATE', { id: 'A' }), message('contact_company', 'DELETE', { id: 'link-of-B' })], null],
     ['a message without an id', [message('contact', 'UPDATE', {})], null],
-    ['a message with an error', [message('contact', 'UPDATE', { id: 'k1' }, 't1', ['Error 401'])], null],
+    ['a message with an error', [message('contact', 'UPDATE', { id: 'k1' }, ['Error 401'])], null],
   ])('%s', (_what, messages, expected) => {
     const changes = liveContactChanges()
     messages.forEach((m) => changes.add(m))

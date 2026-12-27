@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { logError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
-import { refreshAfterLiveChange, showInContactLists, type RecordType } from './cacheMap'
+import { refreshAfterLiveChange, refreshAfterLiveContacts, showInContactLists, type RecordType } from './cacheMap'
+import { liveContactChanges, type LiveContactChange } from './contactLists'
 import { setLive } from './liveUpdates'
 import { crmKeys } from './queryKeys'
 
@@ -41,6 +42,7 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
     const activeTimers = timers.current
     // The newest name of each department changed since the last refresh.
     const departmentNames = new Map<string, string>()
+    const contactChanges = liveContactChanges()
 
     // For records with `everyMs`: the oldest change still waiting, and the last refresh.
     const waitingSince = new Map<RecordType, number>()
@@ -67,7 +69,8 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
         opened.on(
           'postgres_changes',
           { event: '*', schema: spec.schema ?? 'crm', table: spec.table },
-          (change: { new: object }) => {
+          (change: LiveContactChange) => {
+            if (spec.record === 'contact') contactChanges.add(change)
             if (spec.record === 'department') {
               const { id, name } = change.new as { id?: unknown; name?: unknown }
               if (typeof id === 'string' && typeof name === 'string') departmentNames.set(id, name)
@@ -79,7 +82,9 @@ export function useCrmRealtimeInvalidation(enabled: boolean) {
                 departmentNames.forEach((name, id) => showInContactLists(queryClient, 'department', id, { name }))
                 departmentNames.clear()
               }
-              refreshAfterLiveChange(queryClient, spec.record)
+              const contactIds = spec.record === 'contact' ? contactChanges.take() : null
+              if (contactIds) refreshAfterLiveContacts(queryClient, contactIds)
+              else refreshAfterLiveChange(queryClient, spec.record)
               activeTimers.delete(spec.record)
               waitingSince.delete(spec.record)
               refreshedAt.set(spec.record, performance.now())

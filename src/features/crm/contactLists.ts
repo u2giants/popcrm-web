@@ -117,7 +117,6 @@ function write(queryClient: QueryClient, query: Query, rows: CrmContact[], shown
 export interface LiveContactChange {
   table: string
   eventType: string
-  commit_timestamp: string
   errors: unknown
   new: object
   old: object
@@ -125,39 +124,26 @@ export interface LiveContactChange {
 
 /**
  * Collects announced changes until the next refresh, and says which contacts
- * they touch. A deleted link names only itself. Commands that delete a link
- * also change a contact in the same transaction, which shares its commit time;
- * without one the contact is unknown.
+ * they touch. A deleted link names only itself, so its contact is unknown, even
+ * when another contact is announced with it: a merge deletes links of the
+ * dropped contact and announces the kept one.
  */
 export function liveContactChanges() {
   const ids = new Set<string>()
-  const contactCommits = new Set<string>()
-  const deletedLinks = new Set<string>()
   let unknown = false
 
   return {
-    add(change: LiveContactChange): void {
-      const deleted = change.eventType === 'DELETE'
-      const isLink = change.table === 'contact_company'
-      const failed = Array.isArray(change.errors) ? change.errors.length > 0 : !!change.errors
-      if (isLink && deleted && !failed && change.commit_timestamp) {
-        deletedLinks.add(change.commit_timestamp)
-        return
-      }
-      const row = (deleted ? change.old : change.new) as { id?: unknown; contact_id?: unknown }
-      const id = isLink ? row.contact_id : row.id
-      if (failed || typeof id !== 'string') {
-        unknown = true
-        return
-      }
-      ids.add(id)
-      if (!isLink) contactCommits.add(change.commit_timestamp)
+    add({ table, eventType, errors, ...change }: LiveContactChange): void {
+      const row = (eventType === 'DELETE' ? change.old : change.new) as { id?: unknown; contact_id?: unknown }
+      const id = table === 'contact_company' ? row.contact_id : row.id
+      const failed = Array.isArray(errors) ? errors.length > 0 : !!errors
+      if (failed || typeof id !== 'string') unknown = true
+      else ids.add(id)
     },
     /** The contacts changed since the last call, or null when they are not all known. */
     take(): string[] | null {
-      const known = !unknown && [...deletedLinks].every((commit) => contactCommits.has(commit))
-      const changed = known ? [...ids] : null
-      for (const seen of [ids, contactCommits, deletedLinks]) seen.clear()
+      const changed = unknown ? null : [...ids]
+      ids.clear()
       unknown = false
       return changed
     },

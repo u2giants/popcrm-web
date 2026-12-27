@@ -116,7 +116,8 @@ A change to a few contacts does not reload the full contact lists (issue #105).
 `contactLists.ts` reads up to 50 changed contacts by id, with the newest archived
 ids, and puts them into, moves them between or takes them out of the loaded lists.
 Above 50, after a failed read, or when a live message does not say which contact
-changed, the lists reload in full. Archiving is not announced to other browsers,
+changed, the lists reload in full. A deleted link never says: its message holds
+only the link's own id, and a merge announces a different contact with it. Archiving is not announced to other browsers,
 so they take the contact out at the next contact change or normal reload.
 
 Reads in `src/features/crm/api.ts` go through browser-safe `api.crm_*` views.
