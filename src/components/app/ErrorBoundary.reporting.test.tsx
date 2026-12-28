@@ -10,8 +10,8 @@ import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ErrorBoundary } from '@/components/app/ErrorBoundary'
-import { logError } from './errors'
+import { ErrorBoundary } from './ErrorBoundary'
+import { logError } from '@/lib/errors'
 import {
   CLIENT_ERROR_URL,
   createReportingCaches,
@@ -21,7 +21,7 @@ import {
   reportUnhandledErrors,
   sendKeptReport,
   startReporting,
-} from './report'
+} from '@/lib/report'
 import { itemAt } from '@/test/itemAt'
 
 const URL = 'https://reports.example/s/client-error'

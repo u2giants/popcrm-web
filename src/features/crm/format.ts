@@ -1,4 +1,7 @@
 // Display formatting helpers shared across CRM screens.
+import { label as generalLabel } from '@/lib/format'
+
+export { formatDate, formatDateTime, parseDateParts } from '@/lib/format'
 
 // Overrides for values whose generic snake→title conversion is wrong or ugly.
 const LABEL_OVERRIDES: Record<string, string> = {
@@ -27,15 +30,9 @@ const LABEL_OVERRIDES: Record<string, string> = {
   'ASSISTANT BUYER': 'ASSISTANT BUYER',
 }
 
-// Turn an UPPER_SNAKE enum or snake field name into a readable label.
+// Keep CRM labels consistent with the stored choices.
 export function label(value: string | null | undefined) {
-  if (!value) return 'Unspecified'
-  if (LABEL_OVERRIDES[value]) return LABEL_OVERRIDES[value]
-  return value
-    .toLowerCase()
-    .split('_')
-    .map((part) => (part[0]?.toUpperCase() ?? '') + part.slice(1))
-    .join(' ')
+  return (value && LABEL_OVERRIDES[value]) || generalLabel(value)
 }
 
 // Short human label for customer/vendor pickers and relation rendering:
@@ -81,40 +78,6 @@ export function textOf(...values: unknown[]) {
   return values.filter(Boolean).join(' ').toLowerCase()
 }
 
-export function initials(name: string) {
-  return (
-    name
-      .split(' ')
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((s) => s[0]?.toUpperCase())
-      .join('') || '?'
-  )
-}
-
-// A date-only string ("2026-11-20" — no time, no offset) names a calendar day,
-// not an instant. `new Date("2026-11-20")` parses it as UTC midnight, which
-// reads as the 19th for everyone west of UTC. Split it into local parts so the
-// entered day is the day shown (#48).
-export function parseDateParts(value: string): { year: number; month: number; day: number } | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
-  const [year, month, day] = value.split('-').map(Number)
-  if (year === undefined || month === undefined || day === undefined) return null
-  return { year, month, day }
-}
-
-export function formatDate(value: string | null | undefined) {
-  if (!value) return '—'
-  const parts = parseDateParts(value)
-  const date = parts ? new Date(parts.year, parts.month - 1, parts.day) : new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
 // Money for estimate tiles, one shared rule (#55): the value is rounded to
 // the precision each band displays BEFORE the unit is chosen, so 999,600
 // rounds to 1,000k and reads "$1.00M" — the per-screen copies this replaced
@@ -130,16 +93,4 @@ export function formatAmount(val: string | number | null | undefined): string {
   if (roundedK >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`
   if (roundedK >= 1_000) return `$${(roundedK / 1_000).toFixed(0)}k`
   return `$${Math.round(n).toFixed(0)}`
-}
-
-export function formatDateTime(value: string | null | undefined) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
 }

@@ -12,7 +12,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { healthLabel, healthTone } from './health'
+import { healthLabel, healthTone } from '@/features/crm/health'
 
 const fetchMock = vi.fn()
 
@@ -31,7 +31,7 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
 })
 
 const { useFirefliesHealth } = await import('@/features/crm/queries')
-const { AppSidebar } = await import('@/components/app/AppSidebar')
+const { AppSidebar } = await import('./AppSidebar')
 
 function HealthProbe() {
   const query = useFirefliesHealth()

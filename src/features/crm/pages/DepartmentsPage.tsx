@@ -19,7 +19,7 @@ import { StatusBadge } from '@/components/app/StatusBadge'
 import { listData, useCustomerPickerQuery, useDepartmentsQuery, useAllContactsQuery, useUpdateDepartmentMutation, useCreateDepartmentMutation,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
-import { buildRetailerById, customerEditOptions } from '@/features/crm/pages/_shared'
+import { buildRetailerById, customerEditOptions } from '@/features/crm/customerOptions'
 import { logError } from '@/lib/errors'
 import type { CrmDepartment } from '@/lib/types'
 

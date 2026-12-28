@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { SectionHeader } from '@/components/app/AppPage'
 import { ErrorState, LoadingState } from '@/components/app/states'
-import { contactTitleValues } from '@/features/crm/pages/_shared'
+import { contactTitleValues } from '@/features/crm/contactTitles'
 import { listData, useAllContactsQuery } from '@/features/crm/queries'
 import { ValueList } from './ValueList'
 

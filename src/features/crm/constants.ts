@@ -1,7 +1,10 @@
 // Domain constants and status→presentation mappings for the CRM.
 // Keep these token-driven (no ad-hoc Tailwind colors): badge variants and
 // stage chip classes map to the shared design tokens in src/index.css.
+import type { StatusTone } from '@/components/app/tone'
 import { label } from './format'
+
+export type { StatusTone } from '@/components/app/tone'
 
 export const OPPORTUNITY_STAGES = [
   'DIRECTIVE_RECEIVED',
@@ -140,8 +143,6 @@ export function stageChipClass(stage: string | null | undefined): string {
       return 'bg-muted text-muted-foreground'
   }
 }
-
-export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
 // Generic tone for a status string, used by CrmStatusBadge. Tone → token classes
 // live in CrmStatusBadge so color stays centralized.

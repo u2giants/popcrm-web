@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { logError } from '@/lib/errors'
 import { refreshEverything } from '../cacheMap'
 import { useCanEditCustomers } from '../customerEditRights'
-import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 
 export function BuyerExcelActions() {
   const canEdit = useCanEditCustomers()
