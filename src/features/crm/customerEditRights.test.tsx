@@ -12,7 +12,7 @@ import { BuyerExcelActions } from '@/features/crm/components/BuyerExcelActions'
 import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
 import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
 import { DomainRoutingPanel } from '@/features/crm/components/DomainRoutingPanel'
-import { canEditCustomers } from '@/features/crm/customerEditRights'
+import { canArchiveContacts, canEditCustomers } from '@/features/crm/customerEditRights'
 import { ContactsPage } from '@/features/crm/pages/ContactsPage'
 import { CustomersPage } from '@/features/crm/pages/CustomersPage'
 import { TriagePage } from '@/features/crm/pages/TriagePage'
@@ -79,6 +79,24 @@ describe('canEditCustomers', () => {
   })
 })
 
+describe('canArchiveContacts', () => {
+  it.each([
+    { roles: ['administrator'], archives: true },
+    { roles: ['sales'], archives: true },
+    { roles: ['sales_assistant'], archives: false },
+    { roles: ['viewer', 'sales_assistant'], archives: false },
+    { roles: ['viewer'], archives: false },
+    { roles: ['licensing'], archives: false },
+    { roles: [], archives: false },
+  ])('$roles → $archives', ({ roles, archives }) => {
+    expect(canArchiveContacts({ roles })).toBe(archives)
+  })
+  it('is false with nobody signed in', () => {
+    expect(canArchiveContacts(null)).toBe(false)
+    expect(canArchiveContacts({})).toBe(false)
+  })
+})
+
 describe.each(everyone)('screens for $roles (edits: $edits)', ({ roles, edits }) => {
   beforeEach(() => {
     auth.roles = roles
@@ -110,6 +128,9 @@ describe.each(everyone)('screens for $roles (edits: $edits)', ({ roles, edits })
     expect(department.disabled).toBe(!edits)
     expect(screen.getByRole<HTMLSelectElement>('combobox').disabled).toBe(!edits)
     expect(buttons('Edit')).toBe(shown)
+    expect(buttons('Merge')).toBe(shown)
+    expect(buttons('Mark defunct')).toBe(shown)
+    expect(buttons('Delete')).toBe(canArchiveContacts({ roles }) ? 1 : 0)
   })
 
   it('contacts list', async () => {
