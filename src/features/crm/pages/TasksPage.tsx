@@ -213,6 +213,7 @@ export function TasksPage() {
         <TaskBoard tasks={filtered} loading={tasksQuery.isPending} onSelect={select} />
       ) : (
         <DataTable
+          resetKey={JSON.stringify([scope, query])}
           rows={filtered}
           columns={columns}
           getRowId={(t) => t.id}

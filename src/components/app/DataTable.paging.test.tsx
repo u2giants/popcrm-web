@@ -35,7 +35,7 @@ function table(rows: Row[], resetKey?: string) {
 
 const pagerText = () => document.querySelector('.border-t span')?.textContent ?? ''
 
-describe('DataTable pager resets (issue #45 step 1)', () => {
+describe('DataTable pagination (issues #45 and #132)', () => {
   afterEach(cleanup)
 
   it('a resetKey change (tab switch) returns to page 1', () => {
@@ -49,15 +49,35 @@ describe('DataTable pager resets (issue #45 step 1)', () => {
     expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('a row-count change returns to page 1', () => {
+  it('an added row keeps the current page', () => {
+    const view = render(table(ROWS))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('2 / 3')).toBeTruthy()
+
+    view.rerender(table([...ROWS, { id: '7', name: 'Row 7' }]))
+    expect(screen.getByText('2 / 4')).toBeTruthy()
+  })
+
+  it('a shrinking list moves to the last page that exists', () => {
     const view = render(table(ROWS))
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('3 / 3')).toBeTruthy()
 
-    const grown = [...ROWS, ...Array.from({ length: 6 }, (_, i) => ({ id: `g${i}`, name: `Grown ${i}` }))]
-    view.rerender(table(grown))
-    expect(screen.getByText('1 / 6')).toBeTruthy()
+    view.rerender(table(ROWS.slice(0, 4)))
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+  })
+
+  it('clearing filters returns to page 1', () => {
+    render(table([...ROWS, { id: '7', name: 'Other' }]))
+    fireEvent.change(screen.getByPlaceholderText('Search…'), { target: { value: 'Row' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('2 / 3')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(screen.getByText('1 / 4')).toBeTruthy()
   })
 
   it('paging still works when nothing resets it', () => {

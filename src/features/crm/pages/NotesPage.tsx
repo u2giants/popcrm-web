@@ -118,6 +118,7 @@ export function NotesPage() {
         <ErrorState onRetry={() => void notesQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={query}
           rows={filtered}
           columns={columns}
           getRowId={(n) => n.id}

@@ -266,6 +266,7 @@ export function ContactsPage() {
         <ErrorState onRetry={() => void activeContactsQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={JSON.stringify([segment, query, hideDefunct])}
           rows={filtered}
           columns={columns}
           getRowId={(b) => b.id}

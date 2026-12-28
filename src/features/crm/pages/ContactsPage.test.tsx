@@ -42,6 +42,17 @@ function mockContacts() {
   })
 }
 
+function mockPaginatedContacts() {
+  const contacts = Array.from({ length: 60 }, (_, i) => {
+    const name = i < 55
+      ? `Alpha ${String(i + 1).padStart(2, '0')}`
+      : `Beta ${String(i - 54).padStart(2, '0')}`
+    return fakeContact({ id: `paging-${i}`, name, retailer: harbor })
+  })
+  mockCrmData({ customers: [harbor], contacts })
+  return contacts
+}
+
 // Radix tabs activate on mousedown, not click.
 const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole('tab', { name }))
 
@@ -59,6 +70,32 @@ function holdRefreshes() {
 }
 
 describe('ContactsPage', () => {
+  it('searching from page 2 shows page 1', async () => {
+    mockPaginatedContacts()
+    renderPage(<ContactsPage />)
+    expect(await screen.findByText('1 / 2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+
+    fireEvent.change(screen.getByPlaceholderText('Search name, email, title…'), { target: { value: 'Alpha' } })
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+  })
+
+  it('a background refresh adding a contact keeps page 2', async () => {
+    const contacts = mockPaginatedContacts()
+    const { queryClient } = renderPage(<ContactsPage />)
+    expect(await screen.findByText('1 / 2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+
+    const added = fakeContact({ id: 'paging-60', name: 'Beta 06', retailer: harbor })
+    vi.mocked(api.fetchContactSegment).mockResolvedValue([...contacts, added])
+    refreshAfter(queryClient, 'contact')
+
+    expect(await findRow('Beta 06')).toBeTruthy()
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+  })
+
   // Why the refresh map lists only defunctContacts for this change (#103).
   it('a defunct mark shows without loading contacts again', async () => {
     mockContacts()

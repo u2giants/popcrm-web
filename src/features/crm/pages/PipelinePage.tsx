@@ -202,6 +202,7 @@ export function PipelinePage() {
         </div>
       ) : view === 'list' ? (
         <DataTable
+          resetKey={JSON.stringify([query, retailer, program, division])}
           rows={filtered}
           columns={listColumns}
           getRowId={(o) => o.id}
