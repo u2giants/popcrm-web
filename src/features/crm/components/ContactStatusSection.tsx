@@ -1,16 +1,15 @@
 import { toast } from 'sonner'
-import { useAuth } from '@/auth/auth'
 import { DrawerSection } from '@/components/app/DetailDrawer'
 import { Button } from '@/components/ui/button'
 import { DEFAULT_DEFUNCT_REASON, type DefunctReason } from '@/features/crm/api'
+import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { useSetContactDefunctMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 
 export function ContactStatusSection({ contactId, defunct }: { contactId: string; defunct: boolean }) {
   const setDefunctMutation = useSetContactDefunctMutation()
-  // Owner rule: only administrators and sales may mark or undo a defunct contact.
-  const { user } = useAuth()
-  const canMarkDefunct = (user?.roles ?? []).some((r) => r === 'administrator' || r === 'sales')
+  // Owner rule (2026-12-28): administrators, sales, and sales assistants may mark or undo a defunct contact.
+  const canMarkDefunct = useCanEditCustomers()
 
   async function markDefunct(reason: DefunctReason | null) {
     try {
@@ -19,7 +18,7 @@ export function ContactStatusSection({ contactId, defunct }: { contactId: string
     } catch (error) {
       const e = error as { code?: string; message?: string }
       if (e.code === '42501' || /row-level security|permission denied/i.test(e.message ?? '')) {
-        toast.error('Only admin and sales can mark contacts defunct')
+        toast.error('Only admin, sales, and sales assistants can mark contacts defunct')
         return
       }
       toast.error('Could not change status', { description: logError('ContactDrawer.markDefunct', error) })
