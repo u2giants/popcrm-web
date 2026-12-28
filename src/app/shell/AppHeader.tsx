@@ -21,9 +21,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { initials } from '@/features/crm/format'
-import { ImpersonationDialog } from '@/components/app/ImpersonationDialog'
-import { readBuildLabel } from '@/components/app/buildLabel'
+import { initials } from '@/lib/format'
+import { ImpersonationDialog } from './ImpersonationDialog'
+import { readBuildLabel } from '@/lib/buildLabel'
 import { logError } from '@/lib/errors'
 
 export function AppHeader({

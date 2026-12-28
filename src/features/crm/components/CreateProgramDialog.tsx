@@ -5,7 +5,7 @@ import { Combobox } from '@/components/app/Combobox'
 import { CreateDialogButtons, CreateDialogShell, FormField, selectClass } from '@/features/crm/components/CreateDialogShell'
 import { listData, useCreateOpportunityMutation, useCustomerPickerQuery } from '@/features/crm/queries'
 import { OPPORTUNITY_STAGES } from '@/features/crm/constants'
-import { customerPickerOptions } from '@/features/crm/pages/_shared'
+import { customerPickerOptions } from '@/features/crm/customerOptions'
 import { logError } from '@/lib/errors'
 
 // Adds a program through api.crm_create_opportunity, which enforces CRM write

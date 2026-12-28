@@ -25,8 +25,8 @@ vi.mock('@/lib/supabase', async () => {
   }
 })
 
-const { searchCrm } = await import('./api')
-const { CommandSearch } = await import('@/components/app/CommandSearch')
+const { searchCrm } = await import('@/features/crm/api')
+const { CommandSearch } = await import('./CommandSearch')
 
 const GROUPS = 4
 

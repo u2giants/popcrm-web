@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { Mail, Pencil, Trash2 } from 'lucide-react'
 import { DetailDrawer, DescriptionItem, DescriptionList, DrawerSection } from '@/components/app/DetailDrawer'
 import { Button } from '@/components/ui/button'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import { ContactActivity } from '@/features/crm/components/ContactActivity'
 import { ContactEditForm, draftToValues, useContactDraft, type ContactChange } from '@/features/crm/components/ContactEditForm'
 import { ContactRelationshipFields } from '@/features/crm/components/ContactRelationshipFields'
@@ -14,7 +14,7 @@ import type { CrmContact } from '@/features/crm/contact'
 import { changeDepartment, changeForDisplay } from '@/features/crm/customerDepartment'
 import { useCanArchiveContacts, useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { idOf } from '@/features/crm/format'
-import { buildRetailerById } from '@/features/crm/pages/_shared'
+import { buildRetailerById } from '@/features/crm/customerOptions'
 import {
   listData,
   useArchiveContactMutation,

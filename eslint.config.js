@@ -5,9 +5,33 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+const uiPrimitives = 'src/components/ui/**'
+const crmPages = 'features/crm/pages'
+const crmRestricted = ['features/admin', 'features/settings', 'app']
+
+function importBoundary(files, folders, relativeFolders = []) {
+  const alias = `^@/(?:${folders.join('|')})(?:/|$)`
+  const relative = `(?:^|/)\\.\\./(?:\\./)*(?:src/)?(?:${[...folders, ...relativeFolders].join('|')})(?:/|$)`
+  const regex = `${alias}|${relative}`
+  const message = 'Import from a lower layer. See docs/architecture.md#frontend-layers.'
+
+  // Escape slashes for the selector's regex literal.
+  const selectorRegex = regex.replaceAll('/', '\\x2f')
+  return {
+    files,
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [{ regex, message }] }],
+      'no-restricted-syntax': ['error', {
+        selector: `ImportExpression[source.value=/${selectorRegex}/]`,
+        message,
+      }],
+    },
+  }
+}
+
 export default defineConfig([
-  // dist = build artifact; coverage = test:coverage output; src/components/ui = generated shadcn; shared-db = synced copy of the shared-db repo (don't lint vendored code); .claude/worktrees = other sessions' linked worktrees
-  globalIgnores(['dist', 'coverage/**', 'src/components/ui/**', 'shared-db/**', '.claude/worktrees/**']),
+  // dist and coverage are generated; shared-db and .claude/worktrees are separate repositories.
+  globalIgnores(['dist', 'coverage/**', 'shared-db/**', '.claude/worktrees/**']),
   {
     // Node background jobs and their tests (workers/**/*.mjs) run under Node,
     // not the browser: recommended JS rules with Node globals.
@@ -27,6 +51,7 @@ export default defineConfig([
   },
   {
     files: ['**/*.{ts,tsx}'],
+    ignores: [uiPrimitives],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -49,6 +74,7 @@ export default defineConfig([
     // Rules that need type information (issue #140). Limited to src/, which
     // keeps lint fast and is the code a TypeScript project covers.
     files: ['src/**/*.{ts,tsx}'],
+    ignores: [uiPrimitives],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
@@ -62,4 +88,22 @@ export default defineConfig([
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
     },
   },
+  importBoundary(['src/lib/**/*.{ts,tsx,mjs}'], ['components', 'features', 'app', 'auth', 'pages']),
+  // Shadcn primitives only get the import boundary rule.
+  {
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    languageOptions: { parser: tseslint.parser },
+  },
+  importBoundary(['src/components/ui/**/*.{ts,tsx,mjs}'], ['components/app', 'features', 'app', 'auth', 'pages']),
+  importBoundary(['src/components/app/**/*.{ts,tsx,mjs}'], ['features', 'app']),
+  importBoundary(['src/{auth,pages}/**/*.{ts,tsx,mjs}'], ['features', 'app']),
+  importBoundary(['src/features/admin/**/*.{ts,tsx,mjs}'], ['features/crm', 'features/settings', 'app'], ['crm', 'settings']),
+  importBoundary(['src/features/settings/**/*.{ts,tsx,mjs}'], [crmPages, 'app'], ['crm/pages']),
+  importBoundary(['src/features/crm/**/*.{ts,tsx,mjs}'], crmRestricted, ['admin', 'settings']),
+  // A file's last no-restricted-imports rule wins, so include every CRM restriction here too.
+  {
+    ...importBoundary(['src/features/crm/**/*.{ts,tsx,mjs}'], [...crmRestricted, crmPages], ['admin', 'settings', 'pages']),
+    ignores: ['src/features/crm/pages/**'],
+  },
+  importBoundary(['src/app/AppLayout.tsx', 'src/app/shell/**/*.{ts,tsx,mjs}'], [crmPages, 'features/settings'], ['crm/pages', 'settings']),
 ])
