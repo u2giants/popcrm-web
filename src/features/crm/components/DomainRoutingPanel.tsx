@@ -267,6 +267,7 @@ export function DomainRoutingPanel({ query }: { query: string }) {
           : null}
       </p>
       <DataTable
+        resetKey={query}
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id}

@@ -218,6 +218,7 @@ export function DepartmentsPage() {
         <ErrorState onRetry={() => void departmentsQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={query}
           rows={filtered}
           columns={columns}
           getRowId={(d) => d.id}
