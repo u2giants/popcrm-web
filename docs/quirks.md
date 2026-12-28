@@ -859,10 +859,11 @@ Restoring an archived contact/customer/program is a database action (clear the
 stamp / status); there is no UI undo. Merging two contacts moves every link to
 the kept one and archives the dropped one in the same transaction.
 
-Access roles differ per action: adding and changing customers and contacts
-needs administrator, sales or sales assistant (`src/features/crm/customerEditRights.ts`,
-and the same check in the database); contact archive/merge need administrator or sales; program create/archive and customer
-archive allow administrator, sales or licensing.
+Access roles differ per action: adding and changing customers and contacts,
+merging contacts, and marking contacts defunct need administrator, sales or
+sales assistant (`src/features/crm/customerEditRights.ts`, and the same check in
+the database); contact archive needs administrator or sales; program
+create/archive and customer archive allow administrator, sales or licensing.
 
 ## Ingested-domain `email_count` is pinned by contact sync (2026-11-08)
 
