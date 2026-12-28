@@ -122,9 +122,9 @@ export function DataTable<T>({
    */
   externalPagination?: boolean
   /**
-   * The page index resets to 0 whenever this changes (and whenever the row
-   * count changes). Pass the active tab id when one table serves several tabs,
-   * so switching tabs never strands the pager on the old tab's page (issue #45).
+   * The page index resets to 0 whenever this changes. Pass the active tab,
+   * search, and page-level filters (issues #45 and #132). Row count changes
+   * keep the current page when it still exists.
    */
   resetKey?: string | number
   /**
@@ -270,14 +270,14 @@ export function DataTable<T>({
   const safePage = Math.min(page, pageCount - 1)
   const pageRows = sorted.slice(safePage * effectivePageSize, safePage * effectivePageSize + effectivePageSize)
 
-  // A page index chosen on one tab survives a rows swap when one table serves
-  // several tabs: the pager then shows dead Previous state or a page past the
-  // new list. Reset during render (the React prop-change pattern — no effect)
-  // whenever the row count or the caller's resetKey changes (issue #45).
-  const [pageEpoch, setPageEpoch] = useState({ length: rows.length, resetKey })
-  if (rows.length !== pageEpoch.length || resetKey !== pageEpoch.resetKey) {
-    setPageEpoch({ length: rows.length, resetKey })
+  // Reset during render when the caller changes the active tab or filters
+  // (issue #45). On refresh, move only if the current page is gone (issue #132).
+  const [prevResetKey, setPrevResetKey] = useState(resetKey)
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey)
     setPage(0)
+  } else if (!loading && rows.length > 0 && page > pageCount - 1) {
+    setPage(pageCount - 1)
   }
 
   const pageRowIndex = useMemo(() => {
@@ -780,7 +780,7 @@ export function DataTable<T>({
               variant="ghost"
               size="sm"
               className="h-[28px] gap-1.5 px-[10px] text-[12px]"
-              onClick={() => { setFilterSets({}); setSearchText({}) }}
+              onClick={() => { setFilterSets({}); setSearchText({}); setPage(0) }}
               title="Clear all filters"
             >
               <X className="size-[13px] " />
@@ -1186,7 +1186,7 @@ export function DataTable<T>({
               variant="outline"
               size="sm"
               disabled={safePage === 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              onClick={() => setPage(Math.max(0, safePage - 1))}
             >
               Previous
             </Button>
@@ -1197,7 +1197,7 @@ export function DataTable<T>({
               variant="outline"
               size="sm"
               disabled={safePage >= pageCount - 1}
-              onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+              onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
             >
               Next
             </Button>
