@@ -51,6 +51,7 @@ import {
   fetchRetailers,
   fetchTasks,
   setOpportunityStage,
+  setRetailerLogo,
   updateApprovalThread,
   updateContact,
   fetchDefunctContacts,
@@ -533,10 +534,30 @@ export function useUpdateCustomerMutation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id, values }: { id: string; values: Partial<Retailer> }) => updateRetailer(id, values),
-    onMutate: ({ id, values }) =>
-      optimisticUpdate<Retailer>(queryClient, [crmFamilies.retailers, crmFamilies.customerSegment], id, values),
+    onMutate: async ({ id, values }) => {
+      const undoCustomer = await optimisticUpdate<Retailer>(
+        queryClient, [crmFamilies.retailers, crmFamilies.customerSegment], id, values,
+      )
+      if (typeof values.domain !== 'string') return undoCustomer
+      const undoBrand = await optimisticUpdate<CustomerBrand>(
+        queryClient, [crmFamilies.customerBrands], id, { domain: values.domain },
+      )
+      return () => { undoCustomer(); undoBrand() }
+    },
     onError: (_error, _vars, undo) => undo?.(),
     onSuccess: (_result, { id, values }) => showInContactLists(queryClient, 'customer', id, values),
+    onSettled: () => refreshAfter(queryClient, 'customer'),
+  })
+}
+
+export function useSetCustomerLogoMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, logoUrl }: { id: string; logoUrl: string | null }) => setRetailerLogo(id, logoUrl),
+    onMutate: ({ id, logoUrl }) => optimisticUpdate<Retailer | CustomerBrand>(queryClient, [
+      crmFamilies.retailers, crmFamilies.customerSegment, crmFamilies.customerBrands,
+    ], id, { logo_url: logoUrl }),
+    onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => refreshAfter(queryClient, 'customer'),
   })
 }
@@ -711,7 +732,15 @@ export function useDeleteIgnoreRuleMutation() {
 export function useUpdateDepartmentMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<CrmDepartment> }) => updateDepartment(id, values),
+    mutationFn: ({ id, values }: {
+      id: string
+      values: Partial<CrmDepartment>
+      display?: Pick<CrmDepartment, 'retailer' | 'primary_buyer'>
+    }) => updateDepartment(id, values),
+    onMutate: ({ id, values, display }) => display
+      ? optimisticUpdate<CrmDepartment>(queryClient, [crmFamilies.departments], id, { ...values, ...display })
+      : undefined,
+    onError: (_error, _vars, undo) => undo?.(),
     onSuccess: (_result, { id, values }) => showInContactLists(queryClient, 'department', id, values),
     onSettled: () => refreshAfter(queryClient, 'department'),
   })
