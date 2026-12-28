@@ -147,9 +147,6 @@ export function resolveUpstreamSettings(env = process.env) {
   return settings
 }
 
-// The old name is read only until the move in issue #127 is finished.
-const SERVER_KEY_NAMES = ['SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY']
-
 // 'browser' (publishable or old anon), 'server' (secret or old service_role), or
 // undefined when the text does not say.
 function supabaseKeyKind(key) {
@@ -166,15 +163,14 @@ function supabaseKeyKind(key) {
 
 // The keys this worker uses: `serverKey` for its own work and `publishableKey` for
 // requests made for a signed-in person. A blank setting counts as not set. Until
-// SUPABASE_PUBLISHABLE_KEY is set, those requests keep using the server key (#127).
+// SUPABASE_PUBLISHABLE_KEY is set, those requests keep using the server key.
 // Errors name the setting, never its value.
 /** @returns {{ serverKey: string | undefined, publishableKey: string | undefined }} */
 export function resolveSupabaseKeys(env = process.env) {
   const read = (name) => (typeof env[name] === 'string' ? env[name].trim() : '')
-  const serverName = SERVER_KEY_NAMES.find(read)
-  const serverKey = serverName && read(serverName)
+  const serverKey = read('SUPABASE_SECRET_KEY') || undefined
   if (serverKey && supabaseKeyKind(serverKey) === 'browser') {
-    throw new Error(`${serverName} holds a Supabase browser key, which cannot do the worker's jobs. Use this app's secret key.`)
+    throw new Error(`SUPABASE_SECRET_KEY holds a Supabase browser key, which cannot do the worker's jobs. Use this app's secret key.`)
   }
   const publishableKey = read('SUPABASE_PUBLISHABLE_KEY')
   if (publishableKey && supabaseKeyKind(publishableKey) === 'server') {
@@ -187,7 +183,7 @@ export function validateCommandEnvironment(command, env = process.env) {
   const { serverKey } = resolveSupabaseKeys(env)
   const missing = ['SUPABASE_URL', ...(COMMAND_REQUIRED_ENV[command] || [])]
     .filter((name) => typeof env[name] !== 'string' || !env[name].trim())
-  if (!serverKey) missing.push(SERVER_KEY_NAMES[0])
+  if (!serverKey) missing.push('SUPABASE_SECRET_KEY')
   if (missing.length) throw new Error(`${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required`)
   resolveUpstreamSettings(env)
   if (command === 'fireflies-server') resolveHttpBodyLimits(env)

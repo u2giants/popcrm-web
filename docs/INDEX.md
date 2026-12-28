@@ -21,7 +21,7 @@ Read the summary; open a document only when it matches your task.
 | File | Status | Summary | Read when |
 |---|---|---|---|
 | [docs/1password.md](1password.md) | current | How to read secrets from the vibe_coding vault via the 1Password MCP server or op CLI, with secret-reference syntax and never-commit rules. | pulling a secret or credential from 1Password for this repo |
-| [docs/configuration.md](configuration.md) | current | Build-time VITE_* env vars (Supabase URL/anon key, logo.dev token), where dev and CI store them, and when albert-standards must be updated too. | adding or changing env vars, build args, or runtime settings |
+| [docs/configuration.md](configuration.md) | current | Build-time VITE_* env vars (Supabase URL and publishable key, logo.dev token), where dev and CI store them, and when albert-standards must be updated too. | adding or changing env vars, build args, or runtime settings |
 | [docs/deployment.md](deployment.md) | current | Real deploy path: push to main, GitHub Actions verify/build/publish to GHCR, Coolify pulls; env ownership, rollback by sha tag, SSH break-glass rules. | changing deploy, CI/CD, Docker, nginx, rollback, runtime environment, or GitHub security settings |
 | [docs/development.md](development.md) | current | Local setup and checks: npm scripts, lint (zero warnings), tests, typecheck, the /__charts dev probe, worktree lint workaround, doc-update habits. | setting up locally, running tests/lint/build, or changing dev tooling |
 | [use_plm_tables.md](../use_plm_tables.md) | current | Retired CRM rulebook stub pointing to the companywide business-rules map; CRM never owns its own Customer/Licensor/Property definitions. | looking for the old CRM PLM-table rules or use_plm_tables |

@@ -28,7 +28,6 @@ GitHub Actions (.github/workflows/deploy.yml)
                    scripts/check-build-file-names.mjs
   build-and-push – Docker build (build-args: COMMIT_HASH/DATE,
                    VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY,
-                   VITE_SUPABASE_ANON_KEY (fallback, #127),
                    VITE_LOGODEV_TOKEN),
                    push to GHCR (tags: latest, main, sha-<sha>)
   deploy         – POST Coolify deploy API, then wait for crm.designflow.app
@@ -217,8 +216,7 @@ Secrets stay outside git in mode-600 `/home/ai/.crm-worker.env` and in
 The active workers must not reference any retired backend.
 
 Before starting the meetings service with changed settings, confirm that they
-contain non-blank `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (or the old
-`SUPABASE_SERVICE_ROLE_KEY`, until issue #127 is finished),
+contain non-blank `SUPABASE_URL`, `SUPABASE_SECRET_KEY`,
 `FIREFLIES_API_KEY`, `FIREFLIES_WEBHOOK_SECRET`, and `OPENROUTER_API_KEY`, `SCALEDOWN_API_KEY`
 without printing their values. `fireflies-server` validates these before
 binding its port and exits non-zero if any are absent. A healthy response also
@@ -256,10 +254,7 @@ proves the delivery was saved, not that the meeting is in the CRM.
 - `COOLIFY_SERVER_UUID` — the Coolify **application** uuid (`a1vb55by4benmh25nd4ga8pt`)
 - In the GitHub environment `worker-release`, which only `main` can use, never as repository secrets: `COOLIFY_WORKER_WRITE_TOKEN` (write-only, limited to `popcrm-worker`), `COOLIFY_WORKER_APP_UUID`, and the variable `WORKER_HEALTH_URL`
 - `VITE_SUPABASE_URL` — Supabase project URL baked into the static bundle
-- `VITE_SUPABASE_PUBLISHABLE_KEY` — Supabase publishable key baked into the static
-  bundle; preferred over the old key below (issue #127)
-- `VITE_SUPABASE_ANON_KEY` — Supabase public anon key baked into the static
-  bundle. This is client configuration, not a service-role key.
+- `VITE_SUPABASE_PUBLISHABLE_KEY` — Supabase public key baked into the static bundle
 - `LOGODEV_TOKEN` — logo.dev **publishable** token, passed as the
   `VITE_LOGODEV_TOKEN` Docker build-arg (`deploy.yml` → Dockerfile) so customer
   logos bake into the bundle. **Optional**: if unset the build still succeeds and
@@ -306,7 +301,7 @@ gh api repos/u2giants/popcrm-web/rules/branches/main       # deletion, non_fast_
 
 This is a static site, so its few `VITE_*` values are **build-time**, baked into
 the bundle at `npm run build`. `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_PUBLISHABLE_KEY` (or the old `VITE_SUPABASE_ANON_KEY`) are required by `src/lib/supabase.ts`; changing them
+`VITE_SUPABASE_PUBLISHABLE_KEY` are required by `src/lib/supabase.ts`; changing them
 requires rebuilding and redeploying. This is the one documented exception to
 "runtime config lives in Coolify" (CI/CD rules §19) — a static bundle has no
 server-side runtime env. No service-role keys or backend secrets are baked in.

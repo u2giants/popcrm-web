@@ -21,7 +21,7 @@ import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 const ENV = {
   SUPABASE_URL: 'https://example.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+  SUPABASE_SECRET_KEY: 'test-only-service-key',
   FIREFLIES_API_KEY: 'test-only-fireflies-key',
 }
 

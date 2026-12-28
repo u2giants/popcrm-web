@@ -39,7 +39,7 @@ describe('applyIgnoreRules skip counters (issue #69, fix_bugs item F)', () => {
   // the old read-modify-write lost counts under overlapping worker runs.
   const ENV = {
     SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+    SUPABASE_SECRET_KEY: 'test-only-service-key',
   }
 
   it('increments emails_skipped through the rpc, not an ignore_rule update', async () => {

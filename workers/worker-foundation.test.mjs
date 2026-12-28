@@ -355,7 +355,7 @@ describe('reroute compare-and-set writes', () => {
         }
       },
     }
-    const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key' }
+    const env = { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'test-only-service-key' }
     const error = await main(['node', 'worker', 'reroute'], env, { supabaseClient }).catch((caught) => caught)
     const historyReads = fake.calls.filter((call) => call.filters.some(([kind]) => kind === 'ilike')).length
     return { error, historyReads, skipped: logSpy.mock.calls.map(([line]) => JSON.parse(line)).filter((line) => line.event === 'reroute_message_failed') }
@@ -536,34 +536,19 @@ describe('Supabase key settings (#127)', () => {
     return null
   }
 
-  it('prefers the new key name and falls back to the old', () => {
-    const old = oldStyleKey('service_role')
-    expect(resolveSupabaseKeys({ SUPABASE_SECRET_KEY: 'sb_secret_test-only', SUPABASE_SERVICE_ROLE_KEY: old }).serverKey)
+  it('uses the configured secret key and trims whitespace', () => {
+    expect(resolveSupabaseKeys({ SUPABASE_SECRET_KEY: ' sb_secret_test-only ' }).serverKey)
       .toBe('sb_secret_test-only')
-    for (const blank of [undefined, '', '   ']) {
-      const env = { SUPABASE_SECRET_KEY: blank, SUPABASE_SERVICE_ROLE_KEY: old }
-      expect(resolveSupabaseKeys(env).serverKey).toBe(old)
-      expect(thrownBy(env)).toBeNull()
-    }
   })
 
-  it('names the missing key without printing it', () => {
-    expect(thrownBy({ SUPABASE_SECRET_KEY: ' ', SUPABASE_SERVICE_ROLE_KEY: '' })).toBe('SUPABASE_SECRET_KEY is required')
+  it.each([undefined, '', '   '])('names the missing key when the setting is %s', (value) => {
+    expect(thrownBy({ SUPABASE_SECRET_KEY: value })).toBe('SUPABASE_SECRET_KEY is required')
   })
 
-  it.each([
-    ['SUPABASE_SECRET_KEY', 'sb_publishable_test-only'],
-    ['SUPABASE_SECRET_KEY', oldStyleKey('anon')],
-    ['SUPABASE_SERVICE_ROLE_KEY', 'sb_publishable_test-only'],
-  ])('refuses a browser key in %s', (name, value) => {
-    const message = thrownBy({ [name]: value })
-    expect(message).toMatch(`${name} holds a Supabase browser key`)
+  it.each(['sb_publishable_test-only', oldStyleKey('anon')])('refuses a browser key in the server setting', (value) => {
+    const message = thrownBy({ SUPABASE_SECRET_KEY: value })
+    expect(message).toMatch(/^SUPABASE_SECRET_KEY holds a Supabase browser key/)
     expect(message).not.toContain(value)
-  })
-
-  it('refuses a wrong new key even when the old one is good', () => {
-    expect(thrownBy({ SUPABASE_SECRET_KEY: 'sb_publishable_test-only', SUPABASE_SERVICE_ROLE_KEY: oldStyleKey('service_role') }))
-      .toMatch(/^SUPABASE_SECRET_KEY holds/)
   })
 
   it('uses the publishable key for user requests, and the server key until it is set', () => {
@@ -583,7 +568,7 @@ describe('Supabase key settings (#127)', () => {
 describe('summarize command configuration', () => {
   const baseEnv = {
     SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+    SUPABASE_SECRET_KEY: 'test-only-service-key',
   }
 
   it.each([undefined, '', '   '])('rejects a %s OpenRouter key before the summarize job starts', (key) => {
@@ -599,7 +584,7 @@ describe('summarize command configuration', () => {
 describe('outlook-ingest command configuration', () => {
   const baseEnv = {
     SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+    SUPABASE_SECRET_KEY: 'test-only-service-key',
   }
 
   it.each([undefined, '', '   '])('rejects a %s OUTLOOK_MAILBOXES before ingest starts', (value) => {
@@ -615,7 +600,7 @@ describe('outlook-ingest command configuration', () => {
 describe('failed writes fail the run (#64)', () => {
   const baseEnv = {
     SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+    SUPABASE_SECRET_KEY: 'test-only-service-key',
   }
 
   it('one failed reroute write rejects main (process exit code 1) and the log shows counts', async () => {

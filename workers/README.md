@@ -40,8 +40,7 @@ of listening if any are missing.
 
 Supabase keys (issue #127), read in one place, `resolveSupabaseKeys`:
 
-- `SUPABASE_SECRET_KEY` is this app's own secret key. When it is blank, the old
-  `SUPABASE_SERVICE_ROLE_KEY` is used, until the move is finished.
+- `SUPABASE_SECRET_KEY` is required and holds this app's own secret key.
 - `SUPABASE_PUBLISHABLE_KEY` identifies the app when Opportunity Chat acts for a
   signed-in person. Set it wherever `fireflies-server` runs. When it is blank,
   the server key is used, as before.

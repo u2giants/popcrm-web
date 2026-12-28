@@ -32,7 +32,7 @@ trap cleanup EXIT
 echo "Building image (placeholder build values; headers do not depend on them)..."
 docker build -q -t "$image" \
   --build-arg VITE_SUPABASE_URL=https://placeholder.supabase.co \
-  --build-arg VITE_SUPABASE_ANON_KEY=placeholder-anon-key \
+  --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_placeholder \
   . >/dev/null
 
 port="$(docker run -d --name "$container" -p 127.0.0.1::80 "$image" >/dev/null && docker port "$container" 80 | head -1 | sed 's/.*://')"

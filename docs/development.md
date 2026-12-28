@@ -79,12 +79,12 @@ Create `.env` with the frontend Supabase config:
 
 ```bash
 VITE_SUPABASE_URL=https://qsllyeztdwjgirsysgai.supabase.co
-VITE_SUPABASE_ANON_KEY=<public anon key>
+VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key>
 # Optional: publishable logo.dev key for customer logos.
 VITE_LOGODEV_TOKEN=pk_xxxxxxxxxxxxxxxx
 ```
 
-The Supabase anon key is public client configuration, not a service-role key.
+The Supabase publishable key is public client configuration.
 
 ## Live Browser Verification
 
@@ -95,11 +95,11 @@ issue must be verified against the deployed app and real Supabase data; do not
 copy the password into docs, commits, or logs.
 
 For local reproduction against the real backend, run Vite with the public
-Supabase URL and anon key from 1Password, then log in with the test account:
+Supabase URL and publishable key, then log in with the test account:
 
 ```bash
 export VITE_SUPABASE_URL=https://qsllyeztdwjgirsysgai.supabase.co
-export VITE_SUPABASE_ANON_KEY="$(op read 'op://vibe_coding/3hhxwrljnaq2tykxi7hplq5ryi/SUPABASE_ANON_KEY')"
+export VITE_SUPABASE_PUBLISHABLE_KEY="$(op read 'op://vibe_coding/3hhxwrljnaq2tykxi7hplq5ryi/SUPABASE_PUBLISHABLE_KEY')"
 npm run dev -- --host 0.0.0.0
 ```
 
