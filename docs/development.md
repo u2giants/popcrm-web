@@ -28,6 +28,13 @@ code, and again before any release image is built. On a pull request the result 
 advisory and never blocks merging; before a release a failure stops it. See
 `docs/deployment.md`.
 
+`npm run build` also checks the types of the background jobs
+(`tsconfig.workers.json`). They stay JavaScript; types come from JSDoc comments.
+A function in `workers/lib/` that returns an object must describe it with
+`@returns`: without that, TypeScript accepts any field name on it, misspelled or
+not. Full strict mode is off because it reports several hundred missing
+descriptions. Test files are not covered.
+
 ### Coverage and the quality report
 
 ```bash
@@ -121,11 +128,20 @@ after the release has ended, so it can neither stop nor delay one.
 
 ## Dependencies and advisories
 
-Checked 2026-08-13. `npm audit` and `npm audit --omit=dev` both report **0
+Checked 2026-12-26 (#97). `npm audit` and `npm audit --omit=dev` both report **0
 vulnerabilities**, so there is no documented residual advisory to review. Re-run
 both at the start of any dependency session; advisories are time-sensitive.
 
-What that pass changed, and why it matters if you touch these again:
+- **Never run `npm audit fix --force`.** It downgrades ExcelJS to 1.7.0.
+- **`overrides` in `package.json` replaces two packages inside ExcelJS**
+  (`unzipper`, `uuid`), because ExcelJS 4.4.0 is its last release and asks for old
+  ones. This corrects the installed list only. The website uses ExcelJS's own
+  ready-made browser file, which has no `unzipper` and carries its own copy of
+  `uuid` 8, used only for random ids (`v4`), which the advisory does not cover.
+- **Weekly update proposals** come from `.github/dependabot.yml`, for npm packages
+  and GitHub Actions. They never merge by themselves, and a merge releases the site.
+
+What the pass of 2026-08-13 changed, and why it matters if you touch these again:
 
 - **`shadcn` is a devDependency, not a runtime one, but it is NOT unused.**
   `src/index.css` line 3 does `@import "shadcn/tailwind.css"`, so removing the
@@ -138,7 +154,7 @@ What that pass changed, and why it matters if you touch these again:
   against Recharts v3, so it was deleted rather than migrated. The charts the
   app actually renders are `ChartAreaVolume`, `ChartDonut` and `ChartHBar` under
   `src/components/app/`.
-- **React Router is on 7.18.2** and **Vitest on 4.x**, both of which closed
+- **React Router is on 7.18.8** and **Vitest on 4.x**, both of which closed
   advisories rated high and critical respectively.
 
 ### Verifying a charting-library upgrade

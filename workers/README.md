@@ -148,10 +148,9 @@ with the others. Each skip writes a warning whose event starts with
 Reroute uses the paid AI fallback only when `CRM_REROUTE_AI` is `true` in the
 worker environment; it is off otherwise.
 
-Reroute preserves a person's choice: it never changes the company of a row
-whose `routing_method` is `MANUAL` (department or program completion beneath
-that company is still allowed), and every write is a compare-and-set on the
-routing status and company that were read. A zero-row write means the row
+Reroute and the ignore-rule sweep leave rows with `routing_method` of `MANUAL`
+untouched. Each write is a compare-and-set on the routing status, method and
+company that were read. A zero-row write means the row
 changed mid-run; the sweep counts it as `changed underneath` in its final log
 line rather than overwriting it or erroring.
 

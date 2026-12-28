@@ -1,0 +1,26 @@
+# Weekly update proposals (#97). Minor and patch updates arrive as one pull
+# request per ecosystem; each major update gets its own. Nothing merges by itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: America/New_York
+    groups:
+      npm-minor-and-patch:
+        # @vitest/coverage-v8 must stay at exactly the installed vitest version,
+        # so both belong in this group (docs/development.md).
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '07:00'
+      timezone: America/New_York
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

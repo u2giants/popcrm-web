@@ -41,8 +41,67 @@ describe('CustomerLogoField', () => {
 
     chooseFile(container, new File(['x'], 'prices.csv', { type: 'text/csv' }))
 
-    expect(await screen.findByText('Choose an image file')).toBeTruthy()
+    expect(await screen.findByText('Choose a PNG, JPEG or WebP image')).toBeTruthy()
     expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+  })
+
+  it('svg upload refused', async () => {
+    const { container } = renderPage(<CustomerLogoField customer={plain} />)
+
+    chooseFile(container, new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }))
+
+    expect(await screen.findByText('Choose a PNG, JPEG or WebP image')).toBeTruthy()
+    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+  })
+
+  it('oversize upload refused', async () => {
+    const { container } = renderPage(<CustomerLogoField customer={plain} />)
+
+    chooseFile(container, new File([new Uint8Array(20 * 1024 * 1024)], 'logo.png', { type: 'image/png' }))
+
+    expect(await screen.findByText('Logo files must be 5 MB or smaller')).toBeTruthy()
+    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['non-https logo url refused', 'javascript:alert(1)'],
+    ['plain http logo url refused', 'http://img.example/logo.png'],
+    ['malformed logo url refused', 'not a url'],
+  ])('%s', async (_name, typed) => {
+    renderPage(<CustomerLogoField customer={plain} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Use an image URL' }))
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Logo image URL' })
+    fireEvent.change(box, { target: { value: typed } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Enter a full image address that starts with https://')).toBeTruthy()
+    expect(api.setRetailerLogo).not.toHaveBeenCalled()
+    expect(box.value).toBe(typed)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(false)
+  })
+
+  it.each([
+    ['is saved when it opens as an image', 'onload', true],
+    ['is refused when it does not', 'onerror', false],
+  ] as const)('an address without an image ending %s', async (_name, event, saved) => {
+    vi.stubGlobal('Image', class {
+      onload = () => undefined
+      onerror = () => undefined
+      set src(_url: string) {
+        queueMicrotask(() => this[event]())
+      }
+    })
+    try {
+      renderPage(<CustomerLogoField customer={plain} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Use an image URL' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Logo image URL' }), { target: { value: 'https://img.example/logo?id=7' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(await screen.findByText(saved ? 'Logo updated' : 'That address did not open as an image')).toBeTruthy()
+      expect(api.setRetailerLogo).toHaveBeenCalledTimes(saved ? 1 : 0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('an image over 5 MB is refused, and one of exactly 5 MB is not', async () => {

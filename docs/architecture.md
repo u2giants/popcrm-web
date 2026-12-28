@@ -112,6 +112,14 @@ conservative background refetch intervals. The Email Routing list and counts pol
 every 5 minutes only while the live service confirms it is sending database
 changes, and every 45 seconds otherwise (`liveUpdates.ts`, issue #124).
 
+A change to a few contacts does not reload the full contact lists (issue #105).
+`contactLists.ts` reads up to 50 changed contacts by id, with the newest archived
+ids, and puts them into, moves them between or takes them out of the loaded lists.
+Above 50, after a failed read, or when a live message does not say which contact
+changed, the lists reload in full. A deleted link never says: its message holds
+only the link's own id, and a merge announces a different contact with it. Archiving is not announced to other browsers,
+so they take the contact out at the next contact change or normal reload.
+
 Reads in `src/features/crm/api.ts` go through browser-safe `api.crm_*` views.
 Core customer/contact writes use guarded RPCs (`api.crm_update_customer`,
 `api.crm_update_contact`); CRM-owned rows write to `crm.*` tables or narrower RPCs.
@@ -295,7 +303,8 @@ target.
 | `NotesPage` | `/notes` | DataTable + NoteDrawer |
 | `TasksPage` | `/tasks` | Board (kanban by status) + List (DataTable) toggle |
 | `ApprovalsPage` | `/approvals` | DataTable + ApprovalDrawer |
-| `SettingsPage` | `/settings` | AI model config |
+| `DataAdminPage` | `/data-admin` | Administrators only. Shown and routed only for the effective user (`src/auth/adminAccess.ts`); anyone else is sent to Overview and the page is not loaded |
+| `SettingsPage` | `/settings` | AI model config, read-only for everyone. The not-customer rules panel and the POP Admin link are for administrators, decided on the effective user by `src/auth/adminAccess.ts` |
 
 ## Shared app components (`src/components/app/`)
 
@@ -325,7 +334,7 @@ Each drawer is a `DetailDrawer` with domain-specific sections. All support deep-
 | `CustomerDrawer` | Logo avatar (`CustomerLogo`) in header, colored status/chain chips, contact list, opportunity list, close button footer |
 | `ContactDrawer` | Related customer, opportunity list |
 | `DepartmentDrawer` | Department detail panel with core fields, all contacts assigned to that department, and all programs assigned to that department |
-| `EmailDrawer` | Mail-header preview band; routing fields that save through `emailRouting.ts`, the same rule as the Email Routing table; read-only method; Apply routing / Create ignore rule actions |
+| `EmailDrawer` | Mail-header preview band; routing fields that save through `emailRouting.ts`, the same rule as the Email Routing table; read-only method; Apply routing for everyone, and Create ignore rule for administrators only (decided on the effective user by `src/auth/adminAccess.ts`) |
 | `MeetingDrawer` | Participant chips (`NameAvatar`), Fireflies transcript tile, action items checklist |
 | `TaskDrawer` | Clickable status chips, overdue amber callout, assignee avatar |
 | `NoteDrawer` | Source badge, action items checklist, save button |
@@ -419,7 +428,9 @@ upload full logos to the `crm-customer-logos` Supabase Storage bucket, save a
 full logo URL, clear the override, or update the token-logo domain. Since
 2026-08-25 the same upload / URL / remove actions also live in the customer
 drawer (`CustomerLogoField`), so a logo can be changed from any customer record
-without going through Data Admin.
+without going through Data Admin. Logo files are PNG, JPEG or WebP up to 5 MB. In
+the drawer, a logo address must start with `https://` and be an image
+(`src/features/crm/logoRules.ts`).
 The publishable logo.dev token is stored in 1Password at
 `op://vibe_coding/logo.dev publishable token - popcrm-web/password` and mirrored
 to the GitHub Actions secret `LOGODEV_TOKEN`.

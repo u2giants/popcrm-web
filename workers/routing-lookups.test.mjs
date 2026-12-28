@@ -241,7 +241,7 @@ const mail = (id, address) => ({
   from: { emailAddress: { address } },
 })
 
-async function importMail(fake, messages) {
+async function importMail(fake, messages, overrides = {}) {
   const stateDir = mkdtempSync(join(tmpdir(), 'routing-lookups-'))
   const page = { value: messages, '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/delta' }
   try {
@@ -257,6 +257,7 @@ async function importMail(fake, messages) {
       fetch: async (url) => new Response(JSON.stringify(
         String(url).includes('/oauth2/') ? { access_token: 'test-only-token' } : page)),
       graphCursorStore: { load: async () => null, save: async () => 1 },
+      ...overrides,
     })
   } finally {
     rmSync(stateDir, { recursive: true, force: true })
@@ -481,7 +482,7 @@ describe('routing lookups (#118)', () => {
       .toEqual(['COMPANY_ONLY EMAIL_DOMAIN acme - -'])
   })
 
-  it('keeps a customer chosen by a person final (#100)', async () => {
+  it('keeps a manually filed message unchanged during recheck', async () => {
     // Both senders point to acme; a person filed the first message under bolt.
     const fake = fakeWith([byName('department: one match'), byName('department: two contacts of the same one')])
     const rows = fake.rows.get('crm.email_message').filter((row) => row.id !== HISTORY.id)
@@ -490,8 +491,7 @@ describe('routing lookups (#118)', () => {
     await runReroute(fake)
     expect(rows.map((row) => [row.company_id, row.department_id])).toEqual([
       ['bolt', null],
-      // Under the chosen customer, the department may still be filled in.
-      ['acme', 'acme-bath'],
+      ['acme', null],
     ])
   })
 
@@ -538,6 +538,23 @@ describe('routing lookups (#118)', () => {
       ['acme', '8181', '818181, 8181'],
       ['bolt', '', '818181'],
     ])
+  })
+
+  it('does not import the same shared-domain message twice or replace a manual assignment', async () => {
+    const shared = 'shared.example'
+    const fake = fakeWith()
+    fake.rows.set('core.customer', [
+      customer('acme', { domain: shared }),
+      customer('bolt', { routing_aliases: shared }),
+    ])
+    const message = { ...mail('one', 'buyer@shared.example'), body: { content: 'Samples' } }
+    await importMail(fake, [message], { routingSharedDomains: [shared] })
+    const [created] = fake.rows.get('crm.email_message').filter((row) => row.external_source === 'outlook')
+    expect(created).toMatchObject({ company_id: null, routing_method: 'SHARED_DOMAIN_REVIEW' })
+    Object.assign(created, { company_id: 'bolt', routing_method: 'MANUAL', routing_status: 'COMPANY_ONLY' })
+    await importMail(fake, [message], { routingSharedDomains: [shared] })
+    expect(fake.rows.get('crm.email_message').filter((row) => row.external_source === 'outlook')).toEqual([created])
+    expect(created).toMatchObject({ company_id: 'bolt', routing_method: 'MANUAL', routing_status: 'COMPANY_ONLY' })
   })
 
   it('finds a contact past the first batch of contact ids', async () => {

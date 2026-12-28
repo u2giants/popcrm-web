@@ -482,8 +482,18 @@ Answer A, as he was shown it: "Yes, build it. Sourcing decides when a Customs na
 - **Who decides:** Sourcing decides, once per Core Product Type, whether a Customs name is needed, and approves the name.
 - **One list, reused:** Customs names form a list. Several Core Product Types can map to the same Customs Product Type.
 - **Checked facts only:** every fact in a Customs name comes from the tech pack or signed spec sheet, the factory in writing, or POP staff who examined the real sample. AI may suggest, never approve.
-- **During HTS classification:** when the system has trouble or has questions, the user can choose a Customs Product Type from the list or create a new one there.
+- **During HTS classification:** when the system has trouble or has questions, the user can choose a Customs Product Type from the list or create a new one there. Since December 26, 2026 this means only the users named in the next rule.
 - **Automatic short names stop** for new items and quote lines. Those already stored are no longer used and are cleared. Names typed by staff stay.
+
+**Who may see and edit Customs Product Types (Settled, Albert Hazan, December 26, 2026, 7:23 PM EST):**
+
+> "Customs Product Types is only visible/editable by admins and production/sourcing users."
+
+- **Allowed:** admins, Production and Sourcing.
+- **Everyone else** (Design, Sales, Licensing, factories) does not see the list, an item's Customs name, or the Customs name in an HTS lookup, and cannot choose or create one.
+- This narrows "the user gets to choose" in question 142 to these users.
+
+**Assumption, not Albert's words:** Production may choose, create, rename and retire a Customs Product Type; deciding that one is needed and approving it stays with Sourcing, as question 142 settled.
 
 **Assumption, not Albert's words:** a Customs Product Type created during a classification awaits Sourcing's approval, and no other item can use it until then. These rules do not say whether it may count for that one classification meanwhile, so that result is shown as provisional.
 
@@ -517,6 +527,7 @@ Work issue: popcre/designflow-item-master#194. Built and running on the sandbox 
   > "i think we need a 2nd free-form field (in addition to the one for describing the artwork) right after embellishment dropdown in order to capture a detail that may not be in the dropdowns (a 2nd embellishment or some other rare detail that doesn't need a dropdown value)"
 - This supersedes the 2026-11-26 pick-list-only restriction that cleared typed free text from the extra embellishment slot.
 - **Dynamic character budget for free-form fields (Settled, owner ruling by Albert Hazan, 2026-12-26, 6:28 PM EST):** `"the free-form fields have to be limited with the full description character limit in mind. if a designer chooses a primary embellishment then they have less rooom for the free-form one."` Both free-form fields (extra detail and artwork description) share the remaining space inside the 100-character Item Description limit and shrink dynamically as the Core Product Type (including any primary embellishment), optional embellishment dropdown, Licensor/Property, and Size consume characters.
+- **Settled character ceilings (owner ruling by Albert Hazan, 2026-12-26, 6:50 PM EST — rejecting 50-char artwork cap after 1,500-item / 1,167-clean-item study):** `"50 characters for Artwork description is way overkill. and our past data doesn't support it"` → `"Looks good."` Ceilings inside the 100-character Item Description limit: **Core Product Type ≤ 45 chars** (target ≤ 36 for licensed divisions), **Extra Detail ≤ 22 pure chars** (prints as `"with <text>"` when alone or `"and <text>"` beside a printed main embellishment), **Artwork Description ≤ 35 chars max with a 15-character protected floor** (uniform 35 default; 30 licensed / 40 generic split optional later).
 
 **Settled later (Albert, 2026-11-25 to 2026-11-27):**
 - Every item-creation path uses the builder, including the PDF item-sheet upload (2026-11-26); the signed-sheet exemption was withdrawn.

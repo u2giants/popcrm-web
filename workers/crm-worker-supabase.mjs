@@ -39,10 +39,10 @@ import {
   domainMatches,
   domainOf,
   normalizeSubject,
-  registrableDomain,
   splitAliases,
 } from '../shared/crm-rules/domains.mjs'
 import { CLIENT_ERROR_MAX_BODY_BYTES, createClientErrorReceiver } from './lib/client-error.mjs'
+import { resolveSharedDomainCustomer } from './lib/shared-domain-routing.mjs'
 import {
   createUserScopedSupabaseClient,
   createWorkerBoundaries,
@@ -72,18 +72,24 @@ import { extractOrderNumbers } from './lib/order-patterns.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
+/** @type {ReturnType<typeof resolveSupabaseKeys>} */
 let supabaseKeys
 let sb
 let crm
 let core
+/** @type {ReturnType<typeof createSharedAiConfigReader>} */
 let sharedAiConfig
+/** @type {ReturnType<typeof createProviderRegistry>} */
 let providerRegistry
 let sharedAiRefreshTimer
+/** @type {ReturnType<typeof resolveHttpBodyLimits>} */
 let httpBodyLimits
+/** @type {ReturnType<typeof resolveUpstreamSettings>} */
 let upstreamSettings
 let scaledownMinConfidence
 let runtimeEnv = process.env
 let boundaries = createWorkerBoundaries()
+let sharedRoutingDomains
 
 // The commit this code was built from. Dockerfile.worker bakes it into the
 // image; a run straight from a checkout has none and says so.
@@ -104,17 +110,20 @@ function loadEnvironmentFile(env = process.env) {
   }
 }
 
+/** @param {Record<string, any>} [overrides] test doubles for the client and the boundaries */
 export function initializeRuntime(env = process.env, overrides = {}) {
   // `supabaseClient` swaps the real client for an injected one (tests); every
   // other override feeds the boundaries object as before.
-  const { supabaseClient, ...boundaryOverrides } = overrides
+  const { supabaseClient, routingSharedDomains = SHARED_ROUTING_DOMAINS, ...boundaryOverrides } = overrides
   runtimeEnv = env
+  sharedRoutingDomains = routingSharedDomains
   SUPABASE_URL = env.SUPABASE_URL
   supabaseKeys = resolveSupabaseKeys(env)
   boundaries = createWorkerBoundaries(boundaryOverrides)
   sb = supabaseClient || createClient(SUPABASE_URL, supabaseKeys.serverKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    realtime: { transport: WebSocket },
+    // The library asks for the browser's socket type; `ws` works but is typed differently.
+    realtime: { transport: /** @type {any} */ (WebSocket) },
   })
   crm = (table) => sb.schema('crm').from(table)
   core = (table) => sb.schema('core').from(table)
@@ -148,6 +157,12 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   referenceCache.clear()
 }
 
+/**
+ * @param {string} operation
+ * @param {string} url
+ * @param {RequestInit} init
+ * @param {{ timeoutMs?: number, retryTransient?: boolean }} [options]
+ */
 function upstreamFetch(operation, url, init, { timeoutMs, retryTransient = false } = {}) {
   return fetchWithPolicy(boundaries.fetch, url, init, {
     operation,
@@ -262,9 +277,9 @@ const MODEL_VALUE_MAP = {
   GEMINI_3_1_FLASH_LITE: 'google/gemini-3.1-flash-lite-preview', GEMINI_3_1_FLASH_IMAGE: 'google/gemini-3.1-flash-image-preview',
   GEMINI_2_FLASH: 'google/gemini-2.0-flash-001', CLAUDE_SONNET_4_6: 'anthropic/claude-sonnet-4-6', CLAUDE_HAIKU_4_5: 'anthropic/claude-haiku-4-5',
 }
-const SHARED_DOMAIN_RULES = [
-  { domain: 'ros.com', subsidiaries: [{ keywords: ['DDS', "DD'S", 'NYBO'], retailerNameFragments: ["DD's", 'DDs'] }] },
-]
+// This identifies domains needing extra evidence. Customer identities come
+// from Customer Master Data, never from a name fragment in source code.
+const SHARED_ROUTING_DOMAINS = ['ros.com']
 const COMPANY_NAME_STOPWORDS = new Set([
   'corp', 'inc', 'llc', 'ltd', 'company', 'group', 'holdings', 'enterprises', 'international',
   'global', 'national', 'american', 'retail', 'wholesale', 'trading', 'stores', 'store', 'brands',
@@ -318,16 +333,8 @@ function domainToCompanyName(domain) {
 function personNameFromEmail(email) {
   return String(email || '').split('@')[0].split(/[._-]/).filter(Boolean).map((p) => p[0]?.toUpperCase() + p.slice(1)).join(' ') || email
 }
-export function applySharedDomainRule(domain, candidateRows, displayNames) {
-  const rule = SHARED_DOMAIN_RULES.find((r) => r.domain === domain)
-  if (!rule || candidateRows.length < 2) return null
-  const names = Object.values(displayNames || {}).join(' ').toUpperCase()
-  for (const subsidiary of rule.subsidiaries) {
-    if (!subsidiary.keywords.some((k) => names.includes(k.toUpperCase()))) continue
-    const row = candidateRows.find((r) => subsidiary.retailerNameFragments.some((f) => String(r.name || '').toLowerCase().includes(f.toLowerCase())))
-    if (row) return row
-  }
-  return null
+function sharedDomainsIn(domains) {
+  return sharedRoutingDomains.filter((shared) => domains.some((domain) => domainMatches(domain, shared)))
 }
 function pickUniqueBest(scoredRows, threshold) {
   const sorted = scoredRows.filter((r) => r.score >= threshold).sort((a, b) => b.score - a.score)
@@ -355,11 +362,9 @@ function customersOwningDomain(domain) {
     (await activeCustomers()).filter((customer) => customerOwnsDomain(customer, domain)))
 }
 
-async function matchingRetailersByDomain(domain, displayNames = {}) {
+async function matchingRetailersByDomain(domain) {
   const owners = await customersOwningDomain(domain)
   if (owners.length <= 1) return owners[0] || null
-  const banner = [domain, registrableDomain(domain)].map((d) => applySharedDomainRule(d, owners, displayNames)).find(Boolean)
-  if (banner) return banner
   // Tie-breaks, exact matches first: a domain routed by hand (listed in a
   // customer's routing aliases from the Email Routing page), then the customer
   // that has it as its own domain. Anything left is ambiguous and stays unrouted
@@ -446,7 +451,7 @@ function departmentLinksByAddress() {
   return cachedSharedTable('contacts:department-links', async () => {
     const linksByContact = new Map()
     for (const link of await fetchAllRows(() => core('contact_company')
-      .select('id,contact_id,company_id,crm_department_id')
+      .select('id,contact_id,company_id,crm_department_id,relationship_type')
       .eq('scope', 'DEPARTMENT')
       .not('crm_department_id', 'is', null))) {
       linksByContact.set(link.contact_id, [...(linksByContact.get(link.contact_id) || []), link])
@@ -463,6 +468,56 @@ function departmentLinksByAddress() {
     }
     return byAddress
   })
+}
+
+async function routeSharedDomainEmail({ sharedDomain, domains, addresses, displayNames, searchText, ignoreRules }) {
+  if (matchingAddressRule(ignoreRules, addresses, true)) return { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }
+
+  const [ownerGroups, links, departmentOwners, programs] = await Promise.all([
+    Promise.all(domains.filter((domain) => domainMatches(domain, sharedDomain)).map(customersOwningDomain)),
+    departmentLinksByAddress(), departmentCompanies(), allPrograms(),
+  ])
+  const candidates = new Map(ownerGroups.flat().map((customer) => [customer.id, customer]))
+  const buyerLinks = new Map(addresses.map((address) => [address.toLowerCase(),
+    (links.get(address.toLowerCase()) || [])
+      .filter((link) => link.relationship_type === 'buyer' && departmentOwners.get(link.crm_department_id) === link.company_id),
+  ]))
+  const buyers = new Map([...buyerLinks].map(([address, relationships]) => [address,
+    new Set(relationships.map((link) => link.company_id)),
+  ]))
+
+  // Match across all companies before picking one. Otherwise a reference shared
+  // with another company or a second reference naming it would be hidden.
+  const { poNumbers, soNumbers } = extractOrderNumbers(searchText)
+  const exactPrograms = programs.flatMap((row) => {
+    if (poNumbers.includes(String(row.production_po_number ?? '').toUpperCase()) ||
+      poNumbers.includes(String(row.import_po_number ?? '').toUpperCase())) return [{ row, method: 'PO_NUMBER' }]
+    if (soNumbers.includes(String(row.sales_order_number ?? '').toUpperCase())) {
+      return [{ row, method: 'SALES_ORDER_NUMBER' }]
+    }
+    return []
+  })
+  const retailer = resolveSharedDomainCustomer({
+    sharedDomain,
+    candidateCustomerIds: [...candidates.keys()],
+    participantAddresses: addresses,
+    displayNames,
+    participantMarkers: [...candidates.values()].map(({ id, name }) => ({ customerId: id, markers: [name] })),
+    verifiedBuyerCompanies: buyers,
+    exactProgramCustomerIds: exactPrograms.map(({ row }) => row.company_id),
+  })
+
+  if (!retailer) return { routing_status: 'UNROUTED', routing_method: 'SHARED_DOMAIN_REVIEW' }
+  if (exactPrograms.length === 1) {
+    const [{ row, method }] = exactPrograms
+    if (method !== 'SALES_ORDER_NUMBER' || isOpenProgram(row)) {
+      return { routing_status: 'ROUTED', routing_method: method, retailer, opportunity: row.id, department: row.department_id }
+    }
+  }
+  const departments = new Set([...buyerLinks.values()].flat()
+    .filter((link) => link.company_id === retailer).map((link) => link.crm_department_id))
+  if (departments.size === 1) return { routing_status: 'COMPANY_DEPT', routing_method: 'SHARED_DOMAIN_EVIDENCE', retailer, department: [...departments][0] }
+  return { routing_status: 'COMPANY_ONLY', routing_method: 'SHARED_DOMAIN_EVIDENCE', retailer }
 }
 
 async function findDepartment(retailer, addresses) {
@@ -618,6 +673,11 @@ async function centralModelRoutes() {
   return modelRoutesCache.routes
 }
 
+/**
+ * @param {Pick<ReturnType<typeof targetFor>, 'provider' | 'model'>} target
+ * @param {any} body
+ * @param {{ registry?: Pick<typeof providerRegistry, 'applyToBody'>, config?: Pick<typeof sharedAiConfig, 'getProviderRules'>, taskScopes?: string[] }} [options]
+ */
 export async function applyProviderRegistryForTarget(target, body, {
   registry = providerRegistry,
   config = sharedAiConfig,
@@ -662,6 +722,12 @@ export async function chatCompletion(label, title, model, payload) {
   throw new Error(`${label} skipped: no AI endpoint for ${model}`)
 }
 
+/**
+ * @param {string} label
+ * @param {string} title
+ * @param {ReturnType<typeof targetFor>} target
+ * @param {any} payload
+ */
 async function chatCompletionOnce(label, title, target, payload) {
   if (!target.key) throw new Error(`${target.provider} ${label} skipped: ${target.keyName} is not set`)
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${target.key}` }
@@ -801,21 +867,35 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   const normalizedSubject = normalizeSubject(subject).toLowerCase()
   const domains = [...new Set(addresses.map(domainOf).filter((d) => d && d !== INTERNAL_DOMAIN))]
   const nonNoiseDomains = domains.filter((d) => !isNoiseDomain(d))
-  const bodyAddresses = extractAddresses(bodyText)
+  // A shared-domain address quoted in a forward is not a participant in this
+  // message. Do not use it to establish a Customer or department.
+  const quotedAddresses = extractAddresses(bodyText)
+  const bodyAddresses = quotedAddresses.filter((address) =>
+    task !== 'email_routing_model' || !sharedDomainsIn([domainOf(address)]).length)
+  const hasSharedQuote = quotedAddresses.length !== bodyAddresses.length
+  const bodyDomains = [...new Set(bodyAddresses.map(domainOf).filter((d) => d && d !== INTERNAL_DOMAIN && !isNoiseDomain(d)))]
   const allAddresses = [...new Set([...addresses, ...bodyAddresses])].map((x) => x.toLowerCase())
 
   const ignoreRules = await cachedSharedTable('ignore_rules', fetchIgnoreRules)
   if (matchingSubjectRule(ignoreRules, subject)) return { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }
 
+  if (task === 'email_routing_model') {
+    const shared = sharedDomainsIn(nonNoiseDomains)
+    if (shared.length === 1) {
+      return routeSharedDomainEmail({ sharedDomain: shared[0], domains: nonNoiseDomains, addresses, displayNames, searchText, ignoreRules })
+    }
+    if (shared.length > 1) return { routing_status: 'UNROUTED', routing_method: 'SHARED_DOMAIN_REVIEW' }
+  }
+
   let retailer = null
   let routingMethod = 'EMAIL_DOMAIN'
   let customerDomainPresent = false
 
-  const aliasRetailer = await matchRetailerByAlias(normalizedSubject)
+  const aliasRetailer = hasSharedQuote ? null : await matchRetailerByAlias(normalizedSubject)
   if (aliasRetailer) { retailer = aliasRetailer.id; routingMethod = 'SUBJECT_ALIAS' }
 
   for (const domain of nonNoiseDomains) {
-    const row = await matchingRetailersByDomain(domain, displayNames)
+    const row = await matchingRetailersByDomain(domain)
     if (row) {
       customerDomainPresent = true
       if (!retailer) { retailer = row.id; routingMethod = 'EMAIL_DOMAIN' }
@@ -823,10 +903,9 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   }
 
   if (!retailer && bodyText) {
-    const threadDomains = [...new Set(extractAddresses(bodyText).map(domainOf).filter((d) => d && d !== INTERNAL_DOMAIN && !isNoiseDomain(d)))]
     const matches = []
-    for (const domain of threadDomains) {
-      const row = await matchingRetailersByDomain(domain, displayNames)
+    for (const domain of bodyDomains) {
+      const row = await matchingRetailersByDomain(domain)
       if (row && !matches.includes(row.id)) matches.push(row.id)
     }
     if (matches.length === 1) { retailer = matches[0]; routingMethod = 'THREAD_EMAIL_DOMAIN' }
@@ -837,10 +916,10 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   // Customer on the Customers page but not yet routed to one (it then waits in
   // the Email Routing Domains tab). Everything else is skipped as not
   // customer-related; reroute rechecks those once a domain gets routed.
-  const bodyDomains = [...new Set(bodyAddresses.map(domainOf).filter((d) => d && d !== INTERNAL_DOMAIN && !isNoiseDomain(d)))]
   if (task === 'email_routing_model' && !customerDomainPresent && !retailer && !(await hasClassifiedCustomerDomain([...nonNoiseDomains, ...bodyDomains]))) {
     return { routing_status: 'SKIPPED', routing_method: NO_CUSTOMER_DOMAIN }
   }
+  if (hasSharedQuote && !retailer) return { routing_status: 'UNROUTED', routing_method: 'SHARED_DOMAIN_REVIEW' }
 
   if (!retailer) {
     const subjectHistory = await matchRetailerBySubjectHistory(normalizedSubject)
@@ -912,6 +991,7 @@ export function resolveOutlookDeltaSettings(env) {
 
 function cursorRpcResult(result, operation) {
   if (!result?.error) return result?.data
+  /** @type {Error & { code?: string }} */
   const error = new Error(`Outlook cursor ${operation} failed`)
   error.code = result.error.code
   throw error
@@ -958,6 +1038,7 @@ async function fetchGraphDeltaPage(accessToken, url) {
   const trustedUrl = validateGraphDeltaLink(url)
   const res = await upstreamFetch('Microsoft Graph mail delta', trustedUrl, { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' } }, { timeoutMs: upstreamSettings.GRAPH_FETCH_TIMEOUT_MS, retryTransient: true })
   if (!res.ok) {
+    /** @type {Error & { status?: number, expiredDeltaToken?: boolean }} */
     const error = new Error(`Microsoft Graph mail delta failed: HTTP ${res.status}`)
     error.status = res.status
     error.expiredDeltaToken = isExpiredDeltaResponse(res)
@@ -1255,11 +1336,12 @@ async function outlookIngestMailbox(mailbox, place) {
 }
 
 // One reroute write, as a compare-and-set: it only lands while the row still
-// carries the routing status and company the decision was made from. A
+// carries the routing status, method and company the decision was made from. A
 // zero-row result means someone changed the row mid-run; that is neither an
 // overwrite nor an error, only a decision made on a stale snapshot.
 export function buildRerouteWrite(updateBuilder, row) {
   let query = updateBuilder.eq('id', row.id).eq('routing_status', row.routing_status).select('id')
+  query = row.routing_method == null ? query.is('routing_method', null) : query.eq('routing_method', row.routing_method)
   return row.company_id ? query.eq('company_id', row.company_id) : query.is('company_id', null)
 }
 
@@ -1281,19 +1363,18 @@ export async function runReroute({ fetchRows, routeMessage, updateRow, refreshSu
   for (const row of rows) {
     evaluated += 1
     try {
-      const route = await routeMessage(row)
-      const recheck = row.routing_status === 'SKIPPED'
-      // Unassigned mail without a customer domain leaves Needs company; mail a
-      // person already gave a company is never demoted, and a manual company
-      // choice is never moved.
-      const demote = !row.company_id && route.routing_method === NO_CUSTOMER_DOMAIN && row.routing_status === 'UNROUTED'
-      const apply = recheck ? route.routing_status !== 'SKIPPED' : demote || mayReroute(row, route)
-      if (apply) {
-        const written = await updateRow(row, route)
-        if (written > 0) {
-          updated += 1
-          if (route.opportunity) improvedPrograms.add(route.opportunity)
-        } else if (written === 0) changedUnderneath += 1
+      const route = row.routing_method === 'MANUAL' ? null : await routeMessage(row)
+      if (route) {
+        const recheck = row.routing_status === 'SKIPPED'
+        const demote = !row.company_id && route.routing_method === NO_CUSTOMER_DOMAIN && row.routing_status === 'UNROUTED'
+        const apply = recheck ? route.routing_status !== 'SKIPPED' : demote || mayReroute(row, route)
+        if (apply) {
+          const written = await updateRow(row, route)
+          if (written > 0) {
+            updated += 1
+            if (route.opportunity) improvedPrograms.add(route.opportunity)
+          } else if (written === 0) changedUnderneath += 1
+        }
       }
       failuresInARow = 0
     } catch (error) {
@@ -1325,6 +1406,7 @@ export async function runReroute({ fetchRows, routeMessage, updateRow, refreshSu
 
 async function reroute() {
   const columns = 'id,subject,body_preview,sender,recipients,routing_status,routing_method,company_id'
+  const sharedOwners = new Set((await Promise.all(sharedRoutingDomains.map(customersOwningDomain))).flat().map(({ id }) => id))
   await runReroute({
     fetchRows: async () => [
       ...await fetchAllRows(() => crm('email_message').select(columns).in('routing_status', ROUTABLE_STATUSES)),
@@ -1334,12 +1416,22 @@ async function reroute() {
     ],
     routeMessage: async (row) => {
       const addresses = extractAddresses(`${row.sender || ''} ${row.recipients || ''}`)
+      // The replay lacks original participant display names. Preserve the
+      // entire stored row when its addresses or existing assignment identify
+      // this routing case, even if the original address was not retained.
+      if (storedSharedDomain(row) || sharedOwners.has(row.company_id)) return null
       return normalizeRoute(await routeEmail({ subject: row.subject || '', bodyText: row.body_preview || '', addresses, allowAi: runtimeEnv.CRM_REROUTE_AI === 'true' }))
     },
     updateRow: async (row, route) =>
       must(await buildRerouteWrite(crm('email_message').update(routeColumns(route)), row)).length,
     refreshSummary: updateOpportunitySummary,
   })
+}
+
+function storedSharedDomain(row) {
+  if (row.routing_method === 'SHARED_DOMAIN_REVIEW' || row.routing_method === 'SHARED_DOMAIN_EVIDENCE') return true
+  const storedAddresses = extractAddresses(`${row.sender || ''} ${row.recipients || ''} ${row.body_preview || ''}`)
+  return sharedDomainsIn(storedAddresses.map(domainOf)).length > 0
 }
 
 // Domains classified Active/Potential Customer on the Customers page.
@@ -1360,11 +1452,8 @@ async function recordIngestedDomain(domain, sender = null, subject = null, displ
   }))
 }
 
-// A shared domain (a parent and its banner, e.g. ros.com for Ross Stores and
-// dd's) legitimately matches more than one customer. Routing disambiguates per
-// message with SHARED_DOMAIN_RULES, but contact sync has no message to judge by,
-// so it must never guess: it owns the domain to whichever customer carries it as
-// its own `domain`, and otherwise reports the ambiguity instead of picking one.
+// Contact sync links a domain to the Customer record that carries it as its own
+// domain. That link is not evidence of who owns an individual email.
 async function customerForDomain(domain) {
   const owners = await customersOwningDomain(domain)
   if (!owners.length) return null
@@ -1640,15 +1729,19 @@ export async function applyIgnoreRules() {
     })
     return
   }
-  const emails = await fetchAllRows(() => crm('email_message').select('id,subject').eq('routing_status', 'UNROUTED'))
+  const emails = await fetchAllRows(() => crm('email_message')
+    .select('id,subject,sender,recipients,body_preview,company_id,routing_status,routing_method').eq('routing_status', 'UNROUTED'))
   let skipped = 0
   let failed = 0
   const counts = new Map()
   for (const email of emails) {
+    if (email.routing_method === 'MANUAL' || storedSharedDomain(email)) continue
     const rule = matchingSubjectRule(rules, email.subject)
     if (!rule) continue
     try {
-      must(await crm('email_message').update({ routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }).eq('id', email.id))
+      const written = must(await buildRerouteWrite(crm('email_message')
+        .update({ routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }), email))
+      if (!written.length) continue
       counts.set(rule.id, (counts.get(rule.id) || 0) + 1)
       skipped += 1
     } catch (error) {
@@ -1975,7 +2068,7 @@ export async function verifyDatabaseHealth(query = () => (
 }
 
 export function createWorkerHttpHandler({
-  bodyLimits = httpBodyLimits,
+  bodyLimits = /** @type {ReturnType<typeof resolveHttpBodyLimits>} */ (httpBodyLimits),
   readBody = boundaries.readJsonBody,
   validateSignature = isValidFirefliesSignature,
   verifyToken = verifySupabaseUser,
@@ -1983,7 +2076,7 @@ export function createWorkerHttpHandler({
   checkHealth = verifyDatabaseHealth,
   chat = chatOpportunity,
   processFireflies = receiveFirefliesDelivery,
-  trackWork = () => {},
+  trackWork = /** @type {(work: Promise<unknown>) => void} */ (() => {}),
   commit = workerCommit(runtimeEnv),
   log: write = log,
 } = {}) {
@@ -2127,6 +2220,10 @@ export async function shutdownServer({ server, inFlight, deadlineMs = SHUTDOWN_D
   }
 }
 
+/**
+ * @param {{ server: import('node:http').Server, inFlight: Set<unknown>, proc?: any, deadlineMs?: number }} options
+ *   `proc` is any: tests pass a stand-in for the process.
+ */
 export function installShutdownHandlers({ server, inFlight, proc = process, deadlineMs }) {
   let stopping = false
   const stop = async (signal) => {

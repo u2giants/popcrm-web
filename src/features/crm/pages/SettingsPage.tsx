@@ -13,6 +13,7 @@ import { IgnoreRulesPanel } from '@/features/crm/components/IgnoreRulesPanel'
 import { useSearchParams } from 'react-router-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/auth/auth'
+import { useIsEffectiveAdmin } from '@/auth/adminAccess'
 import { PeoplePanel } from '@/features/admin/PeoplePanel'
 import { PopAdminEmbed } from '@/features/admin/PopAdminEmbed'
 import { AssignmentsPanel } from '@/features/admin/AssignmentsPanel'
@@ -37,7 +38,7 @@ export function SettingsPage() {
       listBar={
         <ListBar
           title="Settings"
-          subtitle={isAdmin ? 'People, permissions, assignments, email rules and integrations' : 'Email rules, AI models, automation health and integrations'}
+          subtitle={isAdmin ? 'People, permissions, assignments, email rules and integrations' : 'AI models, automation health and integrations'}
         />
       }
     >
@@ -86,6 +87,9 @@ export function SettingsPage() {
 const POP_ADMIN_AI_URL = 'https://admin.designflow.app/ai-settings?app=popcrm'
 
 function GeneralSettings() {
+  // The not-customer rules and the POP Admin link are for administrators, decided
+  // on the effective user so "view as" matches what that person sees.
+  const isEffectiveAdmin = useIsEffectiveAdmin()
   const aiConfigsQuery = useAiConfigsQuery()
   const ignoreRulesQuery = useIgnoreRulesQuery()
   const fireflies = useFirefliesHealth()
@@ -101,7 +105,7 @@ function GeneralSettings() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <IgnoreRulesPanel />
+      {isEffectiveAdmin ? <IgnoreRulesPanel /> : null}
 
       {/* AI model config */}
       <section className="rounded-[12px] border bg-card p-5 shadow-[var(--shadow-xs)]">
@@ -109,12 +113,14 @@ function GeneralSettings() {
           title="AI model configuration"
           description="Models and provider API keys for routing, transcript splitting and summaries are managed centrally in POP Admin Portal."
           actions={
-            <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
-              <a href={POP_ADMIN_AI_URL} target="_blank" rel="noopener noreferrer">
-                Manage AI Settings in POP Admin Portal
-                <ExternalLink className="size-3.5" />
-              </a>
-            </Button>
+            isEffectiveAdmin ? (
+              <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
+                <a href={POP_ADMIN_AI_URL} target="_blank" rel="noopener noreferrer">
+                  Manage AI Settings in POP Admin Portal
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </Button>
+            ) : undefined
           }
         />
         {aiConfigsQuery.isPending ? null : aiConfigsQuery.isError ? (
