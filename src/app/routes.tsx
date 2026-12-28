@@ -18,7 +18,7 @@ const NotesPage = lazy(() => import('@/features/crm/pages/NotesPage').then((m) =
 const TasksPage = lazy(() => import('@/features/crm/pages/TasksPage').then((m) => ({ default: m.TasksPage })))
 const ApprovalsPage = lazy(() => import('@/features/crm/pages/ApprovalsPage').then((m) => ({ default: m.ApprovalsPage })))
 const DataAdminPage = lazy(() => import('@/features/crm/pages/DataAdminPage').then((m) => ({ default: m.DataAdminPage })))
-const SettingsPage = lazy(() => import('@/features/crm/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 function PageFallback() {
   return (

@@ -7,7 +7,7 @@ import { NameAvatar } from '@/components/app/NameAvatar'
 import { CustomerLogo } from '@/components/app/CustomerLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import {
   listData,
   useArchiveCustomerMutation,
@@ -26,7 +26,8 @@ import { CustomerLogoField } from '@/features/crm/components/CustomerLogoField'
 import { StatCard } from '@/features/crm/components/StatCard'
 import { customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
-import { effectiveCustomerStatus, isSelectableCustomer, splitAliases } from '@/features/crm/pages/_shared'
+import { effectiveCustomerStatus, isSelectableCustomer } from '@/features/crm/customerStatus'
+import { splitAliases } from '../../../../shared/crm-rules/domains.mjs'
 import { customerLabel, formatAmount, idOf } from '@/features/crm/format'
 import type { Retailer } from '@/lib/types'
 

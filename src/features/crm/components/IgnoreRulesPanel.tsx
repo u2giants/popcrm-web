@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import { MATCH_TYPES } from '@/features/crm/constants'
 import { label } from '@/features/crm/format'
 import {

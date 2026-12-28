@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet'
-import { AppSidebar, AppSidebarContent } from '@/components/app/AppSidebar'
-import { AppHeader } from '@/components/app/AppHeader'
-import { ImpersonationBar } from '@/components/app/ImpersonationBar'
-import { CommandSearch } from '@/components/app/CommandSearch'
+import { AppSidebar, AppSidebarContent } from '@/app/shell/AppSidebar'
+import { AppHeader } from '@/app/shell/AppHeader'
+import { ImpersonationBar } from '@/app/shell/ImpersonationBar'
+import { CommandSearch } from '@/app/shell/CommandSearch'
 import { ErrorBoundary } from '@/components/app/ErrorBoundary'
 
 // localStorage access can throw (storage disabled, Safari private mode, quota

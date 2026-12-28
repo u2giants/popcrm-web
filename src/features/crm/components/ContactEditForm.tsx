@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import type { CrmContact } from '@/features/crm/contact'
 import { changeCustomer, type CustomerDepartmentChange } from '@/features/crm/customerDepartment'
 import { idOf } from '@/features/crm/format'
-import { customerPickerOptions } from '@/features/crm/pages/_shared'
+import { customerPickerOptions } from '@/features/crm/customerOptions'
 import { isEmailAddress } from '@/lib/emailAddress'
 import type { CrmDepartment, Retailer } from '@/lib/types'
 

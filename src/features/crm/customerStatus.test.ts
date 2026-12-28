@@ -1,18 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildRetailerById,
-  contactTitleOptions,
-  contactTitleValues,
-  customerDomainSet,
-  customerPickerOptions,
-  domainOfAddress,
-  effectiveCustomerStatus,
-  isSelectableCustomer,
-  splitAliases,
-  withCurrentCustomer,
-} from './_shared'
-import { CONTACT_TITLES } from '@/features/crm/constants'
+import { customerDomainSet, effectiveCustomerStatus, isSelectableCustomer } from './customerStatus'
 import type { Retailer } from '@/lib/types'
+import { domainOf as domainOfAddress, splitAliases } from '../../../shared/crm-rules/domains.mjs'
 
 const active: Retailer = {
   id: 'a1',
@@ -25,42 +14,12 @@ const active: Retailer = {
   routing_aliases: null,
 }
 
-const inactive: Retailer = {
-  id: 'i1',
-  name: 'Inactive Co',
-  display_name: 'Inactive',
-  status: 'inactive',
-  domain: null,
-  customer_status: 'ACTIVE_CUSTOMER',
-  chain_type: null,
-  routing_aliases: null,
-}
-
-describe('CRM customer picker helpers', () => {
+describe('isSelectableCustomer', () => {
   it('isSelectableCustomer only allows active/potential hub status', () => {
     expect(isSelectableCustomer('active')).toBe(true)
     expect(isSelectableCustomer('potential')).toBe(true)
     expect(isSelectableCustomer('inactive')).toBe(false)
     expect(isSelectableCustomer('ACTIVE_CUSTOMER')).toBe(false)
-  })
-
-  it('customerPickerOptions hides inactive unless currently assigned', () => {
-    const without = customerPickerOptions([active, inactive])
-    expect(without.map((o) => o.value)).toEqual(['a1'])
-
-    const withCurrent = customerPickerOptions([active], 'i1', undefined, inactive)
-    expect(withCurrent.map((o) => o.value).sort()).toEqual(['a1', 'i1'])
-    expect(withCurrent.find((o) => o.value === 'i1')?.label).toBe('Inactive')
-  })
-
-  it('withCurrentCustomer preserves historical inactive labels', () => {
-    const map = buildRetailerById([active], [inactive])
-    const opts = withCurrentCustomer(
-      [{ value: '', label: 'Unassigned' }, { value: 'a1', label: 'Active' }],
-      'i1',
-      map,
-    )
-    expect(opts.some((o) => o.value === 'i1' && o.label === 'Inactive')).toBe(true)
   })
 })
 
@@ -86,26 +45,6 @@ describe('effectiveCustomerStatus', () => {
   })
 })
 
-describe('CRM contact title helpers', () => {
-  it('offers the global titles to every contact, in curated order', () => {
-    const opts = contactTitleOptions([null, '  '])
-    expect(opts[0]).toEqual({ value: '', label: 'No title' })
-    expect(opts.slice(1).map((o) => o.value)).toEqual([...CONTACT_TITLES])
-  })
-
-  it('keeps one-off contact titles after the global list', () => {
-    expect(contactTitleValues(['Senior Buyer', 'SVP', 'Intern', null])).toEqual([
-      ...CONTACT_TITLES,
-      'Intern',
-      'Senior Buyer',
-    ])
-  })
-
-  it('does not repeat a global title already present on contacts', () => {
-    expect(contactTitleValues(['GMM', 'gmm'])).toEqual([...CONTACT_TITLES, 'gmm'])
-  })
-})
-
 describe('splitAliases matches the email worker (#55)', () => {
   // The worker's rule (shared/crm-rules/domains.mjs splitAliases): split on
   // comma / newline / semicolon, trim, drop blanks — nothing friendlier. Every
@@ -113,14 +52,14 @@ describe('splitAliases matches the email worker (#55)', () => {
   it.each([
     ['a.com, b.com;c.com\nd.com', ['a.com', 'b.com', 'c.com', 'd.com']],
     // A space is part of one alias, not a separator: routing never splits it.
-    ['acme.com benton.com', ['acme.com benton.com']],
+    ['example.com example.net', ['example.com example.net']],
     ['  spaced.com  ', ['spaced.com']],
     ['a.com,, ; \n, b.com', ['a.com', 'b.com']],
     // A leading @ is not stripped: '@foo.com' owns nothing in real routing.
     ['@foo.com', ['@foo.com']],
     ['@foo.com, foo.com', ['@foo.com', 'foo.com']],
     // Case is preserved; comparisons lowercase, exactly as the worker does.
-    ['Burlington.com', ['Burlington.com']],
+    ['Example.com', ['Example.com']],
     ['', []],
     [null, []],
     [undefined, []],
@@ -130,21 +69,21 @@ describe('splitAliases matches the email worker (#55)', () => {
 })
 
 describe('customer domain helpers', () => {
-  const burlington: Retailer = {
+  const exampleCustomer: Retailer = {
     ...active,
     id: 'b1',
-    name: 'Burlington',
-    domain: 'Burlington.com',
-    routing_aliases: 'burlingtonstores.com, burlington-inc.com',
+    name: 'Example Company',
+    domain: 'Example.com',
+    routing_aliases: 'example.org, example.net',
   }
 
   it('customerDomainSet collects aliases and primary domains, lowercased', () => {
-    const set = customerDomainSet([burlington, active])
-    expect([...set].sort()).toEqual(['burlington-inc.com', 'burlington.com', 'burlingtonstores.com'])
+    const set = customerDomainSet([exampleCustomer, active])
+    expect([...set].sort()).toEqual(['example.com', 'example.net', 'example.org'])
   })
 
   it('domainOfAddress takes the part after the last @, ignoring case and blanks', () => {
-    expect(domainOfAddress('Clare.Catanzaro@Burlington.com')).toBe('burlington.com')
+    expect(domainOfAddress('reader@Example.com')).toBe('example.com')
     expect(domainOfAddress('no-domain')).toBe('')
     expect(domainOfAddress(null)).toBe('')
   })

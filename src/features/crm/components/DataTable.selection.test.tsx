@@ -9,7 +9,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AFFECTED_BY, refreshAfter, runBatch } from '@/features/crm/cacheMap'
-import { DataTable, type Column } from './DataTable'
+import { DataTable, type Column } from '@/components/app/DataTable'
 import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))

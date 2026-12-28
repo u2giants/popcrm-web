@@ -9,7 +9,7 @@
 // cannot be delivered is dropped. The cleaning rules live in
 // shared/crm-rules/error-report.mjs, because the receiver applies them again.
 import { MutationCache, QueryCache, type QueryKey } from '@tanstack/react-query'
-import { readBuildLabel } from '@/components/app/buildLabel'
+import { readBuildLabel } from './buildLabel'
 import { WITHHELD_MESSAGE, cleanReport } from '../../shared/crm-rules/error-report.mjs'
 
 /**
