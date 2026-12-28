@@ -134,6 +134,7 @@ export function ApprovalsPage() {
         <ErrorState onRetry={() => void approvalsQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={JSON.stringify([scope, query])}
           rows={filtered}
           columns={columns}
           getRowId={(a) => a.id}

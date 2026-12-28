@@ -144,6 +144,7 @@ export function ProgramsPage() {
         <ErrorState onRetry={() => void opportunitiesQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={query}
           rows={filtered}
           columns={columns}
           getRowId={(o) => o.id}

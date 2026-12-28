@@ -243,6 +243,7 @@ export function MeetingsPage() {
         <ErrorState onRetry={() => void meetingsQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={JSON.stringify([segment, query])}
           rows={filtered}
           columns={columns}
           getRowId={(m) => m.id}
