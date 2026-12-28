@@ -14,7 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import { askOpportunityAi } from '@/features/crm/api'
 import {
   listData,

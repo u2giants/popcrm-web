@@ -15,7 +15,8 @@ import { OpportunityModal } from '@/features/crm/components/OpportunityModal'
 import { StageBadge } from '@/features/crm/components/CrmStatusBadge'
 import { OPPORTUNITY_STAGES, stageChipClass } from '@/features/crm/constants'
 import { idOf, label, relatedName, textOf, formatDate, formatAmount } from '@/features/crm/format'
-import { uniqueValues, customerPickerOptions, buildRetailerById } from '@/features/crm/pages/_shared'
+import { uniqueValues } from '@/lib/uniqueValues'
+import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
 import { cn } from '@/lib/utils'
 import { listData, useOpportunitiesQuery, useCustomerPickerQuery,
   useCustomerDisplayName,
@@ -169,14 +170,14 @@ export function PipelinePage() {
                 onChange={setProgram}
                 allLabel="All program types"
                 placeholder="Program"
-                options={uniqueValues(opportunities, (o) => o.program_type)}
+                options={uniqueValues(opportunities, (o) => o.program_type, label)}
               />
               <FilterSelect
                 value={division}
                 onChange={setDivision}
                 allLabel="All divisions"
                 placeholder="Division"
-                options={uniqueValues(opportunities, (o) => o.division)}
+                options={uniqueValues(opportunities, (o) => o.division, label)}
               />
             </>
           }

@@ -10,10 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { DepartmentInUseError, departmentUseSummary } from '@/features/crm/api'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { idOf, label, relatedName } from '@/features/crm/format'
-import { buildRetailerById, customerPickerOptions } from '@/features/crm/pages/_shared'
+import { buildRetailerById, customerPickerOptions } from '@/features/crm/customerOptions'
 import {
   listData,
   useAllContactsQuery,

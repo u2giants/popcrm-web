@@ -6,7 +6,7 @@ import { Combobox, type ComboOption } from '@/components/app/Combobox'
 import { CreateDialogButtons, CreateDialogShell, FormField } from '@/features/crm/components/CreateDialogShell'
 import { listData, useAllContactsQuery, useContactsForCustomerQuery, useCreateTaskMutation, useCustomerPickerQuery } from '@/features/crm/queries'
 import { idOf } from '@/features/crm/format'
-import { customerPickerOptions } from '@/features/crm/pages/_shared'
+import { customerPickerOptions } from '@/features/crm/customerOptions'
 import { logError } from '@/lib/errors'
 
 // Adds a task from the Tasks page. The backend write is the same crm.task
