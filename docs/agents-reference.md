@@ -103,7 +103,9 @@ Project-owned application code:
   - `queries.ts` — one hook per list and per save, loaded by the page that needs it · `queryKeys.ts` — every list's cache address · `cacheMap.ts` — which lists refresh after a change · `realtime.ts` — changes made by others
   - `api.ts` — Supabase view/RPC/table reads and writes · `constants.ts` · `format.ts` · `useRecordSelection.ts`
   - `pages/` — one module per route (Overview, Pipeline, Customers, Contacts,
-    EmailRouting, Meetings, Notes, Tasks, Approvals, Settings) + `_shared.ts`
+    EmailRouting, Meetings, Notes, Tasks, Approvals, Settings, Data Admin) + `_shared.ts`
+  - `data-admin/` — Departments, Logos, Contact Values, and Divisions tools.
+    The `pages/DataAdminPage.tsx` shell mounts each tool on first visit.
   - `components/` — `OpportunityModal` (the only program window), domain drawers (Email/Customer/Contact/Task/Note/
     Meeting/Approval) + `CrmStatusBadge`, `RelationLabel`
 - `src/auth/auth.tsx` — Supabase auth/profile state · `src/pages/LoginPage.tsx`
@@ -129,6 +131,7 @@ repo's `shared-db/` folder is a read-only vendor copy.
 | Task | Files to touch | Files not to touch |
 |---|---|---|
 | Change a CRM page/table/filter | `src/features/crm/pages/<Page>.tsx` | `src/components/ui/*` |
+| Change a Data Admin tool | `src/features/crm/data-admin/`; shared writes in `src/features/crm/queries.ts` | Other Data Admin tools |
 | Change a record drawer | `src/features/crm/components/<X>Drawer.tsx` | unrelated pages |
 | Add/adjust a Supabase query, field, view, or RPC | `src/features/crm/api.ts`, `src/lib/types.ts`, `src/lib/database.types.ts`; canonical `/worksp/shared-db/supabase/migrations/` for backend changes | retired backend schemas |
 | Add a route / nav item | `src/app/routes.tsx`, `src/app/navigation.ts` | shell internals unless needed |

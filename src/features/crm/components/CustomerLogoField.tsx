@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { ImageUp, Link2, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { CustomerLogo } from '@/components/app/CustomerLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { setRetailerLogo, uploadRetailerLogo } from '@/features/crm/api'
-import { refreshAfter } from '@/features/crm/cacheMap'
+import { uploadRetailerLogo } from '@/features/crm/api'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE, logoFileExtension, logoUrlProblem } from '@/features/crm/logoRules'
+import { useSetCustomerLogoMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import type { Retailer } from '@/lib/types'
 
@@ -30,21 +29,16 @@ function fileToken(name: string | null | undefined): string {
  */
 export function CustomerLogoField({ customer }: { customer: Retailer }) {
   const canEdit = useCanEditCustomers()
-  const queryClient = useQueryClient()
+  const setLogo = useSetCustomerLogoMutation()
   const fileInput = useRef<HTMLInputElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [showUrl, setShowUrl] = useState(false)
   const [urlDraft, setUrlDraft] = useState(customer.logo_url ?? '')
 
-  function refresh() {
-    refreshAfter(queryClient, 'customer')
-  }
-
   async function save(logoUrl: string | null) {
     setBusy(true)
     try {
-      await setRetailerLogo(customer.id, logoUrl)
-      refresh()
+      await setLogo.mutateAsync({ id: customer.id, logoUrl })
       setShowUrl(false)
       toast.success(logoUrl ? 'Logo updated' : 'Logo removed')
     } catch (error) {
@@ -82,9 +76,8 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
     try {
       const renamed = new File([file], `${fileToken(customer.name)}-${file.name}`, { type: file.type })
       const url = await uploadRetailerLogo(customer.id, renamed)
-      await setRetailerLogo(customer.id, url)
+      await setLogo.mutateAsync({ id: customer.id, logoUrl: url })
       setUrlDraft(url)
-      refresh()
       toast.success('Logo uploaded')
     } catch (error) {
       toast.error('Could not upload the logo', { description: logError('CustomerLogoField.upload', error) })
