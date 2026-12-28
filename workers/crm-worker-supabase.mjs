@@ -68,6 +68,7 @@ import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-a
 import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
 import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
 import { errorFields, log, logCrash, setLogJob } from './lib/log.mjs'
+import { extractOrderNumbers } from './lib/order-patterns.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
@@ -265,17 +266,6 @@ const CUSTOMERS = ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER']
 
 const NOISE_PREFIXES = ['notification.', 'news.', 'nl.']
 const NOISE_SENDER_PATTERNS = ['no-reply@', 'noreply@', 'donotreply@', 'notifications@', 'support@', 'billing@']
-const PO_PATTERN = /\b([DS]\d{4})\b/gi
-const DEFAULT_SO_PATTERNS = [
-  /\bSO[\s#?-]?(\d{5,12})\b/gi,
-  /\bSales\s+Order[\s:#?-]*(\d{5,12})\b/gi,
-  /\bOrder\s*[:#]?\s*(\d{6,12})\b/gi,
-]
-const DEFAULT_PO_PATTERNS = [
-  /\bPO[\s#?-]?(\d{5,12})\b/gi,
-  /\bPurchase\s+Order[\s:#?-]*(\d{5,12})\b/gi,
-  PO_PATTERN,
-]
 const NO_CUSTOMER_DOMAIN = 'NO_CUSTOMER_DOMAIN'
 const ROUTABLE_STATUSES = ['UNROUTED', 'COMPANY_ONLY', 'COMPANY_DEPT', 'CUSTOMER_EMAIL_NO_COMPANY']
 // CRM default: Luna-6 at medium reasoning (owner request 2026-11-24).
@@ -302,36 +292,6 @@ function isNoiseSender(address, isCustomerDomain = false) {
   const lower = String(address || '').toLowerCase()
   if (lower.startsWith('info@') && !isCustomerDomain) return true
   return NOISE_SENDER_PATTERNS.some((p) => lower.startsWith(p))
-}
-function compiledRetailerPatterns(patternText, customerId) {
-  const out = []
-  for (const [index, line] of String(patternText || '').split('\n').entries()) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    // The pattern itself stays out: it is typed by staff and may hold a name.
-    try { out.push(new RegExp(trimmed, 'gi')) } catch { log('warn', 'order_pattern_invalid', { customerId, patternLine: index + 1 }) }
-  }
-  return out
-}
-function runNumberPatterns(text, patterns) {
-  const found = new Set()
-  for (const pattern of patterns) {
-    pattern.lastIndex = 0
-    let match
-    while ((match = pattern.exec(String(text || ''))) !== null) {
-      const value = String(match[1] || match[0] || '').trim().toUpperCase()
-      if (value) found.add(value)
-      if (match[0] === '') pattern.lastIndex += 1
-    }
-  }
-  return [...found]
-}
-function extractOrderNumbers(text, retailerPatterns = '', customerId = null) {
-  const custom = compiledRetailerPatterns(retailerPatterns, customerId)
-  return {
-    soNumbers: runNumberPatterns(text, [...DEFAULT_SO_PATTERNS, ...custom]),
-    poNumbers: runNumberPatterns(text, [...DEFAULT_PO_PATTERNS, ...custom]),
-  }
 }
 function fuzzyScore(query, target) {
   const tokens = String(query || '').toLowerCase().split(/\W+/).filter((t) => t.length > 2)
