@@ -21,7 +21,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 const departments: CrmDepartment[] = [
   { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: null, primary_buyer: null },
-  { id: 'd2', name: 'Ecommerce', category: null, division: null, active: true, retailer: null, primary_buyer: null },
+  { id: 'd2', name: 'Ecommerce', category: null, division: null, active: false, retailer: null, primary_buyer: null },
 ]
 
 // Per-test feeds for the customer-scoped contact picker (issue #56 step 2).
@@ -42,6 +42,17 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
 })
 
 // Records the commands sent, so the real api.ts deleteDepartment runs end-to-end.
+const { createDepartment, updateDepartment } = vi.hoisted(() => ({
+  createDepartment: vi.fn(),
+  updateDepartment: vi.fn(),
+}))
+
+vi.mock('@/features/crm/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/features/crm/api')>(),
+  createDepartment,
+  updateDepartment,
+}))
+
 const commands: [string, unknown][] = []
 
 function databaseAnswers(error: unknown) {
@@ -191,5 +202,55 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
     fireEvent.click(screen.getByText('Select contact'))
     expect(screen.getByText('Bob Globex')).toBeTruthy()
     expect(screen.queryByText('Ann Acme')).toBeNull()
+  })
+})
+
+
+describe('Data Admin department form', () => {
+  const nameInput = () => screen.getByPlaceholderText<HTMLInputElement>('Buying, Seasonal, Ecommerce...')
+
+  it('creates an active department with a trimmed name', async () => {
+    createDepartment.mockResolvedValueOnce({ ...departments[0], id: 'd3', name: 'Seasonal' })
+    const client = renderPage()
+    fireEvent.change(nameInput(), { target: { value: ' Seasonal ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Department created'))
+    expect(createDepartment).toHaveBeenCalledWith({
+      name: 'Seasonal', retailer: null, primary_buyer: null, category: null, division: null, active: true,
+    })
+    expect(client.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))).toContainEqual(
+      expect.objectContaining({ id: 'd3', name: 'Seasonal', active: true }),
+    )
+    expect(nameInput().value).toBe('')
+  })
+
+  it.each(['', '   '])('requires a name when it is %j', (name) => {
+    renderPage()
+    fireEvent.change(nameInput(), { target: { value: name } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(toasts.error).toHaveBeenCalledWith('Department name is required')
+    expect(createDepartment).not.toHaveBeenCalled()
+  })
+
+  it('editing an inactive department leaves it inactive', async () => {
+    const client = renderPage()
+    fireEvent.click(screen.getByText('Ecommerce'))
+    fireEvent.change(nameInput(), { target: { value: 'Web Sales' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Department updated'))
+    expect(updateDepartment).toHaveBeenCalledWith('d2', expect.objectContaining({ name: 'Web Sales', active: false }))
+    expect(client.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))).toContainEqual(
+      expect.objectContaining({ id: 'd2', name: 'Web Sales', active: false }),
+    )
+  })
+
+  it('an unsaved department form survives changing tabs', () => {
+    renderPage()
+    fireEvent.change(nameInput(), { target: { value: 'Unfinished department' } })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Logos' }))
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Departments' }))
+    expect(nameInput().value).toBe('Unfinished department')
+    expect(createDepartment).not.toHaveBeenCalled()
   })
 })

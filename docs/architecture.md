@@ -148,7 +148,7 @@ Meetings pass the hook an optional `display` patch, so a cell shows a linked
 record's name while only its id is saved. Refreshing stays in `onSettled`, which
 must cover every list prefix passed to the helper, because paused loads start
 again only then. Deletes are never shown before the server confirms them.
-Data Admin still edits its own cached lists (issue #109).
+
 
 Contact writes have one extra wrinkle: CRM relationship attributes
 (`department`, `contact_type`, `scope`) live on `core.contact_company`, not
@@ -226,6 +226,12 @@ Routing a sender's backlog, renaming a division and deleting a department are ea
 Evidence: src/features/crm/api.ts
 
 <!-- kb-decision {"id":"popcrm-web.all-or-none-changes-changes-to-many-records-are-one-command","kind":"incident","scope":"all-or-none-changes","authority":"application","date":"2026-12-25","status":"settled","source":"docs/architecture.md#data-loading","terms":["atomic change","sender backlog","division rename","department delete","all or none"],"bindings":[],"includes":["Routing a sender's backlog, renaming a division and deleting a department are each one database command (api.crm_route_sender_backlog, api.crm_rename_division, api.crm_delete_department): each finishes completely or changes nothing. A change that must cover many records together gets a command in shared-db, never a loop of saves in the browser. The delete command refuses a department in use with code 23503 and the counts as JSON in details."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+Data Admin mounts each tool when first opened and keeps visited forms mounted so unsaved input survives tab switches. Opening Logos or Divisions does not request the full contact list. Contact Values and the Departments primary contact picker load that list when needed.
+
+Evidence: src/features/crm/pages/DataAdminIsolation.test.tsx
+
+<!-- kb-decision {"id":"popcrm-web.data-admin-tool-loading-data-admin-tool-loading","kind":"incident","scope":"data-admin-tool-loading","authority":"application","date":"2026-12-28","status":"settled","source":"docs/architecture.md#data-loading","terms":["data admin","tab loading","contact list","unsaved form"],"bindings":[],"includes":["Contact Values reads the full contact list when opened","Departments reads contacts when needed for the primary contact picker"],"excludes":["Logos and Divisions do not request the full contact list","Unvisited tools do not start their queries"],"exception_to":[],"supersedes":[]} -->
 
 ## Data model: customer vs. company vs. ingested domain
 
