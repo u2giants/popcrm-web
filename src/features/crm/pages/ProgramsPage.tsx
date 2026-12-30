@@ -16,7 +16,7 @@ import { formatDate, label, relatedName, textOf } from '@/features/crm/format'
 import { listData, useCustomerPickerQuery, useOpportunitiesQuery,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
-import { buildRetailerById } from '@/features/crm/pages/_shared'
+import { buildRetailerById } from '@/features/crm/customerOptions'
 import type { CrmOpportunity } from '@/lib/types'
 
 function fmtAmount(val: string | number | null | undefined): string | null {
@@ -144,6 +144,7 @@ export function ProgramsPage() {
         <ErrorState onRetry={() => void opportunitiesQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={query}
           rows={filtered}
           columns={columns}
           getRowId={(o) => o.id}

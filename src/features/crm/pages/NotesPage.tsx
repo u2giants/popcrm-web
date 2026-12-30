@@ -24,7 +24,7 @@ import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { NoteDrawer } from '@/features/crm/components/NoteDrawer'
 import { label, relatedName, textOf } from '@/features/crm/format'
-import { customerPickerOptions, buildRetailerById } from '@/features/crm/pages/_shared'
+import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { listData, useCreateNoteMutation, useNotesQuery, useOpportunitiesQuery, useCustomerPickerQuery,
   useCustomerDisplayName,
@@ -118,6 +118,7 @@ export function NotesPage() {
         <ErrorState onRetry={() => void notesQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={query}
           rows={filtered}
           columns={columns}
           getRowId={(n) => n.id}

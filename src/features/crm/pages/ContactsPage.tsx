@@ -20,7 +20,9 @@ import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, idOf, relatedName, textOf } from '@/features/crm/format'
-import { buildRetailerById, contactTitleOptions, isSelectableCustomer, withCurrentCustomer } from '@/features/crm/pages/_shared'
+import { buildRetailerById, withCurrentCustomer } from '@/features/crm/customerOptions'
+import { contactTitleOptions } from '@/features/crm/contactTitles'
+import { isSelectableCustomer } from '@/features/crm/customerStatus'
 import { NameAvatar } from '@/components/app/NameAvatar'
 import {
   listData,
@@ -266,6 +268,7 @@ export function ContactsPage() {
         <ErrorState onRetry={() => void activeContactsQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={JSON.stringify([segment, query, hideDefunct])}
           rows={filtered}
           columns={columns}
           getRowId={(b) => b.id}

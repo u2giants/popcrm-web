@@ -3,10 +3,22 @@
 // (west of UTC, where the old UTC-midnight parse shifted every date-only
 // string one day early); TZ is stubbed before any date is formatted.
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { formatAmount, formatDate, parseDateParts } from './format'
+import { formatAmount, formatDate, label, parseDateParts } from './format'
+import { uniqueValues } from '@/lib/uniqueValues'
 
 beforeAll(() => {
   vi.stubEnv('TZ', 'America/New_York')
+})
+
+it('retains CRM labels in filter options that opt into the CRM formatter', () => {
+  const values = ['UNASSIGNED', 'OTHER', 'UNASSIGNED', '']
+  expect(uniqueValues(values, (value) => value, label)).toEqual([
+    { value: 'OTHER', label: 'Other' },
+    { value: 'UNASSIGNED', label: 'New Company' },
+  ])
+  expect(uniqueValues(['UNASSIGNED'], (value) => value)).toEqual([
+    { value: 'UNASSIGNED', label: 'Unassigned' },
+  ])
 })
 
 describe('parseDateParts', () => {

@@ -95,19 +95,27 @@ Shutdown checklist:
 
 Project-owned application code:
 
-- `src/app/` — shell + router: `AppLayout.tsx`, `routes.tsx`, `navigation.ts`
+- `src/app/` — layout, lazy routes, and navigation: `AppLayout.tsx`, `routes.tsx`, `navigation.ts`
+  - `shell/` — `AppHeader`, `AppSidebar`, `CommandSearch`, and the impersonation bar and dialog
 - `src/components/app/` — shared building blocks: `DataTable`, `DetailDrawer`,
-  `MetricCard`, `PageToolbar`, `AppPage`, `AppSidebar`, `AppHeader`, `Combobox`,
-  `CommandSearch`, `FilterSelect`, `StatusBadge`, `states.tsx`
+  `MetricCard`, `PageToolbar`, `AppPage`, `Combobox`, `ConfirmDeleteDialog`,
+  `FilterSelect`, `StatusBadge`, `tone.ts`, `states.tsx`
+- `src/features/admin/` — People, Salesperson assignments, Access history, and the POP Admin embed
+- `src/features/settings/` — `SettingsPage.tsx` combines CRM and admin panels
 - `src/features/crm/` — CRM domain:
   - `queries.ts` — one hook per list and per save, loaded by the page that needs it · `queryKeys.ts` — every list's cache address · `cacheMap.ts` — which lists refresh after a change · `realtime.ts` — changes made by others
   - `api.ts` — Supabase view/RPC/table reads and writes · `constants.ts` · `format.ts` · `useRecordSelection.ts`
+  - `customerStatus.ts` — customer classification, picker eligibility, exact stored domains
+  - `customerOptions.ts` — customer picker and inline-edit options · `contactTitles.ts` — contact-title choices
+  - Domain parsing comes from `shared/crm-rules/domains.mjs`, also used by the worker.
   - `pages/` — one module per route (Overview, Pipeline, Customers, Contacts,
-    EmailRouting, Meetings, Notes, Tasks, Approvals, Settings) + `_shared.ts`
+    EmailRouting, Meetings, Notes, Tasks, Approvals, Data Admin)
+  - `data-admin/` — Departments, Logos, Contact Values, and Divisions tools.
+    The `pages/DataAdminPage.tsx` shell mounts each tool on first visit.
   - `components/` — `OpportunityModal` (the only program window), domain drawers (Email/Customer/Contact/Task/Note/
     Meeting/Approval) + `CrmStatusBadge`, `RelationLabel`
 - `src/auth/auth.tsx` — Supabase auth/profile state · `src/pages/LoginPage.tsx`
-- `src/lib/` — `supabase.ts` (client), `database.types.ts` (generated schema), `types.ts` (frontend domain types), `utils.ts`
+- `src/lib/` — `supabase.ts` (client), `database.types.ts` (generated schema), `types.ts` (frontend domain types), `format.ts` (general labels, dates, initials), `uniqueValues.ts` (filter options), `utils.ts`
 - `src/App.tsx`, `src/main.tsx`, `src/index.css` (shared OKLCH design tokens)
 
 Generated-style primitives (shadcn): `src/components/ui/*` — see Core modification inventory.
@@ -129,15 +137,20 @@ repo's `shared-db/` folder is a read-only vendor copy.
 | Task | Files to touch | Files not to touch |
 |---|---|---|
 | Change a CRM page/table/filter | `src/features/crm/pages/<Page>.tsx` | `src/components/ui/*` |
+| Change a Data Admin tool | `src/features/crm/data-admin/`; shared writes in `src/features/crm/queries.ts` | Other Data Admin tools |
 | Change a record drawer | `src/features/crm/components/<X>Drawer.tsx` | unrelated pages |
 | Add/adjust a Supabase query, field, view, or RPC | `src/features/crm/api.ts`, `src/lib/types.ts`, `src/lib/database.types.ts`; canonical `/worksp/shared-db/supabase/migrations/` for backend changes | retired backend schemas |
 | Add a route / nav item | `src/app/routes.tsx`, `src/app/navigation.ts` | shell internals unless needed |
+| Change the header, sidebar, or global search | `src/app/shell/` | shared building blocks unless needed |
+| Change Settings tabs or panel composition | `src/features/settings/SettingsPage.tsx` | CRM pages |
+| Change customer picker or contact-title choices | `src/features/crm/customerOptions.ts`, `src/features/crm/customerStatus.ts`, `src/features/crm/contactTitles.ts` | page-local copies |
+| Change date formatting or general labels | `src/lib/format.ts`; CRM-specific labels in `src/features/crm/format.ts` | per-screen copies |
 | Change status colors / stage tones | `src/features/crm/constants.ts`, `src/index.css` (tokens) | per-component ad-hoc colors |
 | Add a shared UI building block | `src/components/app/` | `src/components/ui/*` (primitives only) |
 | Change a base primitive | `src/components/ui/<name>.tsx` | — (note in Core modification inventory) |
 | Change build/deploy | `.github/workflows/deploy.yml`, `Dockerfile`, `nginx.conf` | the production server directly |
 | Add an env/config value | `src/lib/supabase.ts`, `docs/configuration.md`; CI build args for `VITE_*` | a real `.env` in the repo |
-| Change admin impersonation ("view as") | `src/auth/auth.tsx` (identity overlay), `src/components/app/ImpersonationDialog.tsx` (user picker), `src/components/app/ImpersonationBar.tsx` (orange bar), `src/components/app/AppHeader.tsx` (menu item); the `api.crm_admin_user_list()` RPC lives in canonical `/worksp/shared-db` | per-user server-side data filters (there are none — see quirks) |
+| Change admin impersonation ("view as") | `src/auth/auth.tsx` (identity overlay), `src/app/shell/ImpersonationDialog.tsx` (user picker), `src/app/shell/ImpersonationBar.tsx` (orange bar), `src/app/shell/AppHeader.tsx` (menu item); the `api.crm_admin_user_list()` RPC lives in canonical `/worksp/shared-db` | per-user server-side data filters (there are none — see quirks) |
 
 ## Data model and external identifiers
 

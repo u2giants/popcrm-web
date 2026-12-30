@@ -10,8 +10,8 @@ import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ErrorBoundary } from '@/components/app/ErrorBoundary'
-import { logError } from './errors'
+import { ErrorBoundary } from './ErrorBoundary'
+import { logError } from '@/lib/errors'
 import {
   CLIENT_ERROR_URL,
   createReportingCaches,
@@ -21,10 +21,9 @@ import {
   reportUnhandledErrors,
   sendKeptReport,
   startReporting,
-} from './report'
+} from '@/lib/report'
 import { itemAt } from '@/test/itemAt'
 
-const URL = 'https://reports.example/s/client-error'
 const send = vi.fn<typeof fetch>()
 let token: string | null = 'signed-in'
 
@@ -40,7 +39,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   sessionStorage.clear()
   window.history.replaceState({}, '', '/customers')
-  startReporting({ url: URL, getToken: async () => token })
+  startReporting({ url: CLIENT_ERROR_URL, getToken: async () => token })
 })
 
 afterEach(() => {
@@ -71,7 +70,7 @@ describe('reportError', () => {
         commit: null,
       },
     ])
-    expect(itemAt(send.mock.calls, 0)[0]).toBe(URL)
+    expect(itemAt(send.mock.calls, 0)[0]).toBe('https://crm-fireflies.designflow.app/s/client-error')
     expect(new Headers(itemAt(send.mock.calls, 0)[1]?.headers).get('authorization')).toBe('Bearer signed-in')
   })
 
@@ -145,10 +144,8 @@ describe('reportError', () => {
     expect(sent()).toEqual([expect.objectContaining({ area: 'second', message: 'for [email]' })])
   })
 
-  it('does nothing at all while there is no receiver', async () => {
-    // Step 3 sets the address, once the receiving route is live.
-    expect(CLIENT_ERROR_URL).toBeNull()
-    startReporting({ url: CLIENT_ERROR_URL, getToken: async () => null })
+  it('does nothing when reporting is disabled', async () => {
+    startReporting({ url: null, getToken: async () => null })
     reportError('test', new Error('unseen'))
     sendKeptReport()
     await settle()

@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/app/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ErrorState } from '@/components/app/states'
-import { customerDomainSet, effectiveCustomerStatus, isSelectableCustomer } from '@/features/crm/pages/_shared'
+import { customerDomainSet, effectiveCustomerStatus, isSelectableCustomer } from '@/features/crm/customerStatus'
 import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
@@ -391,7 +391,7 @@ export function CustomersPage() {
           </p>
           <DataTable
             key="customer-triage-table"
-            resetKey={segment}
+            resetKey={JSON.stringify([segment, query])}
             rows={filteredDomains}
             columns={domainColumns}
             getRowId={(r) => r.id}
@@ -423,8 +423,7 @@ export function CustomersPage() {
           ) : null}
           <DataTable
           key="customer-list-table"
-          // One table serves the four company tabs; reset the pager per tab (issue #45).
-          resetKey={segment}
+          resetKey={JSON.stringify([segment, query])}
           rows={filteredCustomers}
           columns={customerColumns}
           getRowId={(r) => r.id}

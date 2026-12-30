@@ -5,7 +5,8 @@ import { DataTable, type Column, type EditOption, type CellEditContext } from '@
 import { runBatch } from '@/features/crm/cacheMap'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, formatDateTime, textOf } from '@/features/crm/format'
-import { customerEditOptions, buildRetailerById, splitAliases } from '@/features/crm/pages/_shared'
+import { customerEditOptions, buildRetailerById } from '@/features/crm/customerOptions'
+import { splitAliases } from '../../../../shared/crm-rules/domains.mjs'
 import {
   listData,
   useCustomerPickerQuery,
@@ -24,7 +25,7 @@ import type { CrmIngestedDomain, Retailer } from '@/lib/types'
 // Routing a domain adds it to the chosen customer's routing aliases; the email
 // worker matches sender domains against those aliases, so new mail (and the
 // reroute pass over old mail) lands on that customer. Alias splitting comes
-// from the one shared rule in pages/_shared (#55), which matches the worker.
+// from the shared domain rules (#55), which the worker also uses.
 const hasDomain = (r: Retailer, domain: string) =>
   splitAliases(r.routing_aliases).some((a) => a.toLowerCase() === domain)
 
@@ -267,6 +268,7 @@ export function DomainRoutingPanel({ query }: { query: string }) {
           : null}
       </p>
       <DataTable
+        resetKey={query}
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id}

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { Mail, Pencil, Trash2 } from 'lucide-react'
 import { DetailDrawer, DescriptionItem, DescriptionList, DrawerSection } from '@/components/app/DetailDrawer'
 import { Button } from '@/components/ui/button'
-import { ConfirmDeleteDialog } from '@/features/crm/components/ConfirmDeleteDialog'
+import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import { ContactActivity } from '@/features/crm/components/ContactActivity'
 import { ContactEditForm, draftToValues, useContactDraft, type ContactChange } from '@/features/crm/components/ContactEditForm'
 import { ContactRelationshipFields } from '@/features/crm/components/ContactRelationshipFields'
@@ -12,9 +12,9 @@ import { MergeContactsDialog } from '@/features/crm/components/MergeContactsDial
 import { useLatestContact } from '@/features/crm/components/useLatestContact'
 import type { CrmContact } from '@/features/crm/contact'
 import { changeDepartment, changeForDisplay } from '@/features/crm/customerDepartment'
-import { useCanEditCustomers } from '@/features/crm/customerEditRights'
+import { useCanArchiveContacts, useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { idOf } from '@/features/crm/format'
-import { buildRetailerById } from '@/features/crm/pages/_shared'
+import { buildRetailerById } from '@/features/crm/customerOptions'
 import {
   listData,
   useArchiveContactMutation,
@@ -45,6 +45,7 @@ export function ContactDrawer({
   const defunctMap = useDefunctContactsQuery().data ?? {}
   const updateContactMutation = useUpdateContactMutation()
   const canEdit = useCanEditCustomers()
+  const canArchive = useCanArchiveContacts()
   const [contact, applySaved] = useLatestContact(row)
   const { draft, setDraft, start } = useContactDraft(contact)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -97,8 +98,8 @@ export function ContactDrawer({
           <ContactActions
             email={contact.email}
             onEdit={canEdit ? start : undefined}
-            onMerge={() => setMerging(true)}
-            onDelete={() => setConfirmingDelete(true)}
+            onMerge={canEdit ? () => setMerging(true) : undefined}
+            onDelete={canArchive ? () => setConfirmingDelete(true) : undefined}
           />
         ) : undefined
       }
@@ -161,8 +162,10 @@ function ContactActions({
   email: string | null
   /** Left out for people who may not change contacts. */
   onEdit?: () => void
-  onMerge: () => void
-  onDelete: () => void
+  /** Left out for people who may not merge contacts. */
+  onMerge?: () => void
+  /** Left out for people who may not archive contacts. */
+  onDelete?: () => void
 }) {
   return (
     <div className="flex gap-2">
@@ -171,10 +174,14 @@ function ContactActions({
           <Pencil className="size-4" /> Edit
         </Button>
       ) : null}
-      <Button variant="outline" onClick={onMerge}>Merge</Button>
-      <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete}>
-        <Trash2 className="size-4" /> Delete
-      </Button>
+      {onMerge ? (
+        <Button variant="outline" onClick={onMerge}>Merge</Button>
+      ) : null}
+      {onDelete ? (
+        <Button variant="outline" className="text-destructive hover:text-destructive" onClick={onDelete}>
+          <Trash2 className="size-4" /> Delete
+        </Button>
+      ) : null}
       {email ? (
         <Button asChild>
           <a href={`mailto:${email}`} target="_blank" rel="noreferrer">

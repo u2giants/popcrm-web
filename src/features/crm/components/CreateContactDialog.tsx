@@ -5,7 +5,7 @@ import { Combobox } from '@/components/app/Combobox'
 import { CreateDialogButtons, CreateDialogShell, FormField } from '@/features/crm/components/CreateDialogShell'
 import { listData, useCreateContactMutation, useCustomerPickerQuery, useDepartmentsQuery } from '@/features/crm/queries'
 import { changeCustomer, departmentOptions } from '@/features/crm/customerDepartment'
-import { customerPickerOptions } from '@/features/crm/pages/_shared'
+import { customerPickerOptions } from '@/features/crm/customerOptions'
 import { isEmailAddress } from '@/lib/emailAddress'
 import { logError } from '@/lib/errors'
 

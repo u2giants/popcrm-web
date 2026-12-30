@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import type { StatusTone } from '@/features/crm/constants'
+import type { StatusTone } from './tone'
 
 // Tone → token-driven classes. Status uses both color and text (a11y: color is
 // never the only signal). Tones map onto the shared design tokens.

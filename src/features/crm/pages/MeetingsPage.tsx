@@ -14,7 +14,7 @@ import { crmFamilies } from '@/features/crm/queryKeys'
 import { MeetingDrawer } from '@/features/crm/components/MeetingDrawer'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { formatDate, idOf, label, relatedName, textOf } from '@/features/crm/format'
-import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/pages/_shared'
+import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/customerOptions'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import {
   listData,
@@ -243,6 +243,7 @@ export function MeetingsPage() {
         <ErrorState onRetry={() => void meetingsQuery.refetch()} />
       ) : (
         <DataTable
+          resetKey={JSON.stringify([segment, query])}
           rows={filtered}
           columns={columns}
           getRowId={(m) => m.id}
