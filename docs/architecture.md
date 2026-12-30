@@ -173,7 +173,7 @@ Browser failures go through `src/lib/report.ts`, which cleans them before they
 leave the browser. Use `logError(area, error)` for a failure you handle. If the
 text you throw names a customer, contact or other record, throw
 `PrivateMessageError` instead of `Error`: staff still see the text and the report
-leaves it out. Nothing is sent while `CLIENT_ERROR_URL` is null (issue #138).
+leaves it out.
 
 Realtime lives in `src/features/crm/realtime.ts`. It listens for base-table
 changes, groups bursts, and refreshes the lists `cacheMap.ts` gives for that kind
@@ -232,6 +232,12 @@ Data Admin mounts each tool when first opened and keeps visited forms mounted so
 Evidence: src/features/crm/pages/DataAdminIsolation.test.tsx
 
 <!-- kb-decision {"id":"popcrm-web.data-admin-tool-loading-data-admin-tool-loading","kind":"incident","scope":"data-admin-tool-loading","authority":"application","date":"2026-12-28","status":"settled","source":"docs/architecture.md#data-loading","terms":["data admin","tab loading","contact list","unsaved form"],"bindings":[],"includes":["Contact Values reads the full contact list when opened","Departments reads contacts when needed for the primary contact picker"],"excludes":["Logos and Divisions do not request the full contact list","Unvisited tools do not start their queries"],"exception_to":[],"supersedes":[]} -->
+
+Production and preview website builds send cleaned failure reports to the CRM worker at `/s/client-error`. Local development keeps reporting disabled.
+
+Evidence: src/lib/report.ts
+
+<!-- kb-decision {"id":"popcrm-web.crm-client-error-reporting-crm-browser-error-reporting","kind":"incident","scope":"crm-client-error-reporting","authority":"application","date":"2026-12-30","status":"settled","source":"docs/architecture.md#data-loading","terms":["client error","CRM worker","failure report"],"bindings":[],"includes":["Production and preview website builds send cleaned failure reports to the CRM worker at `/s/client-error`. Local development keeps reporting disabled."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Data model: customer vs. company vs. ingested domain
 
