@@ -5,7 +5,7 @@ import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 const BASE_ENV = {
   SUPABASE_URL: 'https://example.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key',
+  SUPABASE_SECRET_KEY: 'test-only-service-key',
 }
 const DOMAIN = 'shared.example'
 const SENDER = 'buyer@shared.example'

@@ -1,5 +1,5 @@
 ---
-summary: Build-time VITE_* env vars (Supabase URL/anon key, logo.dev token), where dev and CI store them, and when albert-standards must be updated too.
+summary: Build-time VITE_* env vars (Supabase URL and publishable key, logo.dev token), where dev and CI store them, and when albert-standards must be updated too.
 kind: ops
 status: current
 read-when: adding or changing env vars, build args, or runtime settings
@@ -18,16 +18,13 @@ Optional:
 ```bash
 VITE_SUPABASE_URL=https://qsllyeztdwjgirsysgai.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key>
-# Old-style key, used only when the publishable key is empty (issue #127).
-VITE_SUPABASE_ANON_KEY=<public anon key>
 # logo.dev publishable token for domain-derived customer logos (client-safe).
 # When unset, customers show name-initials avatars instead.
 VITE_LOGODEV_TOKEN=pk_xxxxxxxxxxxxxxxx
 ```
 
-`src/lib/supabase.ts` requires `VITE_SUPABASE_URL` and one key: it uses
-`VITE_SUPABASE_PUBLISHABLE_KEY` first and `VITE_SUPABASE_ANON_KEY` when that is
-empty. The app throws during startup if the address or both keys are missing.
+`src/lib/supabase.ts` requires `VITE_SUPABASE_URL` and
+`VITE_SUPABASE_PUBLISHABLE_KEY`. The app throws during startup if either is missing.
 Both are public client configuration. The build and the app refuse a server key
 (`sb_secret_…` or `service_role`) without printing it.
 
@@ -116,9 +113,7 @@ The scheduled host workers read mode-600 `/home/ai/.crm-worker.env`; their docum
 browser configuration.
 
 All worker commands require non-blank `SUPABASE_URL` and `SUPABASE_SECRET_KEY`,
-POP CRM's own secret key. When that is blank they use the old
-`SUPABASE_SERVICE_ROLE_KEY`, until issue #127 is finished. A publishable or
-`anon` key in either setting is refused.
+POP CRM's own secret key. The worker refuses a browser key in `SUPABASE_SECRET_KEY`.
 
 `SUPABASE_PUBLISHABLE_KEY` is for Opportunity Chat's requests on behalf of a
 signed-in person. Set it wherever `fireflies-server` runs; when blank, the server

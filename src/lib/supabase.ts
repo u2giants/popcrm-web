@@ -3,12 +3,9 @@ import type { Database } from './database.types'
 import { assertBrowserKey } from './supabaseKey'
 
 // The shared enterprise Supabase project (see u2giants/shared-db). Per-env via
-// VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY. The old VITE_SUPABASE_ANON_KEY
-// is read only until the move in #127 is finished. Keep this a plain `||`: the build
-// then drops the unused old key from the published files.
+// VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY.
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
-export const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined
+export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error(

@@ -11,7 +11,7 @@ import {
 
 const completeEnv = {
   SUPABASE_URL: 'https://example.supabase.co',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role',
+  SUPABASE_SECRET_KEY: 'test-service-role',
   FIREFLIES_API_KEY: 'test-fireflies-key',
   FIREFLIES_WEBHOOK_SECRET: 'test-webhook-secret',
   OPENROUTER_API_KEY: 'test-openrouter-key',

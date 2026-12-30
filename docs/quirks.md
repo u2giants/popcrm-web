@@ -560,8 +560,7 @@ Fireflies ingestion.
 
 Future sessions should:
 Keep `/home/ai/.crm-worker.env` out of git. It must include `SUPABASE_URL` and
-`SUPABASE_SECRET_KEY` (or the old `SUPABASE_SERVICE_ROLE_KEY` until issue #127 is
-finished); do not put server keys in Vite/browser config.
+`SUPABASE_SECRET_KEY`. Do not put server keys in Vite/browser config.
 After changing worker code, run `node --check workers/crm-worker-supabase.mjs`
 and relevant one-shot systemd smoke tests. Unknown domains must continue to go
 through `crm.record_ingested_domain(...)`, not direct `core.customer` inserts.

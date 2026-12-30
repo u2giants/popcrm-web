@@ -134,7 +134,7 @@ Full text lives in [docs/quirks.md](docs/quirks.md). Load it when a screen, filt
 
 ## Credentials and environment
 
-Build-time `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` (required), optional `VITE_LOGODEV_TOKEN`; CI-only Coolify/GHCR tokens live as GitHub secrets. Full table with storage locations: [`docs/agents-reference.md`](docs/agents-reference.md); how to read secrets: [`docs/1password.md`](docs/1password.md). No secret values appear in this repo.
+Build-time `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` (required), optional `VITE_LOGODEV_TOKEN`; CI-only Coolify/GHCR tokens live as GitHub secrets. Full table with storage locations: [`docs/agents-reference.md`](docs/agents-reference.md); how to read secrets: [`docs/1password.md`](docs/1password.md). No secret values appear in this repo.
 
 ## Deployment
 

@@ -22,7 +22,6 @@
 //   SUPABASE_URL=https://tcscehehgeiijilylezv.supabase.co   (preview first)
 //   SUPABASE_SECRET_KEY=<server-only>                       (NEVER expose to the browser)
 //   SUPABASE_PUBLISHABLE_KEY                                (requests made for a signed-in person)
-//   SUPABASE_SERVICE_ROLE_KEY                               (old name, used only when SUPABASE_SECRET_KEY is empty, #127)
 //   MS_TENANT_ID/MS_CLIENT_ID/MS_CLIENT_SECRET or AZURE_* ; OUTLOOK_MAILBOXES (required for outlook-ingest) ; OUTLOOK_GATED
 //   FIREFLIES_API_KEY, FIREFLIES_WEBHOOK_SECRET, OPENROUTER_API_KEY, OPENAI_API_KEY
 //   (OPENAI_ROUTE=openrouter sends OpenAI models back through OpenRouter), PORT=8787
