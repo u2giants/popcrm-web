@@ -25,7 +25,7 @@ const program = (id, fields) => ({
 
 function useCustomer(so_patterns, programs) {
   initializeRuntime(
-    { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test-only-service-key' },
+    { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'test-only-service-key' },
     { supabaseClient: createFakeSupabase({ tables: {
       'core.customer': [{ id: 'acme', name: 'Acme', customer_status: 'ACTIVE_CUSTOMER', so_patterns }],
       'crm.opportunity': programs,
