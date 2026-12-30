@@ -12,11 +12,8 @@ import { MutationCache, QueryCache, type QueryKey } from '@tanstack/react-query'
 import { readBuildLabel } from './buildLabel'
 import { WITHHELD_MESSAGE, cleanReport } from '../../shared/crm-rules/error-report.mjs'
 
-/**
- * Where reports go. Null means nobody receives them yet: nothing is sent, kept
- * or logged. Set it only once the receiving route is live (issue #138, step 3).
- */
-export const CLIENT_ERROR_URL: string | null = null
+/** The CRM worker receives reports from deployed website builds (issue #138). */
+export const CLIENT_ERROR_URL = 'https://crm-fireflies.designflow.app/s/client-error'
 
 const MAX_REPORTS_PER_PAGE_LOAD = 10
 const KEPT_REPORT_KEY = 'popcrm_kept_error_report'
