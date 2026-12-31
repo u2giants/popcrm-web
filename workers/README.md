@@ -170,7 +170,10 @@ The ignore-rule sweep reads only `UNROUTED` email with no customer, so a rule ne
 skips an email that already has one (#136).
 
 Outlook ingestion uses Microsoft Graph mail delta synchronization, not a
-newest-message window. The first run follows every page to a final delta link,
+newest-message window. The first request must not carry `$top`: for mail delta
+it limits the whole walk, so the rest of the inbox would never arrive (#257).
+The page size goes in the `Prefer` header.
+The first run follows every page to a final delta link,
 and after every completed page it checkpoints the continuation link through the
 same `crm.save_worker_delta_cursor(...)` compare-and-swap used for the final
 delta link. A run killed mid-walk (the systemd unit caps it at 10 minutes)

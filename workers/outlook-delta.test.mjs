@@ -395,6 +395,7 @@ describe('Outlook duplicate check', () => {
     const saveCursor = vi.fn(async () => ({ advanced: true, version: 'v1' }))
     const loadCursor = vi.fn(async () => null)
     const fetched = []
+    const deltaHeaders = []
     const error = await main(['node', 'worker', 'outlook-ingest'], {
       SUPABASE_URL: 'https://example.supabase.co',
       SUPABASE_SECRET_KEY: 'test-only-key',
@@ -405,8 +406,9 @@ describe('Outlook duplicate check', () => {
       OUTLOOK_QUARANTINE_FILE: join(stateDir, 'quarantine.json'),
     }, {
       supabaseClient: fake,
-      fetch: async (url) => {
+      fetch: async (url, options) => {
         fetched.push(String(url))
+        if (String(url).includes('/messages/delta?')) deltaHeaders.push(options.headers)
         return new Response(JSON.stringify(String(url).includes('/oauth2/')
           ? { access_token: 'test-only-token' }
           : { value: messages, '@odata.deltaLink': graph('final') }))
@@ -424,6 +426,7 @@ describe('Outlook duplicate check', () => {
       saveCursor,
       loadCursor,
       fetched,
+      deltaHeaders,
       checks,
       rows: fake.rows.get('crm.email_message'),
       done: lines.find((line) => line.event === 'outlook_mailbox_done'),
@@ -512,6 +515,13 @@ describe('Outlook duplicate check', () => {
     expect(fetched.find((url) => url.includes('/messages/delta?'))).toMatch(/[$]select=[^&]*\binternetMessageId\b/)
     // A link saved before #143 would keep leaving the permanent id out.
     expect(loadCursor).toHaveBeenCalledWith('outlook-ingest:v2:mailbox@popcre.example')
+  })
+
+  // #257: with $top=50 Outlook gave the newest 50 messages and called the walk finished.
+  it('asks for the whole inbox, with the page size in a header', async () => {
+    const { fetched, deltaHeaders } = await importMail([], [])
+    expect(decodeURIComponent(fetched.find((url) => url.includes('/messages/delta?')))).not.toContain('$top')
+    expect(deltaHeaders).toEqual([expect.objectContaining({ Prefer: 'odata.maxpagesize=50' })])
   })
 
   it('rejects a message without an id', async () => {

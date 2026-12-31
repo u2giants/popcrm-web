@@ -257,7 +257,7 @@ async function cachedReference(key, load) {
 const AMBIGUOUS_DOMAIN = Symbol('ambiguous customer domain')
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
 const LOGIN_BASE = 'https://login.microsoftonline.com'
-const PAGE_SIZE = 50
+const OUTLOOK_PAGE_SIZE = 50
 const GRAPH_HOST = 'graph.microsoft.com'
 const OUTLOOK_CURSOR_PURPOSE = 'microsoft-graph-mail-delta'
 const OUTLOOK_CURSOR_CONCURRENCY_RETRY_MAX = 2
@@ -1103,9 +1103,11 @@ export function validateGraphDeltaLink(value) {
   return url.toString()
 }
 
+// No $top here: for mail delta it limits the whole walk, not one page, and the
+// rest of the inbox is then never handed over (#257). The page size goes in a header.
 function initialDeltaUrl(mailbox) {
   const selectFields = OUTLOOK_MESSAGE_FIELDS.join(',')
-  return `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}/mailFolders/inbox/messages/delta?$select=${selectFields}&$top=${PAGE_SIZE}`
+  return `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}/mailFolders/inbox/messages/delta?$select=${selectFields}`
 }
 
 function isExpiredDeltaResponse(response) {
@@ -1114,7 +1116,7 @@ function isExpiredDeltaResponse(response) {
 
 async function fetchGraphDeltaPage(accessToken, url) {
   const trustedUrl = validateGraphDeltaLink(url)
-  const res = await upstreamFetch('Microsoft Graph mail delta', trustedUrl, { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' } }, { timeoutMs: upstreamSettings.GRAPH_FETCH_TIMEOUT_MS, retryTransient: true })
+  const res = await upstreamFetch('Microsoft Graph mail delta', trustedUrl, { headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Prefer: `odata.maxpagesize=${OUTLOOK_PAGE_SIZE}` } }, { timeoutMs: upstreamSettings.GRAPH_FETCH_TIMEOUT_MS, retryTransient: true })
   if (!res.ok) {
     /** @type {Error & { status?: number, expiredDeltaToken?: boolean }} */
     const error = new Error(`Microsoft Graph mail delta failed: HTTP ${res.status}`)
