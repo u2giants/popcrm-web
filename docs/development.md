@@ -86,6 +86,17 @@ VITE_LOGODEV_TOKEN=pk_xxxxxxxxxxxxxxxx
 
 The Supabase publishable key is public client configuration.
 
+### Refresh generated database types
+
+Install the Supabase CLI and run `npm run types:db` with
+`SUPABASE_ACCESS_TOKEN` supplied in the process environment from the
+`Supabase CLI Personal Access Token` item in the 1Password `vibe_coding` vault
+(field `SUPABASE_ACCESS_TOKEN`). Keep the token out of local env files and logs.
+
+This reads the production schema and refreshes `src/lib/database.types.ts`
+after generation succeeds. Run `npm run build` against the refreshed file
+before committing it so renamed or removed columns surface as compiler errors.
+
 ## Live Browser Verification
 
 A dedicated live test login exists for Codex/AI browser checks on
