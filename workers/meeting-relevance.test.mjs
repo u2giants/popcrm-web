@@ -4,7 +4,9 @@ import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 const talk = (words) => [{ speaker_name: 'Sam', text: Array(words).fill('word').join(' ') }]
 const meeting = (over = {}) => ({ title: 'Acme - Meeting', summary: { overview: 'Orders' }, sentences: talk(500), ...over })
-const answer = (kind, also = null) => vi.fn(async () => ({ content: JSON.stringify({ kind, also }), model: 'test-model' }))
+const answer = (kind, also = null, over = {}) => vi.fn(async () => ({
+  content: JSON.stringify({ kind, also, customer: true, licensor_business: false, ...over }), model: 'test-model',
+}))
 
 describe('is a meeting worth having in the CRM', () => {
   it('leaves out a recording with few words, without asking the AI, whatever its summary says', async () => {
@@ -26,7 +28,6 @@ describe('is a meeting worth having in the CRM', () => {
 
   it.each([
     ['a meeting about a Customer, a Buyer or a Program', 'customer_buyer_program', 'keep'],
-    ['a seller pitching to POP', 'seller_to_pop', 'leave_out'],
     ['a hiring talk', 'staff_or_personal', 'leave_out'],
     ['company accounting', 'company_running', 'leave_out'],
     ['idle talk', 'nothing_said', 'leave_out'],
@@ -43,20 +44,39 @@ describe('is a meeting worth having in the CRM', () => {
     expect((await judgeMeeting(meeting(), answer('customer_buyer_program', also))).verdict).toBe(verdict)
   })
 
+  it('leaves out a seller to POP, but asks a person when a Customer is discussed', async () => {
+    const verdict = async (customer) => (await judgeMeeting(meeting(), answer('seller_to_pop', null, { customer }))).verdict
+    expect(await verdict(false)).toBe('leave_out')
+    expect(await verdict(true)).toBe('unsure')
+  })
+
   it('never turns a meeting to leave out into one to keep', async () => {
     expect((await judgeMeeting(meeting(), answer('company_running', 'customer_buyer_program'))).verdict).toBe('leave_out')
   })
 
   it.each([
-    ['nothing', undefined], ['no JSON', 'keep it'], ['another answer', '{"kind":"important","also":null}'],
-    ['a verdict of its own', '{"verdict":"keep"}'], ['a built-in name', '{"kind":"toString","also":null}'], ['a list', '{"kind":["unclear"],"also":null}'],
-    ['a second kind that does not exist', '{"kind":"unclear","also":"other"}'], ['no second answer', '{"kind":"unclear"}'],
+    ['a Licensor\'s terms, with a Customer', { licensor_business: true }, MEETING_KINDS.licensor_only.reason],
+    ['a Licensor\'s terms, without a Customer', { licensor_business: true, customer: false }, MEETING_KINDS.licensor_only.reason],
+    ['no Customer, Buyer or Program', { customer: false }, 'No specific Customer, Buyer or Program is discussed'],
+  ])('leaves %s to a person, even when the AI would keep it', async (_what, over, reason) => {
+    expect(await judgeMeeting(meeting(), answer('customer_buyer_program', null, over)))
+      .toEqual({ verdict: 'unsure', reason, decidedBy: 'test-model' })
+    expect((await judgeMeeting(meeting(), answer('company_running', null, over))).verdict).toBe('leave_out')
+  })
+
+  it.each([
+    ['nothing', undefined], ['no JSON', 'keep it'], ['another answer', '{"kind":"important","also":null,"customer":true,"licensor_business":false}'],
+    ['a verdict of its own', '{"verdict":"keep"}'], ['a built-in name', '{"kind":"toString","also":null,"customer":true,"licensor_business":false}'], ['a list', '{"kind":["unclear"],"also":null,"customer":true,"licensor_business":false}'],
+    ['a second kind that does not exist', '{"kind":"unclear","also":"other","customer":true,"licensor_business":false}'],
+    ['no second kind', '{"kind":"unclear","customer":true,"licensor_business":false}'],
+    ['nothing about a Customer', '{"kind":"customer_buyer_program","also":null,"licensor_business":false}'],
+    ['a word instead of true or false', '{"kind":"customer_buyer_program","also":null,"customer":true,"licensor_business":"no"}'],
   ])('gives no verdict when the AI answers %s', async (_what, content) => {
     await expect(judgeMeeting(meeting(), async () => ({ content, model: 'm' }))).rejects.toThrow('no usable answer')
   })
 
   it('reads an answer wrapped in a code block', async () => {
-    const ask = async () => ({ content: '```json\n{"kind":"unclear","also":null}\n```', model: 'm' })
+    const ask = async () => ({ content: '```json\n{"kind":"unclear","also":null,"customer":false,"licensor_business":false}\n```', model: 'm' })
     expect((await judgeMeeting(meeting(), ask)).verdict).toBe('unsure')
   })
 
