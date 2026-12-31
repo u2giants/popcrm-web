@@ -14,6 +14,7 @@ import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { DepartmentDrawer } from '@/features/crm/components/DepartmentDrawer'
+import { useCanEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import { idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { listData, useCustomerPickerQuery, useDepartmentsQuery, useAllContactsQuery, useUpdateDepartmentMutation, useCreateDepartmentMutation,
@@ -35,6 +36,7 @@ export function DepartmentsPage() {
   const contacts = listData(useAllContactsQuery(-1).data)
   const updateDepartment = useUpdateDepartmentMutation()
   const createDepartment = useCreateDepartmentMutation()
+  const canEdit = useCanEditDepartmentsAndPrograms()
   const fileInput = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
   const [query, setQuery] = useState('')
@@ -202,14 +204,14 @@ export function DepartmentsPage() {
           search={query}
           onSearch={setQuery}
           searchPlaceholder="Search department, customer, contact…"
-          actions={
+          actions={canEdit ? (
             <>
               <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f) }} />
               <Button variant="outline" size="sm" disabled={importing || departmentsQuery.isPending || retailersQuery.isPending} onClick={() => fileInput.current?.click()}>
                 <Upload className="size-4" /> {importing ? 'Importing…' : 'Import CSV'}
               </Button>
             </>
-          }
+          ) : null}
         />
       }
     >
@@ -223,9 +225,9 @@ export function DepartmentsPage() {
           columns={columns}
           getRowId={(d) => d.id}
           onRowClick={(d) => select(d)}
-          onCellEdit={editCell}
+          onCellEdit={canEdit ? editCell : undefined}
           runBulk={runBatch}
-          selectable
+          selectable={canEdit}
           loading={departmentsQuery.isPending}
           groupBy={(d) => customerName(d.retailer)}
           emptyIcon={<Building2 className="size-5" />}

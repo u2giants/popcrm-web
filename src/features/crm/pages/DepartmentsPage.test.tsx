@@ -11,6 +11,7 @@ import type { CrmDepartment } from '@/lib/types'
 import { fakeContact, fakeCustomer, fakeDepartment, findRow, mockCrmData, renderPage } from '@/test/renderPage'
 import { DepartmentsPage } from './DepartmentsPage'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/api')
 

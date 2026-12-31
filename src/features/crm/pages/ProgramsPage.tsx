@@ -12,6 +12,7 @@ import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { OpportunityModal } from '@/features/crm/components/OpportunityModal'
 import { StageBadge } from '@/features/crm/components/CrmStatusBadge'
+import { useCanEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import { formatDate, label, relatedName, textOf } from '@/features/crm/format'
 import { listData, useCustomerPickerQuery, useOpportunitiesQuery,
   useCustomerDisplayName,
@@ -32,6 +33,7 @@ export function ProgramsPage() {
   const customerName = useCustomerDisplayName()
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const retailersQuery = useCustomerPickerQuery(-1)
+  const canEdit = useCanEditDepartmentsAndPrograms()
   const [creating, setCreating] = useState(false)
   const opportunities = listData(opportunitiesQuery.data)
   const retailers = listData(retailersQuery.data)
@@ -131,11 +133,11 @@ export function ProgramsPage() {
           search={query}
           onSearch={setQuery}
           searchPlaceholder="Search name, customer, PO, SO…"
-          actions={
+          actions={canEdit ? (
             <Button size="sm" onClick={() => setCreating(true)}>
               <Plus className="size-[13px]" /> New program
             </Button>
-          }
+          ) : null}
         />
       }
     >
