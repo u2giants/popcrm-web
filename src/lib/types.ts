@@ -146,6 +146,25 @@ export interface CrmEmailMessage {
   opportunity: string | OpportunityRelation | null
 }
 
+/** A customer or program proposed for an email, waiting for a person. It is not filed. */
+export interface CrmEmailSuggestion {
+  id: string
+  subject: string | null
+  sender: string | null
+  received_at: string | null
+  body_preview: string | null
+  routing_status: string | null
+  method: string | null
+  /** The customer and department the email is filed under now. */
+  company_id: string | null
+  department_id: string | null
+  suggested: {
+    company: { id: string; name: string | null } | null
+    department: { id: string; name: string | null } | null
+    program: { id: string; name: string | null } | null
+  }
+}
+
 export interface CrmMeetingNote {
   id: string
   name: string | null

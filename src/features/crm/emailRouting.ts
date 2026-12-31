@@ -1,5 +1,5 @@
 import { idOf, label } from '@/features/crm/format'
-import type { CrmEmailMessage, Retailer } from '@/lib/types'
+import type { CrmEmailMessage, CrmEmailSuggestion, Retailer } from '@/lib/types'
 
 // The one browser-side rule for a person's routing change, used by the Email
 // Routing table (single cell, bulk and sender sweep) and the email side panel.
@@ -25,6 +25,9 @@ const METHOD_LABELS: Record<string, string> = {
   AI: 'AI classify',
   AI_ROUTER: 'AI classify',
   MANUAL: 'Manual',
+  THREAD_EMAIL_DOMAIN: 'Address in the message',
+  PO_NUMBER: 'PO number',
+  SALES_ORDER_NUMBER: 'Sales order number',
 }
 
 export function methodLabel(method: string): string {
@@ -77,6 +80,20 @@ export function manualRouteChange(
   }
   if (change.status && change.status !== current.status) return { routing_status: change.status }
   return null
+}
+
+/** What accepting a suggestion files: the program with its own customer and department, or the customer. */
+export function suggestionRoute(row: CrmEmailSuggestion) {
+  const { company, department, program } = row.suggested
+  const change = manualRouteChange(
+    { company: row.company_id, department: row.department_id, program: null, status: row.routing_status || 'UNROUTED' },
+    {
+      company: company?.id,
+      ...(program ? { department: department?.id ?? null, program: program.id } : {}),
+    },
+  )
+  if (!change || !('company' in change)) throw new Error('This suggestion would not change the email.')
+  return change
 }
 
 /**

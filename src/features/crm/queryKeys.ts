@@ -29,6 +29,7 @@ export const crmFamilies = {
   emails: [...CRM, 'emails'],
   emailsFor: [...CRM, 'emailsFor'],
   emailStageCounts: [...CRM, 'emailStageCounts'],
+  emailSuggestions: [...CRM, 'emailSuggestions'],
   meetings: [...CRM, 'meetings'],
   ignoreRules: [...CRM, 'ignoreRules'],
   aiConfigs: [...CRM, 'aiConfigs'],
@@ -83,6 +84,7 @@ export const crmKeys = {
   emailsFor: (filter: EmailsForFilter, limit: number) =>
     [...crmFamilies.emailsFor, { companyId: filter.companyId ?? null, sender: filter.sender ?? null, opportunityId: filter.opportunityId ?? null }, { limit }] as const,
   emailStageCounts: () => crmFamilies.emailStageCounts,
+  emailSuggestions: () => crmFamilies.emailSuggestions,
   emailStagePage: (stage: string, limit: number, offset: number) =>
     [...crmFamilies.emails, 'stagePage', { stage, limit, offset }] as const,
   meetings: (limit = -1) => [...crmFamilies.meetings, { limit }] as const,

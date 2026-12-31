@@ -130,7 +130,7 @@ export function ListBar({
             {count.toLocaleString()}
           </span>
         ) : null}
-        {segments ? <div className="shrink-0">{segments}</div> : null}
+        {segments ? <div className="max-w-full shrink-0">{segments}</div> : null}
         <div className="flex-1" />
         {onSearch ? (
           <div className="relative">
