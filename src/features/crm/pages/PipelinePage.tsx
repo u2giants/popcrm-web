@@ -14,6 +14,7 @@ import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelation
 import { OpportunityModal } from '@/features/crm/components/OpportunityModal'
 import { StageBadge } from '@/features/crm/components/CrmStatusBadge'
 import { OPPORTUNITY_STAGES, stageChipClass } from '@/features/crm/constants'
+import { useCanEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import { idOf, label, relatedName, textOf, formatDate, formatAmount } from '@/features/crm/format'
 import { uniqueValues } from '@/lib/uniqueValues'
 import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
@@ -34,6 +35,7 @@ export function PipelinePage() {
   const [program, setProgram] = useState('')
   const [division, setDivision] = useState('')
   const [view, setView] = useState<'board' | 'list'>('board')
+  const canEdit = useCanEditDepartmentsAndPrograms()
   const [creating, setCreating] = useState(false)
   const [selected, select, link] = useRecordSelection<CrmOpportunity>('opportunity', opportunities, {
     list: opportunitiesQuery,
@@ -183,9 +185,11 @@ export function PipelinePage() {
           }
           actions={
             <>
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <Plus className="size-[13px]" /> New program
-              </Button>
+              {canEdit ? (
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <Plus className="size-[13px]" /> New program
+                </Button>
+              ) : null}
               {viewToggle}
             </>
           }

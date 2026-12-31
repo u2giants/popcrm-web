@@ -78,6 +78,13 @@ describe('shared-domain email routing', () => {
     ] })).toEqual({ retailer: BANNER.id, routing_status: 'COMPANY_ONLY', routing_method: 'SHARED_DOMAIN_EVIDENCE' })
   })
 
+  it('ignores an archived Program as evidence', async () => {
+    const removed = program('removed', BANNER.id, '123456', { status: 'archived' })
+    expect(await route({ subject: 'PO-123456' }, { 'crm.opportunity': [removed] })).toEqual(REVIEW)
+    expect(await route({ subject: 'PO-123456' }, { 'crm.opportunity': [removed, program('live', BANNER.id, '123456')] }))
+      .toMatchObject({ opportunity: 'live', routing_status: 'ROUTED' })
+  })
+
   it('checks conflicting Sales order references without taking the first match', async () => {
     const reference = '123456'
     expect(await route({ subject: 'SO-123456' }, { 'crm.opportunity': [

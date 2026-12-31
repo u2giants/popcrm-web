@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CrmOpportunity } from '@/lib/types'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 const { askOpportunityAi } = vi.hoisted(() => ({ askOpportunityAi: vi.fn() }))

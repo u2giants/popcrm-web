@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { StageBadge } from '@/features/crm/components/CrmStatusBadge'
 import { StatCard } from '@/features/crm/components/StatCard'
+import { useCanEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import {
   listData,
   useContactsForCustomerQuery,
@@ -32,6 +33,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const opportunities = listData(opportunitiesQuery.data)
   const updateDepartment = useUpdateDepartmentMutation()
+  const canEdit = useCanEditDepartmentsAndPrograms()
   const [renameOpen, setRenameOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
 
@@ -79,9 +81,11 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
       subtitle={row ? relatedName(row.retailer) : undefined}
       footer={
         <>
-          <Button variant="outline" size="sm" onClick={() => { setNameDraft(row?.name ?? ''); setRenameOpen(true) }}>
-            <Pencil className="size-[13px]" /> Rename department
-          </Button>
+          {canEdit ? (
+            <Button variant="outline" size="sm" onClick={() => { setNameDraft(row?.name ?? ''); setRenameOpen(true) }}>
+              <Pencil className="size-[13px]" /> Rename department
+            </Button>
+          ) : null}
           <Button variant="outline" size="sm" onClick={onClose}>
             <X className="size-[13px]" /> Close
           </Button>
@@ -112,7 +116,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
               <DescriptionItem term="Customer">{relatedName(row.retailer)}</DescriptionItem>
               <DescriptionItem term="Primary contact">
                 <div className="space-y-[4px]">
-                  <Combobox options={contactOptions} value={idOf(row.primary_buyer)} onChange={(value) => void save({ primary_buyer: value || null })} placeholder="Select contact" className="h-8" />
+                  <Combobox options={contactOptions} value={idOf(row.primary_buyer)} onChange={(value) => void save({ primary_buyer: value || null })} placeholder="Select contact" className="h-8" disabled={!canEdit} />
                   {customerContactsQuery.isError ? (
                     // An empty picker on failure would read as "this customer
                     // has no contacts" (#58 rule) — say what failed instead.
@@ -130,10 +134,10 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
                 </div>
               </DescriptionItem>
               <DescriptionItem term="Category">
-                <Combobox options={categoryOptions} value={row.category ?? ''} onChange={(value) => void save({ category: value || null })} placeholder="Select category" className="h-8" />
+                <Combobox options={categoryOptions} value={row.category ?? ''} onChange={(value) => void save({ category: value || null })} placeholder="Select category" className="h-8" disabled={!canEdit} />
               </DescriptionItem>
               <DescriptionItem term="Division">
-                <Combobox options={divisionOptions} value={row.division ?? ''} onChange={(value) => void save({ division: value || null })} placeholder="Select division" className="h-8" />
+                <Combobox options={divisionOptions} value={row.division ?? ''} onChange={(value) => void save({ division: value || null })} placeholder="Select division" className="h-8" disabled={!canEdit} />
               </DescriptionItem>
             </DescriptionList>
           </DrawerSection>

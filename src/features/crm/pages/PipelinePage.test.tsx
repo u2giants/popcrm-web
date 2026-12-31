@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fakeCustomer, fakeProgram, mockCrmData, renderPage } from '@/test/renderPage'
 import { PipelinePage } from './PipelinePage'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/api')
 

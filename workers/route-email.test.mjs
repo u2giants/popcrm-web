@@ -247,7 +247,7 @@ describe('matchOpportunity decision table', () => {
       },
     })
     initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const result = await matchOpportunity({ retailer: null, department: null, searchText: 'Completely unrelated note' })
+    const result = await matchOpportunity({ retailer: null, department: null, subject: 'Completely unrelated note', bodyText: '' })
     expect(result).toBeNull()
   })
 
@@ -266,10 +266,88 @@ describe('matchOpportunity decision table', () => {
       },
     })
     initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const result = await matchOpportunity({ retailer: null, department: null, searchText: 'Shipping SO-987654 went out' })
+    const result = await matchOpportunity({ retailer: null, department: null, subject: 'Shipping SO-987654 went out', bodyText: '' })
     expect(result).toEqual({
       method: 'SALES_ORDER_NUMBER',
+      from: 'subject',
       row: { id: 'opp-1', retailer: 'customer-a', department: null },
     })
+  })
+
+  // #125: only an order number, or the full name in the subject, identifies a
+  // program, and a removed program never collects mail.
+  const program = (id, fields = {}) => ({
+    id, name: null, stage: 'OPEN', status: 'active', company_id: 'customer-a', department_id: null,
+    sales_order_number: null, production_po_number: null, import_po_number: null, ...fields,
+  })
+  const match = (programs, message) => {
+    initializeRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: { 'crm.opportunity': programs } }) })
+    return matchOpportunity({ retailer: null, department: null, subject: '', bodyText: '', ...message })
+  }
+  const GARDEN = program('garden', { name: 'Spring Garden Lap Desks' })
+
+  it('matches a program named in full in a normal subject', async () => {
+    expect(await match([GARDEN], { subject: 'RE: spring  garden: lap-desks, updated samples for Tuesday' }))
+      .toMatchObject({ method: 'OPPORTUNITY_FUZZY', from: 'subject', row: { id: 'garden' } })
+    expect(await match([GARDEN], { bodyText: 'Spring Garden Lap Desks' })).toBeNull()
+  })
+
+  it('does not match on a single word', async () => {
+    expect(await match([GARDEN], { bodyText: 'Garden' })).toBeNull()
+    expect(await match([GARDEN], { subject: 'Garden' })).toBeNull()
+    const short = [program('one-word', { name: 'Garden' }), program('no-words', { name: '12 A' }), program('unnamed')]
+    expect(await match(short, { subject: 'Garden 12 A' })).toBeNull()
+  })
+
+  it('requires whole words', async () => {
+    const wall = [program('wall', { name: 'Wall Art' })]
+    expect(await match(wall, { subject: 'Drywall art supplies' })).toBeNull()
+    expect(await match(wall, { subject: 'Wall article' })).toBeNull()
+    expect(await match(wall, { subject: 'New wall art' })).toMatchObject({ row: { id: 'wall' } })
+  })
+
+  it('returns null when two programs match by name', async () => {
+    expect(await match([GARDEN, { ...GARDEN, id: 'twin' }], { subject: GARDEN.name })).toBeNull()
+    expect(await match([GARDEN, { ...GARDEN, id: 'removed', status: 'archived' }], { subject: GARDEN.name }))
+      .toMatchObject({ row: { id: 'garden' } })
+  })
+
+  it('ignores an archived program for a PO number', async () => {
+    const removed = program('removed', { status: 'archived', production_po_number: '123456', import_po_number: '654321' })
+    expect(await match([removed], { subject: 'PO-123456 and PO-654321' })).toBeNull()
+  })
+
+  it('ignores an archived program for a sales order number', async () => {
+    const removed = program('removed', { status: 'archived', sales_order_number: '123456' })
+    expect(await match([removed], { subject: 'SO-123456' })).toBeNull()
+  })
+
+  it('ignores an archived program by name', async () => {
+    expect(await match([{ ...GARDEN, status: 'archived' }], { subject: GARDEN.name })).toBeNull()
+  })
+
+  it('considers a program with no stage', async () => {
+    const early = program('early', { name: 'Copper Reindeer', stage: null, sales_order_number: '123456' })
+    expect(await match([early], { subject: 'Copper Reindeer' })).toMatchObject({ row: { id: 'early' } })
+    expect(await match([early], { subject: 'SO-123456' })).toMatchObject({ row: { id: 'early' } })
+  })
+
+  it('ignores a PO value that could change the filter', async () => {
+    const unsafe = '1,ID.NOT.IS.NULL)'
+    initializeRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: {
+      'core.customer': [{ ...CUSTOMER_A, so_patterns: 'ref=(\\S+)' }],
+      'crm.opportunity': [program('unsafe', { production_po_number: unsafe }), program('safe', { production_po_number: 'AB-12' })],
+    } }) })
+    const search = (subject) => matchOpportunity({ retailer: 'customer-a', department: null, subject, bodyText: '' })
+    expect(await search(`ref=${unsafe}`)).toBeNull()
+    expect(await search(`ref=${unsafe} ref=AB-12`)).toMatchObject({ method: 'PO_NUMBER', row: { id: 'safe' } })
+  })
+
+  it('says whether the evidence was in the subject or the body', async () => {
+    const both = [program('po', { production_po_number: '111111' }), program('so', { sales_order_number: '222222' })]
+    expect(await match(both, { subject: 'PO-111111' })).toMatchObject({ from: 'subject', row: { id: 'po' } })
+    expect(await match(both, { subject: 'Hello', bodyText: 'PO-111111' })).toMatchObject({ from: 'body', row: { id: 'po' } })
+    expect(await match(both, { subject: 'SO-222222', bodyText: 'PO-111111' })).toMatchObject({ from: 'body', row: { id: 'po' } })
+    expect(await match(both, { subject: 'Hello', bodyText: 'SO-222222' })).toMatchObject({ from: 'body', row: { id: 'so' } })
   })
 })
