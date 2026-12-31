@@ -119,7 +119,10 @@ const BATH = 'bath.buyer@acme.example'
 const PLAIN = 'someone@acme.example'
 const WAITING = 'buyer@classified.example' // customer mail, customer not known yet
 
-// [case, subject, sender, body]
+// Staff send every message, so its text may file it; who may is tested in
+// route-email.sender.test.mjs.
+const STAFF = 'staff@popcre.com'
+// [case, subject, participants, body]
 const MESSAGES = [
   ['department: one match', 'Case one', BATH],
   ['department: sender in mixed case', 'Case two', 'BATH.Buyer@ACME.example'],
@@ -186,11 +189,11 @@ const HISTORY = {
   routing_method: 'MANUAL',
 }
 
-const messageRow = ([, subject, sender, body = ''], index) => ({
+const messageRow = ([, subject, recipients, body = ''], index) => ({
   id: `m${String(index).padStart(4, '0')}`,
   subject,
-  sender,
-  recipients: '',
+  sender: STAFF,
+  recipients,
   body_preview: body,
   company_id: null,
   department_id: null,
@@ -300,7 +303,7 @@ describe('routing lookups (#118)', () => {
     initializeRuntime(BASE_ENV, { supabaseClient: withCitextEmail(fakeWith()) })
     const decided = []
     for (const [, subject, sender, bodyText = ''] of MESSAGES) {
-      decided.push(showRoute(await routeEmail({ subject, bodyText, addresses: sender.toLowerCase().split(' '), allowAi: false })))
+      decided.push(showRoute(await routeEmail({ subject, bodyText, sender: STAFF, addresses: sender.toLowerCase().split(' '), allowAi: false })))
     }
     const stored = await storedRoutes(MESSAGES)
 
@@ -521,7 +524,7 @@ describe('routing lookups (#118)', () => {
       fetch: fetchImpl,
     })
     const ask = async (subject, address) =>
-      showRoute(await routeEmail({ subject, bodyText: '', addresses: [WAITING, address] }))
+      showRoute(await routeEmail({ subject, bodyText: '', sender: STAFF, addresses: [WAITING, address] }))
     expect(await ask('Case eins', 'x@gmail.com')).toBe('COMPANY_ONLY AI_ROUTER acme - -')
     expect(await ask('Case zwei', 'agent@agency.example')).toBe('COMPANY_DEPT AI_ROUTER acme acme-toys -')
     // Only the customer's own order pattern finds this PO.

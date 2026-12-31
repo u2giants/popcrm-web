@@ -157,6 +157,10 @@ with the others. Each skip writes a warning whose event starts with
 Reroute uses the paid AI fallback only when `CRM_REROUTE_AI` is `true` in the
 worker environment; it is off otherwise.
 
+An email's text files it only when the sender is staff or known to that customer;
+otherwise the match is saved as a suggestion for a person. See
+[quirks](../docs/quirks.md#email-text-files-a-message-only-for-a-known-sender-2026-12-31).
+
 Reroute and the ignore-rule sweep leave rows with `routing_method` of `MANUAL`
 untouched. Each write is a compare-and-set on the routing status, method and
 company that were read. A zero-row write means the row

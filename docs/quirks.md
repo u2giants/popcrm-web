@@ -436,6 +436,32 @@ Evidence: workers/route-email.test.mjs
 
 <!-- kb-decision {"id":"popcrm-web.email-program-match-how-an-email-is-linked-to-a-program","kind":"incident","scope":"email-program-match","authority":"application","date":"2026-12-31","status":"settled","source":"docs/quirks.md#email-routing-starts-with-domain-routing-2026-10-28","terms":["program match","archived program","matchOpportunity"],"bindings":[],"includes":["A message is linked to a program by PO number, then sales-order number, then the full program name in the subject as whole words, with exactly one open match. Names with fewer than two words of three or more letters never match by name. Archived programs never match. A program with no stage counts as open. The match never judges the sender."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+### Email text files a message only for a known sender (2026-12-31)
+
+What changed:
+`routeEmail` finds matches in a message's text: a quoted address, an order
+number, a subject name or history, or the AI's reading. They file the message
+only when `sender` is staff (exactly the internal domain), at a domain of that
+customer, or a contact linked to that customer. For anyone else the match is
+returned as `route.suggestion`, never as `retailer` or `opportunity`, and saved
+in the `suggested_*` and `suggestion_*` columns of `crm.email_message`. The
+routing status keeps its meaning: a suggested message is not filed. A program
+found in the subject follows the same rule. A customer domain among the
+participants still files the customer as before.
+
+A person accepts or rejects suggestions on the Email Routing **Suggestions**
+tab; anyone who may route email may decide. `reroute` never repeats an open or
+rejected suggestion, never touches `MANUAL` mail, and never removes an earlier
+filing.
+
+Email HTML is reduced to text and capped (`workers/lib/message-text.mjs`) before
+matching. Meetings have no sender, arrive as plain text, and are matched as
+before. AI prompts receive emails as `quotedEmails`, marked as quoted data.
+
+Future sessions should:
+Keep the sender check in `routeEmail`; `matchOpportunity` only finds. Pass
+`sender` from every email caller: a missing sender counts as unknown.
+
 ### Manual email routing survives the 6-hourly reroute sweep (2026-11-18)
 
 What changed:

@@ -29,7 +29,7 @@ function fakeTables(tables = {}) {
 
 function route(message = {}, tables = {}) {
   initializeRuntime(BASE_ENV, { supabaseClient: fakeTables(tables), routingSharedDomains: [DOMAIN] })
-  return routeEmail({ subject: 'Samples', bodyText: '', addresses: [SENDER], allowAi: false, ...message })
+  return routeEmail({ subject: 'Samples', bodyText: '', sender: SENDER, addresses: [SENDER], allowAi: false, ...message })
 }
 
 const program = (id, companyId, number, other = {}) => ({
