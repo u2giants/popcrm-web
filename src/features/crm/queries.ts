@@ -28,6 +28,8 @@ import {
   fetchDepartments,
   fetchEmailStageCounts,
   fetchEmailStagePage,
+  fetchEmailSuggestions,
+  decideEmailSuggestion,
   fetchEmailsFor,
   fetchIgnoreRules,
   mergeCustomers,
@@ -89,6 +91,7 @@ import { crmFamilies, crmKeys } from './queryKeys'
 import type {
   CrmDepartment,
   CrmEmailMessage,
+  CrmEmailSuggestion,
   CrmIgnoreRule,
   CrmIngestedDomain,
   CrmLicensorApprovalThread,
@@ -365,6 +368,25 @@ export function useEmailStagePageQuery(stage: EmailStage | 'all', limit: number,
     placeholderData: keepPreviousData,
     staleTime: 10_000,
     refetchInterval,
+  })
+}
+
+export function useEmailSuggestionsQuery() {
+  const refetchInterval = useLivePollInterval()
+  return useQuery({
+    queryKey: crmKeys.emailSuggestions(),
+    queryFn: fetchEmailSuggestions,
+    ...crmQueryDefaults,
+    staleTime: 10_000,
+    refetchInterval,
+  })
+}
+
+export function useDecideEmailSuggestionMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ row, accept }: { row: CrmEmailSuggestion; accept: boolean }) => decideEmailSuggestion(row, accept),
+    onSettled: () => refreshAfter(queryClient, 'email'),
   })
 }
 

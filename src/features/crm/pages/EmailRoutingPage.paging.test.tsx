@@ -33,6 +33,7 @@ vi.mock('@/features/crm/queries', () => ({
   useCustomerDisplayName: () => (value: unknown) =>
     value && typeof value === 'object' ? ((value as { name?: string }).name ?? '') : '',
   useCustomerBrandMap: () => new Map(),
+  useEmailSuggestionsQuery: () => ({ data: [] }),
   useEmailStageCountsQuery: () => ({ data: state.counts }),
   // Records every (stage, limit, offset) the page queries with; only the
   // first page of the stage returns rows, like the server would.

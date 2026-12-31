@@ -45,7 +45,7 @@ export const AFFECTED_BY: Record<RecordType, readonly QueryFamily[]> = {
   ],
   // Not commandSearch: a filed email keeps its subject and sender, and incoming
   // mail would repeat four searches each time while the search box is open.
-  email: ['emails', 'emailsFor', 'emailStageCounts', 'overviewEmailCounts', 'overviewEmailVolume', 'overviewRecentUnrouted'],
+  email: ['emails', 'emailsFor', 'emailStageCounts', 'emailSuggestions', 'overviewEmailCounts', 'overviewEmailVolume', 'overviewRecentUnrouted'],
   meeting: ['meetings', 'overviewCounts', 'overviewRecentMeetings'],
   note: ['notes'],
   task: ['tasks', 'overviewCounts'],

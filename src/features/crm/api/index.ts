@@ -64,6 +64,8 @@ export {
   fetchEmailStagePage,
   fetchEmailById,
   updateEmailMessage,
+  fetchEmailSuggestions,
+  decideEmailSuggestion,
   fetchEmailsFor,
   routeSenderBacklog,
   type EmailStage,
