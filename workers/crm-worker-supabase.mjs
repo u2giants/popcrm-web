@@ -1739,13 +1739,14 @@ export async function applyIgnoreRules() {
   const rules = await fetchIgnoreRules()
   if (!rules.some((r) => ruleTypeOf(r) === 'SUBJECT')) {
     log('info', 'apply_ignore_rules_done', {
-      skipped: 0, rules: 0, failed: 0, message: 'apply-ignore-rules: 0 emails skipped by 0 rules (no subject rules)',
+      skipped: 0, rules: 0, changedUnderneath: 0, failed: 0, message: 'apply-ignore-rules: 0 emails skipped by 0 rules (no subject rules)',
     })
     return
   }
   const emails = await fetchAllRows(() => crm('email_message')
-    .select('id,subject,sender,recipients,body_preview,company_id,routing_status,routing_method').eq('routing_status', 'UNROUTED'))
+    .select('id,subject,sender,recipients,body_preview,company_id,routing_status,routing_method').eq('routing_status', 'UNROUTED').is('company_id', null))
   let skipped = 0
+  let changedUnderneath = 0
   let failed = 0
   const counts = new Map()
   for (const email of emails) {
@@ -1755,7 +1756,10 @@ export async function applyIgnoreRules() {
     try {
       const written = must(await buildRerouteWrite(crm('email_message')
         .update({ routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }), email))
-      if (!written.length) continue
+      if (!written.length) {
+        changedUnderneath += 1
+        continue
+      }
       counts.set(rule.id, (counts.get(rule.id) || 0) + 1)
       skipped += 1
     } catch (error) {
@@ -1777,8 +1781,8 @@ export async function applyIgnoreRules() {
     }
   }
   log('info', 'apply_ignore_rules_done', {
-    skipped, rules: counts.size, failed,
-    message: `apply-ignore-rules: ${skipped} emails skipped by ${counts.size} rules${failed ? `, ${failed} failed` : ''}`,
+    skipped, rules: counts.size, changedUnderneath, failed,
+    message: `apply-ignore-rules: ${skipped} emails skipped by ${counts.size} rules, ${changedUnderneath} changed underneath${failed ? `, ${failed} failed` : ''}`,
   })
   if (failed) throw new Error(`apply-ignore-rules: ${failed} updates failed`)
 }

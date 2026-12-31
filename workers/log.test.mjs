@@ -199,8 +199,8 @@ describe('no job writes anything private, and every line has the format', () => 
       event: 'fireflies_retry_drain', recovered: 0, requeued: 1, message: 'fireflies retry drain: 0 recovered, 1 requeued',
     }))
     expect(lines).toContainEqual(expect.objectContaining({
-      event: 'apply_ignore_rules_done', skipped: 1, rules: 1, failed: 1,
-      message: 'apply-ignore-rules: 1 emails skipped by 1 rules, 1 failed',
+      event: 'apply_ignore_rules_done', skipped: 1, rules: 1, changedUnderneath: 0, failed: 1,
+      message: 'apply-ignore-rules: 1 emails skipped by 1 rules, 0 changed underneath, 1 failed',
     }))
   })
 })
