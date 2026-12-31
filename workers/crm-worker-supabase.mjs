@@ -292,11 +292,14 @@ function isNoiseSender(address, isCustomerDomain = false) {
   if (lower.startsWith('info@') && !isCustomerDomain) return true
   return NOISE_SENDER_PATTERNS.some((p) => lower.startsWith(p))
 }
-function fuzzyScore(query, target) {
-  const tokens = String(query || '').toLowerCase().split(/\W+/).filter((t) => t.length > 2)
-  const targetLower = String(target || '').toLowerCase()
-  if (!tokens.length) return 0
-  return tokens.filter((t) => targetLower.includes(t)).length / tokens.length
+const nameWords = (text) => String(text || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
+// True when the subject holds the full program name as whole words in order,
+// ignoring case, punctuation and spacing. A name with fewer than two words of
+// three or more letters is too common to identify a program.
+function subjectNamesProgram(subject, name) {
+  const words = nameWords(name)
+  if (words.filter((word) => (word.match(/\p{L}/gu) || []).length >= 3).length < 2) return false
+  return ` ${nameWords(subject).join(' ')} `.includes(` ${words.join(' ')} `)
 }
 function companyNameScore(subject, companyName) {
   const tokens = String(companyName || '').toLowerCase().split(/\W+/).filter((t) => t.length >= 4 && !COMPANY_NAME_STOPWORDS.has(t))
@@ -425,16 +428,22 @@ async function orderPatternsFor(retailer) {
   return retailer ? (await customerOrderPatterns()).get(retailer) || '' : ''
 }
 
-// Every program in id order, closed ones included: a PO still matches after its
-// program closes.
+// Every program in id order, closed and archived ones included: a PO still
+// matches after its program closes, and normalizeRoute looks programs up by id.
 function allPrograms() {
   return cachedSharedTable('programs', () => fetchAllRows(() => crm('opportunity')
-    .select('id,name,stage,company_id,department_id,sales_order_number,production_po_number,import_po_number')))
+    .select('id,name,stage,status,company_id,department_id,sales_order_number,production_po_number,import_po_number')))
 }
 
-// Same as SQL `stage not in (...)`: a program without a stage is not open.
+// A program without a stage is open: the Pipeline shows it in the first stage.
 function isOpenProgram(program) {
-  return program.stage != null && !['CLOSED', 'SHIPPED'].includes(program.stage)
+  return !['CLOSED', 'SHIPPED'].includes(program.stage)
+}
+
+// Removing a program archives it and leaves its stage alone. It must never
+// collect new mail.
+function isArchivedProgram(program) {
+  return program.status === 'archived'
 }
 
 // Department id -> the customer it belongs to.
@@ -488,7 +497,7 @@ async function routeSharedDomainEmail({ sharedDomain, domains, addresses, displa
   // Match across all companies before picking one. Otherwise a reference shared
   // with another company or a second reference naming it would be hidden.
   const { poNumbers, soNumbers } = extractOrderNumbers(searchText)
-  const exactPrograms = programs.flatMap((row) => {
+  const exactPrograms = programs.filter((row) => !isArchivedProgram(row)).flatMap((row) => {
     if (poNumbers.includes(String(row.production_po_number ?? '').toUpperCase()) ||
       poNumbers.includes(String(row.import_po_number ?? '').toUpperCase())) return [{ row, method: 'PO_NUMBER' }]
     if (soNumbers.includes(String(row.sales_order_number ?? '').toUpperCase())) {
@@ -528,27 +537,33 @@ async function findDepartment(retailer, addresses) {
   return deptIds.size === 1 ? [...deptIds][0] : null
 }
 
-export async function matchOpportunity({ retailer, department, searchText }) {
-  const { soNumbers, poNumbers } = extractOrderNumbers(searchText, await orderPatternsFor(retailer), retailer)
+// Finds the program a message identifies: by PO number, then sales-order number,
+// then its full name in the subject. `from` says where the evidence was found.
+// It never judges who sent the message.
+export async function matchOpportunity({ retailer, department, subject, bodyText }) {
+  const patterns = await orderPatternsFor(retailer)
+  const all = extractOrderNumbers(`${subject || ''} ${bodyText || ''}`, patterns, retailer)
+  const inSubject = all.poNumbers.length || all.soNumbers.length
+    ? extractOrderNumbers(subject, patterns, retailer)
+    : all
+  const found = (method, program, from) =>
+    ({ method, from, row: { id: program.id, retailer: program.company_id, department: program.department_id } })
+
   // Every program is in play when no customer is known.
-  const programs = (await allPrograms()).filter((r) => !retailer || r.company_id === retailer)
-  for (const po of poNumbers) {
+  const programs = (await allPrograms()).filter((r) => !isArchivedProgram(r) && (!retailer || r.company_id === retailer))
+  for (const po of new Set([...inSubject.poNumbers, ...all.poNumbers])) {
     const rows = programs.filter((r) => r.production_po_number === po || r.import_po_number === po)
-    if (rows.length === 1) return { method: 'PO_NUMBER', row: { id: rows[0].id, retailer: rows[0].company_id, department: rows[0].department_id } }
+    if (rows.length === 1) return found('PO_NUMBER', rows[0], inSubject.poNumbers.includes(po) ? 'subject' : 'body')
   }
 
-  const activeRows = programs.filter(isOpenProgram)
-  const lowerNumbers = soNumbers.map((x) => x.toLowerCase())
-  const so = activeRows.find((r) => r.sales_order_number && lowerNumbers.includes(String(r.sales_order_number).toLowerCase()))
-  if (so) return { method: 'SALES_ORDER_NUMBER', row: { id: so.id, retailer: so.company_id, department: so.department_id } }
+  const openPrograms = programs.filter(isOpenProgram)
+  for (const [from, { soNumbers }] of /** @type {const} */ ([['subject', inSubject], ['body', all]])) {
+    const so = openPrograms.find((r) => r.sales_order_number && soNumbers.includes(String(r.sales_order_number).toUpperCase()))
+    if (so) return found('SALES_ORDER_NUMBER', so, from)
+  }
 
-  // fix_bugs.md G: the PO term of this Math.max scored the whole email text
-  // against a 5-12 digit PO number (arguments inverted), i.e. ~0 always, and
-  // exact PO matching already runs earlier in matchOpportunity. The dead term
-  // is removed with no behavior change; fuzzy PO matching stays off pending a
-  // real owner decision to introduce it properly.
-  const fuzzy = pickUniqueBest(activeRows.map((r) => ({ row: r, score: fuzzyScore(searchText, r.name) })), 0.72)
-  if (fuzzy) return { method: department ? 'OPPORTUNITY_FUZZY_DEPARTMENT' : 'OPPORTUNITY_FUZZY', row: { id: fuzzy.id, retailer: fuzzy.company_id, department: fuzzy.department_id } }
+  const named = openPrograms.filter((r) => subjectNamesProgram(subject, r.name))
+  if (named.length === 1) return found(department ? 'OPPORTUNITY_FUZZY_DEPARTMENT' : 'OPPORTUNITY_FUZZY', named[0], 'subject')
   return null
 }
 
@@ -934,7 +949,7 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   }
 
   const department = await findDepartment(retailer, allAddresses)
-  const opportunity = await matchOpportunity({ retailer, department, searchText })
+  const opportunity = await matchOpportunity({ retailer, department, subject, bodyText })
   if (opportunity) {
     return {
       routing_status: 'ROUTED',
@@ -954,7 +969,7 @@ export async function routeEmail({ subject, bodyText, addresses, displayNames = 
   const aiRetailer = allowAi ? await scaledownRetailerFallback({ subject, bodyText, addresses: allAddresses }) : null
   if (aiRetailer) {
     const aiDepartment = await findDepartment(aiRetailer, allAddresses)
-    const aiOpportunity = await matchOpportunity({ retailer: aiRetailer, department: aiDepartment, searchText })
+    const aiOpportunity = await matchOpportunity({ retailer: aiRetailer, department: aiDepartment, subject, bodyText })
     if (aiOpportunity) return { routing_status: 'ROUTED', routing_method: 'AI_ROUTER', opportunity: aiOpportunity.row.id, retailer: aiOpportunity.row.retailer || aiRetailer, department: aiOpportunity.row.department || null }
     if (aiDepartment) return { routing_status: 'COMPANY_DEPT', routing_method: 'AI_ROUTER', retailer: aiRetailer, department: aiDepartment }
     return { routing_status: 'COMPANY_ONLY', routing_method: 'AI_ROUTER', retailer: aiRetailer }
