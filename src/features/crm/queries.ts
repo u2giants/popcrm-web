@@ -39,7 +39,10 @@ import {
   previewCustomerMerge,
   fetchIngestedDomains,
   fetchCustomerIngestedDomains,
+  decideMeeting,
   fetchMeetingNotes,
+  fetchUnsureMeetings,
+  type MeetingDecision,
   fetchNotes,
   fetchOpportunities,
   fetchOverviewCounts,
@@ -392,6 +395,11 @@ export function useDecideEmailSuggestionMutation() {
 
 export function useMeetingsQuery(limit = -1) {
   return useQuery({ queryKey: crmKeys.meetings(limit), queryFn: () => fetchMeetingNotes(limit), ...crmQueryDefaults, refetchInterval: 90_000 })
+}
+
+/** Meetings that wait for a person to say keep or leave out (issue #178). */
+export function useUnsureMeetingsQuery() {
+  return useQuery({ queryKey: crmKeys.unsureMeetings(), queryFn: fetchUnsureMeetings, ...crmQueryDefaults })
 }
 
 export function useIgnoreRulesQuery() {
@@ -805,6 +813,14 @@ export function useUpdateMeetingMutation() {
     onMutate: async ({ id, display }) =>
       display && optimisticUpdate<CrmMeetingNote>(queryClient, [crmFamilies.meetings], id, display),
     onError: (_error, _vars, undo) => undo?.(),
+    onSettled: () => refreshAfter(queryClient, 'meeting'),
+  })
+}
+
+export function useDecideMeetingMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ meetingId, verdict }: { meetingId: string; verdict: MeetingDecision }) => decideMeeting(meetingId, verdict),
     onSettled: () => refreshAfter(queryClient, 'meeting'),
   })
 }

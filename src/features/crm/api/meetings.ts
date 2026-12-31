@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { CrmMeetingNote } from '@/lib/types'
+import { buildCrmWorkerUrl } from '@/lib/workerUrl'
 import { requireId, type ViewRow, rel, fetchRows, optionalRelId, guardWrite } from './client'
 
 const toMeeting = (r: ViewRow<'crm_meeting_list'>): CrmMeetingNote => ({
@@ -36,6 +37,42 @@ export async function updateMeetingNote(id: string, values: Partial<CrmMeetingNo
     contact_id: optionalRelId(values.contact),
   }).eq('id', id).select('id')
   await guardWrite('meeting_note', 'updated', query)
+}
+
+/** A meeting that is not in the CRM until a person decides (issue #178). */
+export interface UnsureMeeting {
+  id: string
+  title: string | null
+  date: string | null
+  participants: string
+  reason: string
+}
+
+export type MeetingDecision = 'keep' | 'leave_out'
+
+// The worker answers this, not the database: the title, date and participants
+// are only in Fireflies, and only the worker can read it.
+async function unsureMeetingsRequest(answer?: { meetingId: string; verdict: MeetingDecision }): Promise<Response> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  const response = await fetch(buildCrmWorkerUrl('/s/unsure-meetings'), {
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    signal: AbortSignal.timeout(60_000),
+    ...(answer ? { method: 'POST', body: JSON.stringify(answer) } : {}),
+  })
+  if (response.status === 409) throw new Error('Somebody has already decided about this meeting.')
+  if (response.status === 403) throw new Error('Your account may not decide about meetings.')
+  if (!response.ok) throw new Error(`The unsure meetings request failed: ${response.status}`)
+  return response
+}
+
+/** The newest ones, and how many there are in all. */
+export async function fetchUnsureMeetings() {
+  return (await unsureMeetingsRequest()).json() as Promise<{ total: number; meetings: UnsureMeeting[] }>
+}
+
+export async function decideMeeting(meetingId: string, verdict: MeetingDecision): Promise<void> {
+  await unsureMeetingsRequest({ meetingId, verdict })
 }
 
 // Meeting notes have no inbound references, so removing one is a hard delete.
