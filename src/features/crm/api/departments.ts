@@ -87,7 +87,10 @@ export function departmentUseSummary(counts: DepartmentReferenceCounts): string 
 /** The counts the database sends with its refusal, or null when they cannot be read. */
 function departmentCounts(details: string): DepartmentReferenceCounts | null {
   try {
-    const raw = jsonObject(JSON.parse(details))
+    const parsed: unknown = JSON.parse(details)
+    const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {}
     const keys = Object.keys(DEPARTMENT_REFERENCE_LABELS) as (keyof DepartmentReferenceCounts)[]
     return Object.fromEntries(keys.map((key) => [key, count(raw[key])])) as DepartmentReferenceCounts
   } catch {

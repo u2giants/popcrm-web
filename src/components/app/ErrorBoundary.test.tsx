@@ -7,12 +7,12 @@
  * recovers, and that chunk-load failures after a deploy offer "Reload to update".
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { ErrorBoundary } from './ErrorBoundary'
 
 // React logs every caught render error through console.error. Route the calls
 // through a spy (we assert the logError line) so the test output stays clean.
-let consoleError: ReturnType<typeof vi.spyOn>
+let consoleError: MockInstance<typeof console.error>
 
 beforeEach(() => {
   consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})

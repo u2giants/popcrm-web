@@ -110,9 +110,10 @@ describe('DataAdmin division rename (issue #62)', () => {
     const { invalidateSpy } = renderPage()
     armRename()
     fireEvent.click(screen.getByRole('button', { name: 'Rename division' }))
+    const offlineDescription: unknown = expect.stringContaining('rpc offline')
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith(
       'Could not rename division',
-      expect.objectContaining({ description: expect.stringContaining('rpc offline') }),
+      expect.objectContaining({ description: offlineDescription }),
     ))
     expect(toasts.success).not.toHaveBeenCalled()
     expect((screen.getByPlaceholderText('Clean division name') as HTMLInputElement).value).toBe('Modern')

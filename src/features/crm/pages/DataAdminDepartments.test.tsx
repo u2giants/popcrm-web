@@ -12,12 +12,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrmDepartment, Retailer } from '@/lib/types'
-import { supabase } from '@/lib/supabase'
 import { crmKeys } from '@/features/crm/queries'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
 vi.mock('sonner', () => ({ toast: toasts }))
-vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+vi.mock('@/lib/supabase', () => ({ supabase: { schema: () => ({ rpc }) } }))
 
 const departments: CrmDepartment[] = [
   { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: null, primary_buyer: null },
@@ -54,16 +53,16 @@ vi.mock('@/features/crm/api', async (importOriginal) => ({
 }))
 
 const commands: [string, unknown][] = []
+let databaseError: unknown
+
+function rpc(name: string, args: unknown) {
+  commands.push([name, args])
+  return Promise.resolve({ data: null, error: databaseError })
+}
 
 function databaseAnswers(error: unknown) {
   commands.length = 0
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ;(supabase as any).schema = () => ({
-    rpc: (name: string, args: unknown) => {
-      commands.push([name, args])
-      return Promise.resolve({ data: null, error })
-    },
-  })
+  databaseError = error
 }
 
 const inUse = (counts: object) => ({

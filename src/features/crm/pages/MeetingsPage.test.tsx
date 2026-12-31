@@ -59,7 +59,7 @@ const buyers: CrmContact[] = []
 let contactsQuery: { data?: CrmContact[]; isPending: boolean; isError?: boolean } = { data: buyers, isPending: false }
 
 // Only the save call is faked, so the real hook shows and undoes the edit (#113).
-const mutateAsync = vi.fn()
+const mutateAsync = vi.fn<(edit: { id: string; values: Partial<CrmMeetingNote> }) => Promise<void>>()
 vi.mock('@/features/crm/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/crm/api')>()),
   updateMeetingNote: (id: string, values: Partial<CrmMeetingNote>) => mutateAsync({ id, values }),

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { itemAt } from '@/test/itemAt'
+import type { Database } from '@/lib/database.types'
 
 // Issue #39: clearing a contact's email, phone or job title must be an
 // explicit instruction. These tests pin the p_clear_* flags updateContact sends,
@@ -7,7 +8,8 @@ import { itemAt } from '@/test/itemAt'
 // the flags everywhere the api schema is served, so there is no retry without
 // them and no save that quietly skips a clear.
 
-const rpc = vi.fn()
+type UpdateContactArgs = Database['api']['Functions']['crm_update_contact']['Args']
+const rpc = vi.fn<(name: string, args: UpdateContactArgs) => Promise<{ data: null; error: unknown }>>()
 
 // Records each contact read as [view, column, value].
 const reads: unknown[][] = []
