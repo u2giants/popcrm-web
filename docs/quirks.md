@@ -553,8 +553,8 @@ was fixed, a timer job
 Future sessions should:
 A missing meeting is often correct: only some people's meetings go in. Check who
 owns it against the [setting](configuration.md#whose-meetings-go-into-the-crm),
-and look for `fireflies_meeting_refused` and `fireflies_meetings_missing` in the
-logs. Then check CRM row dates, the logs of `popcrm-worker` in Coolify,
+look under **Meetings → Unsure**, and look for `fireflies_meeting_refused`,
+`fireflies_meeting_not_kept` and `fireflies_meetings_missing` in the logs. Then check CRM row dates, the logs of `popcrm-worker` in Coolify,
 proxy logs, and the Fireflies dashboard webhook configuration before debugging
 the frontend. Do not assume a green Fireflies badge means notes are ingesting.
 

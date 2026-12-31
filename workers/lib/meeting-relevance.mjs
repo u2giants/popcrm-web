@@ -8,8 +8,9 @@
 // the AI may only pick one of the reasons below, not write its own.
 
 export const FEW_WORDS = 120
-// About 8,000 spoken words. What a meeting is about shows well before that.
-const MAX_TRANSCRIPT_CHARS = 40_000
+// About 40,000 spoken words, or five hours. The longest of the first 105
+// meetings was 128,000 characters.
+const MAX_TRANSCRIPT_CHARS = 200_000
 
 // What the AI may answer, and what each answer means for the CRM. To change
 // what goes in, change the verdict here. The AI takes the first kind that fits,
@@ -67,8 +68,11 @@ export function spokenWords(transcript) {
   return transcript.sentences.reduce((count, { text }) => count + (String(text || '').match(/\S+/g)?.length || 0), 0)
 }
 
+const spokenText = (transcript) => transcript.sentences
+  .map(({ speaker_name: who, text }) => `${who || 'Speaker'}: ${text || ''}`).join('\n')
+
 export function relevanceMessages(transcript) {
-  const said = transcript.sentences.map(({ speaker_name: who, text }) => `${who || 'Speaker'}: ${text || ''}`).join('\n')
+  const said = spokenText(transcript)
   const data = {
     title: transcript.title || '',
     summary: transcript.summary?.overview || '',
@@ -90,12 +94,18 @@ export async function judgeMeeting(transcript, ask) {
   let answer
   try { answer = JSON.parse(String(content).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')) } catch { /* reported below */ }
   const isKind = (kind) => typeof kind === 'string' && Object.hasOwn(MEETING_KINDS, kind)
-  if (!isKind(answer?.kind) || !(answer.also === null || isKind(answer.also))) {
+  // The AI sometimes writes the word "null" for "no other kind".
+  const also = answer?.also === 'null' ? null : answer?.also
+  if (!isKind(answer?.kind) || !(also === null || isKind(also))) {
     throw new Error('meeting judgment: the AI gave no usable answer')
   }
   const { verdict, reason } = MEETING_KINDS[answer.kind]
-  const other = answer.also && MEETING_KINDS[answer.also]
+  const other = also && MEETING_KINDS[also]
   if (verdict === 'keep' && other?.holds) return { verdict: 'unsure', reason: `Also: ${other.reason}`, decidedBy: model }
+  // What was cut off was never read, so it may be the part that matters.
+  if (verdict === 'leave_out' && spokenText(transcript).length > MAX_TRANSCRIPT_CHARS) {
+    return { verdict: 'unsure', reason: `Too long to read whole. First part: ${reason}`, decidedBy: model }
+  }
   return { verdict, reason, decidedBy: model }
 }
 

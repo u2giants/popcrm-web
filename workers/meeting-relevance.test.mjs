@@ -69,9 +69,22 @@ describe('is a meeting worth having in the CRM', () => {
   })
 
   it('cuts a very long transcript and says so', () => {
-    const data = JSON.parse(relevanceMessages(meeting({ sentences: talk(20_000) }))[1].content)
-    expect(data.transcript).toHaveLength(40_000)
+    const data = JSON.parse(relevanceMessages(meeting({ sentences: talk(50_000) }))[1].content)
+    expect(data.transcript).toHaveLength(200_000)
     expect(data.transcriptIsCut).toBe(true)
+  })
+
+  it('leaves the choice to a person when a cut transcript would be left out', async () => {
+    const long = meeting({ sentences: talk(50_000) })
+    const out = await judgeMeeting(long, answer('company_running'))
+    expect(out).toMatchObject({ verdict: 'unsure', decidedBy: 'test-model' })
+    expect(out.reason).toContain(MEETING_KINDS.company_running.reason)
+    expect(out.reason.length).toBeLessThanOrEqual(200)
+    expect((await judgeMeeting(long, answer('customer_buyer_program'))).verdict).toBe('keep')
+  })
+
+  it('reads the word "null" as no other kind', async () => {
+    expect((await judgeMeeting(meeting(), answer('customer_buyer_program', 'null'))).verdict).toBe('keep')
   })
 
   it('keeps every reason short enough to store', () => {

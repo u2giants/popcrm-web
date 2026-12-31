@@ -24,6 +24,7 @@ const ENV = {
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_SECRET_KEY: 'test-only-service-key',
   FIREFLIES_API_KEY: 'test-only-fireflies-key',
+  OPENAI_API_KEY: 'test-only-openai-key',
 }
 
 const MEETING = 'transcript-1'
@@ -39,14 +40,23 @@ const createFakeSupabase = ({ tables = {} } = {}) => createEmptyFake({
 
 // What Fireflies answers per meeting; webhookPayload adds the meeting it makes.
 const upstream = new Map()
-const firefliesFetch = async (_url, init) => {
+// What the AI answers when it judges a meeting. Each test starts with keep.
+const KEEP = '{"kind":"customer_buyer_program","also":null}'
+const judge = vi.fn()
+const firefliesFetch = async (url, init) => {
+  if (!String(url).includes('fireflies')) {
+    return new Response(JSON.stringify({ choices: [{ message: { content: judge(JSON.parse(init.body)) } }] }), { status: 200 })
+  }
   const { transcriptId } = JSON.parse(init.body).variables
   const data = transcriptId
     ? { transcript: upstream.get(transcriptId) ?? null }
     : { transcripts: [...upstream.values()] }
   return new Response(JSON.stringify({ data }), { status: 200 })
 }
-beforeEach(() => upstream.clear())
+beforeEach(() => {
+  upstream.clear()
+  judge.mockReset().mockReturnValue(KEEP)
+})
 const initialize = (fake, env = ENV) => initializeRuntime(env, { supabaseClient: fake, fetch: firefliesFetch })
 
 function webhookPayload(meetingId = MEETING, participants = ['Buyer One <buyer@acme.example>']) {
@@ -59,6 +69,7 @@ function webhookPayload(meetingId = MEETING, participants = ['Buyer One <buyer@a
       participants,
       organizer_email: 'organizer@popcre.com',
       summary: { action_items: ['follow up'], overview: 'Quarterly line review.' },
+      sentences: [{ speaker_name: 'Sam', text: 'canvas '.repeat(200) }],
     },
   }
   upstream.set(meetingId, { ...payload.transcript, user: { email: 'organizer@popcre.com' } })
@@ -561,7 +572,7 @@ describe('importing one meeting by id (#102)', () => {
   const answer = (body) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }))
   const found = () => {
     webhookPayload()
-    return answer({ data: { transcript: upstream.get(MEETING) } })
+    return answer({ data: { transcript: upstream.get(MEETING) }, choices: [{ message: { content: KEEP } }] })
   }
 
   it('fetches the meeting, saves it once, and leaves it alone when repeated', async () => {
@@ -693,6 +704,41 @@ describe('whose meetings go in (#178)', () => {
     expect(meetingNotes(fake).map((note) => note.fireflies_transcript_id)).toEqual(['unsent'])
     expect(parkedRetries(fake)).toEqual([])
     expect(logged('fireflies_meetings_missing')).toHaveLength(1)
+  })
+
+  it('judges a meeting once, and imports only a kept one', async () => {
+    const fake = setup()
+    judge.mockReturnValueOnce('{"kind":"company_running","also":null}')
+    await deliver(recordedBy('accounts', 'organizer@popcre.com'))
+    await deliver(recordedBy('accounts', 'organizer@popcre.com'))
+    await deliver(recordedBy('silent', 'organizer@popcre.com', { sentences: [] }))
+    await deliver(recordedBy('customer', 'organizer@popcre.com'))
+    await deliver(recordedBy('theirs', 'colleague@popcre.com'))
+
+    expect(meetingNotes(fake).map((note) => note.fireflies_transcript_id)).toEqual(['customer'])
+    expect(parkedRetries(fake)).toEqual([])
+    // The colleague's meeting is refused first, so it never reaches the AI.
+    expect(judge).toHaveBeenCalledTimes(2)
+    expect(fake.rows.get('crm.meeting_judgment').map((row) => [row.meeting_id, row.verdict])).toEqual([
+      ['accounts', 'leave_out'], ['silent', 'leave_out'], ['customer', 'keep'],
+    ])
+    expect(logged('fireflies_meeting_not_kept')).toHaveLength(3)
+    expect(JSON.stringify([logSpy.mock.calls, fake.rows.get('crm.meeting_judgment')])).not.toMatch(/Line review|canvas/)
+  })
+
+  it.each([
+    ['the AI gives no usable answer', () => judge.mockReturnValueOnce('not sure')],
+    ['the verdict cannot be saved', (fake) => fake.failNext('crm', 'meeting_judgment', 'offline', { op: 'upsert' })],
+  ])('imports nothing and tries again when %s', async (_case, fail) => {
+    const fake = setup()
+    fail(fake)
+    await expect(deliver(recordedBy(MEETING, 'organizer@popcre.com'))).rejects.toThrow('meeting judgment')
+    expect(meetingNotes(fake)).toEqual([])
+    expect(fake.rows.get('crm.meeting_judgment') ?? []).toEqual([])
+    expect(parkedRetries(fake)).toHaveLength(1)
+
+    expect((await drainFirefliesRetries({ now: later() })).recovered).toBe(1)
+    expect(meetingNotes(fake)).toHaveLength(1)
   })
 
   it('a failed search is reported and does not stop the job', async () => {

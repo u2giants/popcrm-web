@@ -259,6 +259,29 @@ A meeting outside the rule is dropped and logged as `fireflies_meeting_refused`
 with the reason `not_listed` or `owner_unknown`. Meetings that were already in
 the CRM stay.
 
+An allowed meeting is then judged once, on whether it adds anything to the CRM
+(`workers/lib/meeting-relevance.mjs`). A recording with 120 spoken words or fewer
+is left out. Otherwise the AI reads the transcript and picks one fixed kind of
+meeting, and the kind decides:
+
+| Verdict | What happens |
+|---|---|
+| `keep` | it is imported |
+| `leave_out` | it is not imported |
+| `unsure` | it is not imported, and waits under **Meetings → Unsure** for a person to say keep or leave out |
+
+The verdict is kept in `crm.meeting_judgment`, without any meeting content, so a
+judged meeting is never judged again or reported as missing. It also means that a
+meeting somebody deletes from the CRM does not come back. A meeting that is not
+kept is logged as `fireflies_meeting_not_kept`. If the AI fails, nothing is
+imported and the delivery is tried again. The model is the one set for
+`fireflies_routing_model` in Central Admin. To change which kinds go in, change
+the verdict in `MEETING_KINDS`.
+
+The Unsure list is served by the worker at `/s/unsure-meetings`, because the
+title, date and participants are only in Fireflies. Everybody with CRM access can
+see it; the roles that may change a meeting can decide.
+
 ### GitHub Actions secrets (CI/CD only)
 
 - `COOLIFY_BASE_URL` — `https://coolify.designflow.app`
