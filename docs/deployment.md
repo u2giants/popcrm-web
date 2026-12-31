@@ -140,27 +140,24 @@ correct, not a failed release: compare it with the last commit that released.
 
 ## Host workers
 
-POP CRM also owns host-side maintenance workers for the shared Supabase backend:
+The five scheduled jobs run in separate containers from the released
+`ghcr.io/u2giants/popcrm-worker` image. For each run, the service calls
+`/usr/local/bin/popcrm-worker-job`, which uses the exact image running in the
+healthy Coolify app `popcrm-worker`. The
+[`u2giants/ansible` role `popcrm_worker_jobs`](https://github.com/u2giants/ansible/tree/main/roles/popcrm_worker_jobs)
+owns the service units and launcher. This repo owns the [timer units](../systemd/README.md).
 
-| Runtime | Owner/path | Schedule |
-|---|---|---|
-| Outlook ingest | `systemd/popcrm-outlook-ingest.*` -> `workers/crm-worker-supabase.mjs outlook-ingest` | every 15 minutes |
-| Email reroute | `systemd/popcrm-reroute.*` -> `workers/crm-worker-supabase.mjs reroute` | every 6 hours |
-| Contact sync | `systemd/popcrm-contact-sync.*` -> `workers/crm-worker-supabase.mjs contact-sync` | daily |
-| Opportunity summaries | `systemd/popcrm-summarize.*` -> `workers/crm-worker-supabase.mjs summarize` | every 6 hours |
-| Ignore-rule sweep | `systemd/popcrm-apply-ignore-rules.*` -> `workers/crm-worker-supabase.mjs apply-ignore-rules` | every 6 hours |
-| Meetings (Fireflies webhook) and Ask AI | Coolify app `popcrm-worker` -> `workers/crm-worker-supabase.mjs fireflies-server`; see [below](#the-meetings-service-popcrm-worker) | always on |
-
-The five scheduled jobs still run from the server folder `/worksp/popcrm-web`,
-which follows `main`, until step 6 of
-[issue 102](https://github.com/u2giants/popcrm-web/issues/102) moves them to the
-released image. The meetings service no longer uses that folder.
+| Scheduled job | Timer in `systemd/` | Schedule | `TimeoutStartSec` |
+|---|---|---|---|
+| Outlook ingest (`outlook-ingest`) | `popcrm-outlook-ingest.timer` | every 15 minutes | 10 minutes |
+| Email reroute (`reroute`) | `popcrm-reroute.timer` | every 6 hours | 3 hours |
+| Contact sync (`contact-sync`) | `popcrm-contact-sync.timer` | daily | 20 minutes |
+| Opportunity summaries (`summarize`) | `popcrm-summarize.timer` | every 6 hours | 30 minutes |
+| Ignore-rule sweep (`apply-ignore-rules`) | `popcrm-apply-ignore-rules.timer` | every 6 hours | 20 minutes |
 
 Each scheduled one-shot unit has a `TimeoutStartSec` ceiling so a stuck network
-call or process cannot occupy the service forever. The checked-in ceilings are
-10 minutes for Outlook ingest, 3 hours for reroute, 20 minutes for contact
-sync, 30 minutes for summaries, and 20 minutes for ignore-rule sweeps. These
-allow substantial headroom over the read-only production observations on
+call or process cannot occupy the service forever. The ceilings allow
+substantial headroom over the read-only production observations on
 2026-08-10: under one second, 3 minutes 12 seconds, 8 seconds, 1 second, and
 1 second respectively. Reroute later outgrew a 30-minute ceiling when it began
 reading every message; on 2026-12-24 it took 22 to 32 minutes, and the installed

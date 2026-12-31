@@ -428,8 +428,7 @@ triggers link the ingested domain and attach contacts on it.
 
 Future sessions should:
 Never demote mail that already has a company. Keep `NO_CUSTOMER_DOMAIN` as the
-recheck marker; changing it strands earlier skipped mail. Host workers run from
-the canonical checkout, so pull `main` there after worker changes.
+recheck marker; changing it strands earlier skipped mail.
 
 ### Manual email routing survives the 6-hourly reroute sweep (2026-11-18)
 
@@ -548,9 +547,10 @@ upserting into another table, copy that table's unique indexes from
 What changed:
 On 2026-06-26, the active CRM host worker runtime moved into
 `workers/crm-worker-supabase.mjs` in this repo.
-Installed systemd units use the templates in `systemd/`. Since 2026-12-25
-`fireflies-server` runs from the released image as the Coolify app `popcrm-worker`,
-not from a server folder ([details](deployment.md#the-meetings-service-popcrm-worker)).
+The [five scheduled jobs](deployment.md#host-workers) use the exact released
+`ghcr.io/u2giants/popcrm-worker` image running in the Coolify app `popcrm-worker`.
+Ansible's `popcrm_worker_jobs` role owns the service units and launcher.
+This repo owns the [timers](../systemd/README.md) and worker source.
 
 Why:
 The CRM backend source of truth is Supabase.com and canonical schema/docs live in
@@ -685,7 +685,7 @@ server-side truncation.
 
 Fixing the cap made the batch jobs much bigger, and two things had to follow.
 `reroute` now walks ~12.8k messages instead of ~1k and blew through its 30-minute
-`TimeoutStartSec` mid-run (`systemd/popcrm-reroute.service`, now 3h). And
+`TimeoutStartSec` mid-run (now 3h in Ansible's `popcrm_worker_jobs` role). And
 `routeEmail` re-read the ignore rules and the whole customer list *per message*,
 which was invisible at 1k messages and dominant at 12.8k, so reference reads go
 through `cachedReference` with a 60-second TTL. When changing a job's coverage,

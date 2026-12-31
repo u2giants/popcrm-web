@@ -24,8 +24,9 @@ Read the summary; open a document only when it matches your task.
 | [docs/configuration.md](configuration.md) | current | Build-time VITE_* env vars (Supabase URL and publishable key, logo.dev token), where dev and CI store them, and when albert-standards must be updated too. | adding or changing env vars, build args, or runtime settings |
 | [docs/deployment.md](deployment.md) | current | Real deploy path: push to main, GitHub Actions verify/build/publish to GHCR, Coolify pulls; env ownership, rollback by sha tag, SSH break-glass rules. | changing deploy, CI/CD, Docker, nginx, rollback, runtime environment, or GitHub security settings |
 | [docs/development.md](development.md) | current | Local setup and checks: npm scripts, lint (zero warnings), tests, typecheck, the /__charts dev probe, worktree lint workaround, doc-update habits. | setting up locally, running tests/lint/build, or changing dev tooling |
+| [systemd/README.md](../systemd/README.md) | current | Ownership of the five CRM worker timers, service units, and launcher. | changing CRM worker schedules or locating their service units |
 | [use_plm_tables.md](../use_plm_tables.md) | current | Retired CRM rulebook stub pointing to the companywide business-rules map; CRM never owns its own Customer/Licensor/Property definitions. | looking for the old CRM PLM-table rules or use_plm_tables |
-| [workers/README.md](../workers/README.md) | current | Host worker runtime: crm-worker-supabase.mjs entrypoint, systemd popcrm-* units and timers, secrets file, log and run commands, Fireflies container. | changing, running, or debugging host workers or the Fireflies webhook |
+| [workers/README.md](../workers/README.md) | current | CRM worker entrypoint, released image, Ansible services, timers, settings, logs, and Fireflies webhook. | changing, running, or debugging host workers or the Fireflies webhook |
 
 ## spec
 

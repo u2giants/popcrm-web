@@ -194,7 +194,7 @@ this same host, owned by other repos/systems — listed for context):
 | Container/service | Purpose | Managed by | App/project ID | Image/source |
 |---|---|---|---|---|
 | `popcrm-web` (this app) | Frontend SPA via nginx | Coolify | app `a1vb55by4benmh25nd4ga8pt` | `ghcr.io/u2giants/popcrm-web` |
-| POP CRM host workers | Outlook ingest, reroute, contact sync, summaries, ignore rules | host systemd | `systemd/popcrm-*` | `workers/crm-worker-supabase.mjs` |
+| POP CRM host workers | Outlook ingest, reroute, contact sync, summaries, ignore rules | [`u2giants/ansible` role `popcrm_worker_jobs`](https://github.com/u2giants/ansible/tree/main/roles/popcrm_worker_jobs) owns service units and launcher | `systemd/popcrm-*.timer` in this repo | `ghcr.io/u2giants/popcrm-worker` (same image as the live Coolify app) |
 | Supabase | Backend API/Postgres (`qsllyeztdwjgirsysgai.supabase.co`) | Supabase | project `qsllyeztdwjgirsysgai` | shared database |
 | `popcrm-worker` | Meetings (Fireflies webhook), Ask AI, browser error reports | Coolify | app `q22em1knlyspwejtaylgwnc8` | `ghcr.io/u2giants/popcrm-worker` |
 | popcrm-fireflies | Old meetings container: stopped, kept only for switching back, never start it | host Docker | — | — |
