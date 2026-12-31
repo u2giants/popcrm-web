@@ -17,7 +17,6 @@
 // WHERE) still rejects duplicates but cannot be named that way (#129).
 const UNIQUE_INDEXES = {
   'crm.email_message': [
-    { name: 'email_message_external_source_external_id_key', columns: ['external_source', 'external_id'], nullsNotDistinct: true },
     { name: 'crm_email_message_mailbox_internet_id_uidx', columns: ['source_mailbox', 'internet_message_id'] },
   ],
   'crm.meeting_note': [
