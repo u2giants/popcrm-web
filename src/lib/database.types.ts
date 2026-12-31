@@ -665,6 +665,13 @@ export type Database = {
             foreignKeyName: "licensor_approval_thread_opportunity_id_fkey"
             columns: ["opportunity_id"]
             isOneToOne: false
+            referencedRelation: "crm_email_suggestion_list"
+            referencedColumns: ["suggested_opportunity_id"]
+          },
+          {
+            foreignKeyName: "licensor_approval_thread_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
             referencedRelation: "crm_opportunity_list"
             referencedColumns: ["id"]
           },
@@ -1084,6 +1091,13 @@ export type Database = {
             foreignKeyName: "email_message_opportunity_id_fkey"
             columns: ["opportunity_id"]
             isOneToOne: false
+            referencedRelation: "crm_email_suggestion_list"
+            referencedColumns: ["suggested_opportunity_id"]
+          },
+          {
+            foreignKeyName: "email_message_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
             referencedRelation: "crm_opportunity_list"
             referencedColumns: ["id"]
           },
@@ -1110,7 +1124,71 @@ export type Database = {
           suggestion_method: string | null
         }
         ComputedFields: never
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "crm_account_list"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "crm_account_overview"
+            referencedColumns: ["company_id"]
+          },
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "crm_customer_list"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "crm_customer_overview"
+            referencedColumns: ["company_id"]
+          },
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "crm_customer_picker_list"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "dam_customer_list"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_message_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "pm_customer_list"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_message_department_id_fkey"
+            columns: ["department_id"]
+            isOneToOne: false
+            referencedRelation: "crm_department_list"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunity_department_id_fkey"
+            columns: ["suggested_department_id"]
+            isOneToOne: false
+            referencedRelation: "crm_department_list"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       crm_factory_picker_list: {
         Row: {
@@ -1415,6 +1493,13 @@ export type Database = {
             foreignKeyName: "note_opportunity_id_fkey"
             columns: ["opportunity_id"]
             isOneToOne: false
+            referencedRelation: "crm_email_suggestion_list"
+            referencedColumns: ["suggested_opportunity_id"]
+          },
+          {
+            foreignKeyName: "note_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
             referencedRelation: "crm_opportunity_list"
             referencedColumns: ["id"]
           },
@@ -1639,6 +1724,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "crm_department_list"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "crm_email_suggestion_list"
+            referencedColumns: ["suggested_opportunity_id"]
           },
           {
             foreignKeyName: "task_opportunity_id_fkey"
@@ -3903,6 +3995,18 @@ export type Database = {
         Returns: Json
       }
       import_sabr_catalog: { Args: { p_capture: Json }; Returns: Json }
+      merch_value_tree: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          category: string
+          code: string
+          division: string
+          items: number
+          mg_type: string
+          name: string
+          parent: string
+        }[]
+      }
       mg06_site_path: {
         Args: { p_licensor_site: string; p_property_id: string }
         Returns: {
@@ -9992,6 +10096,13 @@ export type Database = {
             referencedRelation: "opportunity"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "email_message_suggested_opportunity_id_fkey"
+            columns: ["suggested_opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity"
+            referencedColumns: ["id"]
+          },
         ]
       }
       factory_ext: {
@@ -10219,6 +10330,31 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      meeting_judgment: {
+        Row: {
+          decided_at: string
+          decided_by: string
+          meeting_id: string
+          reason: string
+          verdict: string
+        }
+        ComputedFields: never
+        Insert: {
+          decided_at?: string
+          decided_by: string
+          meeting_id: string
+          reason: string
+          verdict: string
+        }
+        Update: {
+          decided_at?: string
+          decided_by?: string
+          meeting_id?: string
+          reason?: string
+          verdict?: string
+        }
+        Relationships: []
       }
       meeting_note: {
         Row: {
