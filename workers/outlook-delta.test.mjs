@@ -387,26 +387,31 @@ describe('Outlook duplicate check', () => {
     rmSync(stateDir, { recursive: true, force: true })
   })
 
-  const mail = (id) => ({ id, subject: 'Test', body: { content: '' }, from: { emailAddress: { address: 'someone@unknown.example' } } })
+  const mail = (id, over = {}) => ({ id, subject: 'Test', body: { content: '' }, from: { emailAddress: { address: 'someone@unknown.example' } }, ...over })
 
   // Runs the whole import job over one page of messages.
-  async function importMail(stored, messages) {
+  async function importMail(stored, messages, mailbox = 'mailbox@popcre.example') {
     const fake = createFakeSupabase({ tables: { 'crm.email_message': stored } })
     const saveCursor = vi.fn(async () => ({ advanced: true, version: 'v1' }))
+    const loadCursor = vi.fn(async () => null)
+    const fetched = []
     const error = await main(['node', 'worker', 'outlook-ingest'], {
       SUPABASE_URL: 'https://example.supabase.co',
       SUPABASE_SECRET_KEY: 'test-only-key',
       AZURE_TENANT_ID: 'tenant',
       AZURE_CLIENT_ID: 'client',
       AZURE_CLIENT_SECRET: 'test-only-secret',
-      OUTLOOK_MAILBOXES: 'mailbox@popcre.example',
+      OUTLOOK_MAILBOXES: mailbox,
       OUTLOOK_QUARANTINE_FILE: join(stateDir, 'quarantine.json'),
     }, {
       supabaseClient: fake,
-      fetch: async (url) => new Response(JSON.stringify(String(url).includes('/oauth2/')
-        ? { access_token: 'test-only-token' }
-        : { value: messages, '@odata.deltaLink': graph('final') })),
-      graphCursorStore: { load: async () => null, save: saveCursor },
+      fetch: async (url) => {
+        fetched.push(String(url))
+        return new Response(JSON.stringify(String(url).includes('/oauth2/')
+          ? { access_token: 'test-only-token' }
+          : { value: messages, '@odata.deltaLink': graph('final') }))
+      },
+      graphCursorStore: { load: loadCursor, save: saveCursor },
     }).then(() => null, (caught) => caught)
     const checks = fake.calls.filter((call) => call.table === 'email_message' && call.op === 'select'
       && call.filters.some(([, column]) => column === 'external_id' || column === 'outlook_message_id'))
@@ -417,6 +422,8 @@ describe('Outlook duplicate check', () => {
     return {
       error,
       saveCursor,
+      loadCursor,
+      fetched,
       checks,
       rows: fake.rows.get('crm.email_message'),
       done: lines.find((line) => line.event === 'outlook_mailbox_done'),
@@ -446,6 +453,65 @@ describe('Outlook duplicate check', () => {
     expect(error).toBeNull()
     expect(done).toMatchObject({ created: 1, duplicate: 0 })
     expect(rows).toHaveLength(2)
+  })
+
+  // #143: a message gets a new Outlook id when it changes folder.
+  const filed = {
+    id: 'row-1', external_source: 'outlook', external_id: 'm-1', outlook_message_id: 'm-1',
+    source_mailbox: 'mailbox@popcre.example', internet_message_id: '<a@mail.example>',
+    company_id: 'customer-1', opportunity_id: 'program-1', routing_status: 'ROUTED', routing_method: 'MANUAL',
+    suggestion_state: 'DECLINED',
+  }
+
+  it('does not store a moved message twice', async () => {
+    const { error, rows, done } = await importMail([filed], [mail('m-2', { internetMessageId: '<a@mail.example>' })])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 0, duplicate: 1 })
+    expect(rows).toEqual([{ ...filed, external_id: 'm-2', outlook_message_id: 'm-2' }])
+  })
+
+  it('still treats a known Outlook id as a duplicate', async () => {
+    const older = { ...filed, source_mailbox: null, internet_message_id: null }
+    const same = { internetMessageId: '<a@mail.example>' }
+    // The older record is filled in on the reread, so its next move is recognised.
+    const { error, rows, done } = await importMail([older], [mail('m-1', same), mail('m-2', same)])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 0, duplicate: 2 })
+    expect(rows).toEqual([{ ...filed, external_id: 'm-2', outlook_message_id: 'm-2' }])
+  })
+
+  it('stores a message without an internet id', async () => {
+    const { error, rows, done } = await importMail([], [mail('m-1'), mail('m-2', { internetMessageId: '' })])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 2, duplicate: 0 })
+    expect(rows.map((row) => row.internet_message_id)).toEqual([null, null])
+  })
+
+  it('keeps one record per mailbox', async () => {
+    const { error, rows, done } = await importMail([filed], [mail('m-2', { internetMessageId: '<a@mail.example>' })], 'other@popcre.example')
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 1, duplicate: 0 })
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toEqual(filed)
+    expect(rows[1]).toMatchObject({ source_mailbox: 'other@popcre.example', internet_message_id: '<a@mail.example>' })
+  })
+
+  it('keeps two different messages sent in the same second', async () => {
+    const receivedDateTime = '2026-12-31T15:00:00Z'
+    const { error, rows, done } = await importMail([], [
+      mail('m-1', { internetMessageId: '<a@mail.example>', receivedDateTime }),
+      mail('m-2', { internetMessageId: '<b@mail.example>', receivedDateTime }),
+    ])
+    expect(error).toBeNull()
+    expect(done).toMatchObject({ created: 2, duplicate: 0 })
+    expect(rows).toHaveLength(2)
+  })
+
+  it('asks for the permanent id under a fresh progress marker', async () => {
+    const { fetched, loadCursor } = await importMail([], [])
+    expect(fetched.find((url) => url.includes('/messages/delta?'))).toMatch(/[$]select=[^&]*\binternetMessageId\b/)
+    // A link saved before #143 would keep leaving the permanent id out.
+    expect(loadCursor).toHaveBeenCalledWith('outlook-ingest:v2:mailbox@popcre.example')
   })
 
   it('rejects a message without an id', async () => {

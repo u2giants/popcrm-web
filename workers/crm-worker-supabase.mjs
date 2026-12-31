@@ -73,6 +73,7 @@ import { createProviderRegistry, reportProviderFailure } from './lib/provider-re
 import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
 import { errorFields, log, logCrash, setLogJob } from './lib/log.mjs'
 import { extractOrderNumbers } from './lib/order-patterns.mjs'
+import { isStoredOutlookMessage, outlookIdentity } from './lib/outlook-identity.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
 let SUPABASE_URL
@@ -1048,8 +1049,14 @@ async function graphToken() {
   if (!res.ok) throw new Error(`Graph token failed: HTTP ${res.status}`)
   return (await res.json()).access_token
 }
+// A saved delta link keeps asking for the fields it was created with. Raise the
+// version whenever OUTLOOK_MESSAGE_FIELDS changes: each inbox is then reread
+// once, and messages already stored are recognised, not stored again (#143).
+const OUTLOOK_CURSOR_VERSION = 'v2'
+const OUTLOOK_MESSAGE_FIELDS = ['id', 'internetMessageId', 'subject', 'receivedDateTime', 'bodyPreview', 'body', 'from', 'toRecipients', 'ccRecipients', 'isRead']
+
 function outlookCursorKey(mailbox) {
-  return `outlook-ingest:${String(mailbox).trim().toLowerCase()}`
+  return `outlook-ingest:${OUTLOOK_CURSOR_VERSION}:${String(mailbox).trim().toLowerCase()}`
 }
 
 export function resolveOutlookDeltaSettings(env) {
@@ -1097,7 +1104,7 @@ export function validateGraphDeltaLink(value) {
 }
 
 function initialDeltaUrl(mailbox) {
-  const selectFields = ['id', 'subject', 'receivedDateTime', 'bodyPreview', 'body', 'from', 'toRecipients', 'ccRecipients', 'isRead'].join(',')
+  const selectFields = OUTLOOK_MESSAGE_FIELDS.join(',')
   return `${GRAPH_BASE}/users/${encodeURIComponent(mailbox)}/mailFolders/inbox/messages/delta?$select=${selectFields}&$top=${PAGE_SIZE}`
 }
 
@@ -1133,14 +1140,10 @@ async function saveOutlookCursor({ cursorKey, mailbox, deltaLink, expectedVersio
 // program is worth keeping. When that lands, evaluate program linkage BEFORE
 // this check — filtering here first would discard exactly the mail it is meant
 // to keep.
-async function processOutlookMessage(message, { gated }) {
+async function processOutlookMessage(message, { gated, mailbox }) {
   if (message['@removed']) return 'tombstone'
   if (!message.id) throw new Error('Microsoft Graph returned a mail change without an id')
-  // The unique key is (external_source, external_id). outlook_message_id holds
-  // the same id but has no index and is empty on older rows, so checking it
-  // would read the whole table and find nothing more (#122).
-  const existing = must(await crm('email_message').select('id').eq('external_source', 'outlook').eq('external_id', message.id).limit(1))
-  if (existing.length) return 'duplicate'
+  if (await isStoredOutlookMessage(() => crm('email_message'), message, mailbox)) return 'duplicate'
   const addresses = participantAddresses(message)
   if (gated && !addresses.some((addr) => !addr.endsWith(`@${INTERNAL_DOMAIN}`))) return 'gated'
   const bodyText = messageText(message)
@@ -1157,6 +1160,7 @@ async function processOutlookMessage(message, { gated }) {
     detected_po_numbers: detected.poNumbers.join(', '),
     external_id: message.id,
     external_source: 'outlook',
+    ...outlookIdentity(message, mailbox),
     ...routeColumns(route),
   }))
   if (route.opportunity) await updateOpportunitySummary(route.opportunity)
@@ -1392,7 +1396,7 @@ async function outlookIngestMailbox(mailbox, place) {
     mailbox,
     cursor,
     fetchPage: fetchGraphDeltaPage,
-    processMessage: (message) => processOutlookMessage(message, { gated }),
+    processMessage: (message) => processOutlookMessage(message, { gated, mailbox }),
     saveCursor: ({ deltaLink, expectedVersion }) => saveOutlookCursor({ cursorKey, mailbox, deltaLink, expectedVersion }),
     reloadCursor: () => loadOutlookCursor(cursorKey),
     failureStore,

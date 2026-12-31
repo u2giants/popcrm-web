@@ -89,7 +89,10 @@ processes every returned message before it saves the final delta link, and the
 save presents the version returned by `crm.load_worker_delta_cursor(...)` so a
 stale concurrent worker cannot overwrite newer progress. One check on the
 indexed pair `external_source` + `external_id` makes replay safe; the unindexed
-`outlook_message_id` is written but never searched. Tombstones are acknowledged
+`outlook_message_id` is written but never searched. Outlook gives a message a new
+id when it changes folder, so a second check on `source_mailbox` +
+`internet_message_id` finds a moved message, and its one record takes the new
+id. Tombstones are acknowledged
 without deleting the retained CRM email record. A page, message, or cursor-save
 failure exits non-zero while preserving the prior cursor.
 
