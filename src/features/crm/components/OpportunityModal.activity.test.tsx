@@ -14,6 +14,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CrmMeetingNote, CrmOpportunity } from '@/lib/types'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 type EmailsForStub = {

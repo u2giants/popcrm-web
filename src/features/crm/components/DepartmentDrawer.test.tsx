@@ -16,6 +16,7 @@ import {
 } from '@/test/renderPage'
 import { DepartmentDrawer } from './DepartmentDrawer'
 
+vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/api')
 

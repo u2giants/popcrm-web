@@ -861,8 +861,11 @@ the kept one and archives the dropped one in the same transaction.
 Access roles differ per action: adding and changing customers and contacts,
 merging contacts, and marking contacts defunct need administrator, sales or
 sales assistant (`src/features/crm/customerEditRights.ts`, and the same check in
-the database); contact archive needs administrator or sales; program
-create/archive and customer archive allow administrator, sales or licensing.
+the database); contact archive needs administrator or sales; creating or changing
+a department, and program create/archive/stage, allow administrator, sales, sales
+assistant or licensing; other direct program edits and customer archive allow
+administrator, sales or licensing. Deleting a department and renaming a division
+need administrator.
 
 ## Ingested-domain `email_count` is pinned by contact sync (2026-11-08)
 

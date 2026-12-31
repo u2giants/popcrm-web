@@ -12,12 +12,17 @@ import { BuyerExcelActions } from '@/features/crm/components/BuyerExcelActions'
 import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
 import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
 import { DomainRoutingPanel } from '@/features/crm/components/DomainRoutingPanel'
-import { canArchiveContacts, canEditCustomers } from '@/features/crm/customerEditRights'
+import { DepartmentDrawer } from '@/features/crm/components/DepartmentDrawer'
+import { OpportunityModal } from '@/features/crm/components/OpportunityModal'
+import { canArchiveContacts, canEditCustomers, canEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import { ContactsPage } from '@/features/crm/pages/ContactsPage'
 import { CustomersPage } from '@/features/crm/pages/CustomersPage'
+import { DepartmentsPage } from '@/features/crm/pages/DepartmentsPage'
+import { PipelinePage } from '@/features/crm/pages/PipelinePage'
+import { ProgramsPage } from '@/features/crm/pages/ProgramsPage'
 import { TriagePage } from '@/features/crm/pages/TriagePage'
 import type { CrmIngestedDomain } from '@/lib/types'
-import { fakeContact, fakeCustomer, fakeDepartment, findRow, mockCrmData, renderPage } from '@/test/renderPage'
+import { fakeContact, fakeCustomer, fakeDepartment, fakeProgram, findRow, mockCrmData, renderPage } from '@/test/renderPage'
 
 const auth = vi.hoisted(() => ({ roles: [] as string[] }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -174,5 +179,53 @@ describe.each(everyone)('screens for $roles (edits: $edits)', ({ roles, edits })
     const { container } = renderPage(<BuyerExcelActions />)
     expect(buttons('Export buyers')).toBe(1)
     expect(container.querySelectorAll('input[type=file]')).toHaveLength(shown)
+  })
+})
+
+// Same section: departments and programs. Licensing may change these, not customers.
+describe.each([
+  ...[...EDITORS, ['licensing']].map((roles) => ({ roles, edits: true })),
+  ...[['viewer'], []].map((roles) => ({ roles, edits: false })),
+])('departments and programs for $roles (edits: $edits)', ({ roles, edits }) => {
+  const program = fakeProgram({ id: 'o1', name: 'Spring Frames', retailer: prospect })
+  const shown = edits ? 1 : 0
+  beforeEach(() => {
+    auth.roles = roles
+    mockCrmData({ customers: [prospect], contacts: [dana], departments: [bedding], programs: [program] })
+  })
+
+  it('rule', () => {
+    expect(canEditDepartmentsAndPrograms({ roles })).toBe(edits)
+  })
+
+  it('departments list', async () => {
+    const { container } = renderPage(<DepartmentsPage />)
+    const row = await findRow('Bedding')
+    expect(buttons('Import CSV')).toBe(shown)
+    expect(container.querySelectorAll('input[type=file]')).toHaveLength(shown)
+    expect(within(row).queryAllByRole('checkbox')).toHaveLength(shown)
+  })
+
+  it('department panel', async () => {
+    renderPage(<DepartmentDrawer row={bedding} departments={[bedding]} onClose={() => {}} />)
+    expect((await screen.findAllByRole('heading', { name: 'Bedding' })).length).toBeGreaterThan(0)
+    expect(buttons('Rename department')).toBe(shown)
+    for (const name of ['Select contact', 'Select category', 'Select division']) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(!edits)
+    }
+  })
+
+  it.each([['programs list', ProgramsPage], ['pipeline', PipelinePage]] as const)('%s', async (_name, Page) => {
+    renderPage(<Page />)
+    expect((await screen.findAllByText('Spring Frames')).length).toBeGreaterThan(0)
+    expect(buttons('New program')).toBe(shown)
+  })
+
+  it('program window', async () => {
+    renderPage(<OpportunityModal row={program} onClose={() => {}} />)
+    expect(await screen.findByRole('heading', { name: 'Spring Frames' })).toBeTruthy()
+    expect(buttons('Delete')).toBe(shown)
+    expect(screen.queryAllByRole('heading', { name: 'Move stage' })).toHaveLength(shown)
+    expect(buttons('Copy link')).toBe(1)
   })
 })

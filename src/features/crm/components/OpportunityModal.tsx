@@ -27,6 +27,7 @@ import {
   useTasksQuery,
 } from '@/features/crm/queries'
 import { OPPORTUNITY_STAGES, stageChipClass } from '@/features/crm/constants'
+import { useCanEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import { formatDate, formatAmount, idOf, label, relatedName } from '@/features/crm/format'
 import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/components/app/NameAvatar'
@@ -118,6 +119,7 @@ function ModalInner({
   const createNoteMutation = useCreateNoteMutation()
   const setStageMutation = useSetOpportunityStageMutation()
   const archiveMutation = useArchiveOpportunityMutation()
+  const canEdit = useCanEditDepartmentsAndPrograms()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [stage, setStage] = useState(row.stage || OPPORTUNITY_STAGES[0])
   const [composerText, setComposerText] = useState('')
@@ -261,14 +263,16 @@ function ModalInner({
         </button>
 
         {/* Delete (archive): hidden from lists, recoverable */}
-        <button
-          onClick={() => setConfirmingDelete(true)}
-          className="flex size-[28px] items-center justify-center rounded-[7px] text-muted-foreground hover:bg-accent hover:text-destructive"
-          aria-label="Delete"
-          title="Remove this program"
-        >
-          <Trash2 className="size-[14px]" />
-        </button>
+        {canEdit ? (
+          <button
+            onClick={() => setConfirmingDelete(true)}
+            className="flex size-[28px] items-center justify-center rounded-[7px] text-muted-foreground hover:bg-accent hover:text-destructive"
+            aria-label="Delete"
+            title="Remove this program"
+          >
+            <Trash2 className="size-[14px]" />
+          </button>
+        ) : null}
 
         {/* Expand / collapse */}
         <button
@@ -393,29 +397,31 @@ function ModalInner({
             </section>
 
             {/* Move stage */}
-            <section>
-              <h3 className="mb-[10px] text-[11.5px] font-[650] uppercase tracking-[0.05em] text-muted-foreground">
-                Move stage
-              </h3>
-              <div className="flex flex-wrap gap-[6px]">
-                {OPPORTUNITY_STAGES.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => changeStage(s)}
-                    disabled={setStageMutation.isPending}
-                    className={cn(
-                      'rounded-full px-[10px] py-[4px] text-[11.5px] font-[600] transition-all',
-                      stageChipClass(s),
-                      s === stage
-                        ? 'ring-2 ring-offset-1 ring-offset-card ring-current opacity-100'
-                        : 'opacity-50 hover:opacity-80',
-                    )}
-                  >
-                    {label(s)}
-                  </button>
-                ))}
-              </div>
-            </section>
+            {canEdit ? (
+              <section>
+                <h3 className="mb-[10px] text-[11.5px] font-[650] uppercase tracking-[0.05em] text-muted-foreground">
+                  Move stage
+                </h3>
+                <div className="flex flex-wrap gap-[6px]">
+                  {OPPORTUNITY_STAGES.map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => changeStage(s)}
+                      disabled={setStageMutation.isPending}
+                      className={cn(
+                        'rounded-full px-[10px] py-[4px] text-[11.5px] font-[600] transition-all',
+                        stageChipClass(s),
+                        s === stage
+                          ? 'ring-2 ring-offset-1 ring-offset-card ring-current opacity-100'
+                          : 'opacity-50 hover:opacity-80',
+                      )}
+                    >
+                      {label(s)}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
           </div>
         </ScrollArea>
 
