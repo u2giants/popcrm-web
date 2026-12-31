@@ -321,6 +321,7 @@ function ModalInner({
               >
                 <Sparkles className="mt-[1px] size-[14px] shrink-0" style={{ color: 'var(--chart-5)' }} />
                 <div className="min-w-0 flex-1">
+                  {row.ai_summary ? <p className="mb-[5px] text-[11.5px] font-[650] text-muted-foreground">AI-generated summary</p> : null}
                   {row.ai_summary ? <p className="text-[12.5px] leading-relaxed text-foreground">{row.ai_summary}</p> : null}
                   {aiAnswer ? (
                     <div className={cn('whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground', row.ai_summary ? 'mt-[10px] border-t pt-[10px]' : '')}>

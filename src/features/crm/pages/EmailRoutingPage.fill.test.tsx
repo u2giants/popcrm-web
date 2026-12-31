@@ -35,6 +35,7 @@ vi.mock('@/features/crm/queries', () => {
     listData: (data: unknown) => data ?? [],
     useCustomerDisplayName: () => () => 'Acme',
     useCustomerBrandMap: () => new Map(),
+    useEmailSuggestionsQuery: () => ({ data: [] }),
     useEmailStageCountsQuery: () => ({ data: null }),
     useEmailStagePageQuery: () => ({ data: mocks.emails, isPending: false, isError: false, refetch: vi.fn() }),
     useDepartmentsQuery: () => ({ data: departments }),

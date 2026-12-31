@@ -16,6 +16,7 @@ import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { EmailDrawer } from '@/features/crm/components/EmailDrawer'
 import { DomainRoutingPanel, useUnroutedCustomerDomains } from '@/features/crm/components/DomainRoutingPanel'
+import { EmailSuggestionsPanel } from '@/features/crm/components/EmailSuggestionsPanel'
 import { ROUTING_STATUSES, WORKER_CADENCE } from '@/features/crm/constants'
 import { formatDateTime, idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { manualRouteChange, methodLabel, routeFields, routeOf } from '@/features/crm/emailRouting'
@@ -30,6 +31,7 @@ import {
   useDepartmentsQuery,
   useEmailStageCountsQuery,
   useEmailStagePageQuery,
+  useEmailSuggestionsQuery,
   useFirefliesHealth,
   useCustomerPickerQuery,
   useOpportunitiesQuery,
@@ -46,8 +48,10 @@ import { customerOwnsDomain } from '../../../../shared/crm-rules/domains.mjs'
 // A message's stage is the first level it is still missing.
 // Counts and pages come from the server over every message.
 type Stage = EmailStage
-type Segment = Stage | 'all' | 'domains'
+type Segment = Stage | 'all' | 'domains' | 'suggestions'
 const PAGE_SIZE = 250
+// Tabs with their own list instead of a stage's messages.
+const isPanel = (segment: Segment): segment is 'domains' | 'suggestions' => segment === 'domains' || segment === 'suggestions'
 
 const STAGES: { id: Stage; label: string; hint: string; empty: string }[] = [
   { id: 'needs_company', label: 'Needs company', hint: 'Step 2 — pick the customer', empty: 'Every message has a company.' },
@@ -70,8 +74,10 @@ export function EmailRoutingPage() {
   const customerName = useCustomerDisplayName()
   const [segment, setSegment] = useState<Segment>('domains')
   const [page, setPage] = useState(0)
-  const emailsQuery = useEmailStagePageQuery(segment === 'domains' ? 'needs_company' : segment, PAGE_SIZE, page * PAGE_SIZE)
+  const emailsQuery = useEmailStagePageQuery(isPanel(segment) ? 'needs_company' : segment, PAGE_SIZE, page * PAGE_SIZE)
   const countsQuery = useEmailStageCountsQuery()
+  const suggestionsQuery = useEmailSuggestionsQuery()
+  const suggestionCount = listData(suggestionsQuery.data).length
   const retailersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
@@ -182,7 +188,7 @@ export function EmailRoutingPage() {
   }
 
   const stageCounts = countsQuery.data ?? null
-  const stageTotal = stageCounts && segment !== 'domains' ? stageCounts[segment] : null
+  const stageTotal = stageCounts && !isPanel(segment) ? stageCounts[segment] : null
   const pageCount = stageTotal ? Math.max(1, Math.ceil(stageTotal / PAGE_SIZE)) : 1
   // Routing the last row of a page shrinks the stage: clamp the page back so
   // the query offset never points past the end, which would strand the reader
@@ -317,10 +323,10 @@ export function EmailRoutingPage() {
         <ListBar
           title="Email Routing"
           subtitle={windowNote}
-          count={segment === 'domains' ? domainCount : query ? searched.length : stageTotal ?? filtered.length}
+          count={segment === 'domains' ? domainCount : segment === 'suggestions' ? suggestionCount : query ? searched.length : stageTotal ?? filtered.length}
           search={query}
           onSearch={setQuery}
-          searchPlaceholder={segment === 'domains' ? 'Search domain, sender…' : 'Search this page…'}
+          searchPlaceholder={segment === 'domains' ? 'Search domain, sender…' : segment === 'suggestions' ? 'Search suggestions…' : 'Search this page…'}
           actions={
             <StatusBadge tone={healthTone(fireflies)} dot={false}>
               {firefliesStatus === 'Checking' ? 'Checking…' : firefliesStatus}
@@ -328,12 +334,18 @@ export function EmailRoutingPage() {
           }
           segments={
             <Tabs value={segment} onValueChange={(v) => { setSegment(v as Segment); setPage(0) }}>
-              <TabsList>
+              <TabsList className="h-auto min-h-9 flex-wrap justify-start">
                 <TabsTrigger value="domains" className="gap-1.5" title="Step 1 — tie each customer domain to its customer">
                   <span className="text-muted-foreground">1.</span>
                   Domains
                   <span className="rounded-full bg-muted-foreground/15 px-1.5 text-[11px] tabular-nums">
                     {domainCount.toLocaleString()}
+                  </span>
+                </TabsTrigger>
+                <TabsTrigger value="suggestions" className="gap-1.5" title="Suggested customers and programs, waiting for a person">
+                  Suggestions
+                  <span className="rounded-full bg-muted-foreground/15 px-1.5 text-[11px] tabular-nums">
+                    {suggestionCount.toLocaleString()}
                   </span>
                 </TabsTrigger>
                 {segments.map((s, i) => (
@@ -354,6 +366,8 @@ export function EmailRoutingPage() {
       <RecordLinkNotice link={link} />
       {segment === 'domains' ? (
         <DomainRoutingPanel query={query} />
+      ) : segment === 'suggestions' ? (
+        <EmailSuggestionsPanel query={query} />
       ) : error ? (
         <ErrorState onRetry={() => void emailsQuery.refetch()} />
       ) : (

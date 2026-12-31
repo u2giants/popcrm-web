@@ -1,8 +1,9 @@
 import type { Database } from '@/lib/database.types'
 import { jsonObject } from '@/lib/json'
 import { supabase } from '@/lib/supabase'
-import type { CrmEmailMessage } from '@/lib/types'
-import { requireId, type ViewRow, type ProjectedRow, count, firstRow, rel, optionalRelId, guardWrite } from './client'
+import type { CrmEmailMessage, CrmEmailSuggestion } from '@/lib/types'
+import { suggestionRoute } from '@/features/crm/emailRouting'
+import { requireId, type ViewRow, type ProjectedRow, count, fetchRows, firstRow, rel, optionalRelId, guardWrite } from './client'
 
 // A message's routing stage is the first level (company -> department ->
 // program) it is still missing; 'all' lists every message.
@@ -76,6 +77,63 @@ export async function updateEmailMessage(id: string, values: Partial<CrmEmailMes
     opportunity_id: optionalRelId(values.opportunity),
   }).eq('id', id).select('id')
   await guardWrite('email_message', 'updated', query)
+}
+
+const toSuggestion = (r: ViewRow<'crm_email_suggestion_list'>): CrmEmailSuggestion => ({
+  id: requireId(r.id),
+  subject: r.subject,
+  sender: r.sender,
+  received_at: r.received_at,
+  body_preview: r.body_preview,
+  routing_status: r.routing_status,
+  method: r.suggestion_method,
+  company_id: r.company_id,
+  department_id: r.department_id,
+  suggested: {
+    company: rel(r.suggested_company_id, r.suggested_company_name),
+    department: rel(r.suggested_department_id, r.suggested_department_name),
+    program: rel(r.suggested_opportunity_id, r.suggested_opportunity_name),
+  },
+})
+
+// Proposals waiting for a person (shared-db api.crm_email_suggestion_list, #8778).
+export async function fetchEmailSuggestions(): Promise<CrmEmailSuggestion[]> {
+  return (await fetchRows('crm_email_suggestion_list', [{ col: 'received_at', asc: false }])).map(toSuggestion)
+}
+
+/**
+ * Accept files the email as a person's choice; reject keeps the proposal from
+ * being offered again and leaves the filing alone. Both write only while the
+ * proposal shown is still the open one and nobody has filed the email by hand.
+ */
+export async function decideEmailSuggestion(row: CrmEmailSuggestion, accept: boolean): Promise<void> {
+  const { company, program } = row.suggested
+  const target = program ?? company
+  if (!target) throw new Error('This suggestion names no customer or program.')
+  const route = accept ? suggestionRoute(row) : null
+  const { data, error } = await supabase.schema('crm').from('email_message')
+    .update(route
+      ? {
+          company_id: route.company,
+          department_id: route.department,
+          opportunity_id: route.program,
+          routing_status: route.routing_status,
+          routing_method: route.routing_method,
+          suggested_company_id: null,
+          suggested_opportunity_id: null,
+          suggestion_method: null,
+          suggestion_state: null,
+        }
+      : { suggestion_state: 'REJECTED' })
+    .eq('id', row.id)
+    .eq('suggestion_state', 'PENDING')
+    .eq(program ? 'suggested_opportunity_id' : 'suggested_company_id', target.id)
+    .or('routing_method.is.null,routing_method.neq.MANUAL')
+    .select('id')
+  if (error) throw error
+  if (!data.length) {
+    throw new Error('Nothing was saved. The suggestion changed or was already decided, or your account cannot route email.')
+  }
 }
 
 // One record's own email history + real count (shared-db api.crm_emails_for_page
