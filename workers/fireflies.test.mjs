@@ -41,7 +41,7 @@ const createFakeSupabase = ({ tables = {} } = {}) => createEmptyFake({
 // What Fireflies answers per meeting; webhookPayload adds the meeting it makes.
 const upstream = new Map()
 // What the AI answers when it judges a meeting. Each test starts with keep.
-const KEEP = '{"kind":"customer_buyer_program","also":null,"customer":true,"licensor_business":false}'
+const KEEP = '{"kind":"customer_buyer_program","also":null,"customer":"yes","contract_terms":false,"licensor_forecast_or_introduction":false}'
 const judge = vi.fn()
 const firefliesFetch = async (url, init) => {
   if (!String(url).includes('fireflies')) {
@@ -708,7 +708,7 @@ describe('whose meetings go in (#178)', () => {
 
   it('judges a meeting once, and imports only a kept one', async () => {
     const fake = setup()
-    judge.mockReturnValueOnce('{"kind":"company_running","also":null,"customer":false,"licensor_business":false}')
+    judge.mockReturnValueOnce('{"kind":"company_running","also":null,"customer":"no","contract_terms":false,"licensor_forecast_or_introduction":false}')
     await deliver(recordedBy('accounts', 'organizer@popcre.com'))
     await deliver(recordedBy('accounts', 'organizer@popcre.com'))
     await deliver(recordedBy('silent', 'organizer@popcre.com', { sentences: [] }))

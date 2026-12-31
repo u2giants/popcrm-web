@@ -5,7 +5,7 @@ import { createFakeSupabase } from './lib/fake-supabase.mjs'
 const talk = (words) => [{ speaker_name: 'Sam', text: Array(words).fill('word').join(' ') }]
 const meeting = (over = {}) => ({ title: 'Acme - Meeting', summary: { overview: 'Orders' }, sentences: talk(500), ...over })
 const answer = (kind, also = null, over = {}) => vi.fn(async () => ({
-  content: JSON.stringify({ kind, also, customer: true, licensor_business: false, ...over }), model: 'test-model',
+  content: JSON.stringify({ kind, also, customer: 'yes', contract_terms: false, licensor_forecast_or_introduction: false, ...over }), model: 'test-model',
 }))
 
 describe('is a meeting worth having in the CRM', () => {
@@ -31,7 +31,6 @@ describe('is a meeting worth having in the CRM', () => {
     ['a hiring talk', 'staff_or_personal', 'leave_out'],
     ['company accounting', 'company_running', 'leave_out'],
     ['idle talk', 'nothing_said', 'leave_out'],
-    ['a meeting only about a Licensor', 'licensor_only', 'unsure'],
     ['tax or bank details read out', 'private_details', 'unsure'],
     ['a doubtful one', 'unclear', 'unsure'],
   ])('%s', async (_what, kind, verdict) => {
@@ -44,10 +43,11 @@ describe('is a meeting worth having in the CRM', () => {
     expect((await judgeMeeting(meeting(), answer('customer_buyer_program', also))).verdict).toBe(verdict)
   })
 
-  it('leaves out a seller to POP, but asks a person when a Customer is discussed', async () => {
-    const verdict = async (customer) => (await judgeMeeting(meeting(), answer('seller_to_pop', null, { customer }))).verdict
-    expect(await verdict(false)).toBe('leave_out')
-    expect(await verdict(true)).toBe('unsure')
+  it.each(['licensor_only', 'seller_to_pop'])('%s: leaves it out, but asks a person when a Customer may be discussed', async (kind) => {
+    const verdict = async (customer) => (await judgeMeeting(meeting(), answer(kind, null, { customer }))).verdict
+    expect(await verdict('no')).toBe('leave_out')
+    expect(await verdict('unsure')).toBe('unsure')
+    expect(await verdict('yes')).toBe('unsure')
   })
 
   it('never turns a meeting to leave out into one to keep', async () => {
@@ -55,28 +55,29 @@ describe('is a meeting worth having in the CRM', () => {
   })
 
   it.each([
-    ['a Licensor\'s terms, with a Customer', { licensor_business: true }, MEETING_KINDS.licensor_only.reason],
-    ['a Licensor\'s terms, without a Customer', { licensor_business: true, customer: false }, MEETING_KINDS.licensor_only.reason],
-    ['no Customer, Buyer or Program', { customer: false }, 'No specific Customer, Buyer or Program is discussed'],
-  ])('leaves %s to a person, even when the AI would keep it', async (_what, over, reason) => {
-    expect(await judgeMeeting(meeting(), answer('customer_buyer_program', null, over)))
-      .toEqual({ verdict: 'unsure', reason, decidedBy: 'test-model' })
+    ['a Licensor\'s contract terms next to a Customer', { contract_terms: true }],
+    ['a forecast for a Licensor, or a first talk with one,', { licensor_forecast_or_introduction: true }],
+    ['doubt about a Customer, Buyer or Program', { customer: 'unsure' }],
+    ['no Customer, Buyer or Program', { customer: 'no' }],
+  ])('leaves %s to a person, even when the AI would keep it', async (_what, over) => {
+    expect((await judgeMeeting(meeting(), answer('customer_buyer_program', null, over))).verdict).toBe('unsure')
     expect((await judgeMeeting(meeting(), answer('company_running', null, over))).verdict).toBe('leave_out')
   })
 
   it.each([
-    ['nothing', undefined], ['no JSON', 'keep it'], ['another answer', '{"kind":"important","also":null,"customer":true,"licensor_business":false}'],
-    ['a verdict of its own', '{"verdict":"keep"}'], ['a built-in name', '{"kind":"toString","also":null,"customer":true,"licensor_business":false}'], ['a list', '{"kind":["unclear"],"also":null,"customer":true,"licensor_business":false}'],
-    ['a second kind that does not exist', '{"kind":"unclear","also":"other","customer":true,"licensor_business":false}'],
-    ['no second kind', '{"kind":"unclear","customer":true,"licensor_business":false}'],
-    ['nothing about a Customer', '{"kind":"customer_buyer_program","also":null,"licensor_business":false}'],
-    ['a word instead of true or false', '{"kind":"customer_buyer_program","also":null,"customer":true,"licensor_business":"no"}'],
+    ['nothing', undefined], ['no JSON', 'keep it'], ['another answer', '{"kind":"important","also":null,"customer":"yes","contract_terms":false,"licensor_forecast_or_introduction":false}'],
+    ['a verdict of its own', '{"verdict":"keep"}'], ['a built-in name', '{"kind":"toString","also":null,"customer":"yes","contract_terms":false,"licensor_forecast_or_introduction":false}'], ['a list', '{"kind":["unclear"],"also":null,"customer":"yes","contract_terms":false,"licensor_forecast_or_introduction":false}'],
+    ['a second kind that does not exist', '{"kind":"unclear","also":"other","customer":"yes","contract_terms":false,"licensor_forecast_or_introduction":false}'],
+    ['no second kind', '{"kind":"unclear","customer":"yes","contract_terms":false,"licensor_forecast_or_introduction":false}'],
+    ['nothing about a Customer', '{"kind":"customer_buyer_program","also":null,"contract_terms":false,"licensor_forecast_or_introduction":false}'],
+    ['another word about a Customer', '{"kind":"customer_buyer_program","also":null,"customer":"maybe","contract_terms":false,"licensor_forecast_or_introduction":false}'],
+    ['a word instead of true or false', '{"kind":"customer_buyer_program","also":null,"customer":"yes","contract_terms":"no","licensor_forecast_or_introduction":false}'],
   ])('gives no verdict when the AI answers %s', async (_what, content) => {
     await expect(judgeMeeting(meeting(), async () => ({ content, model: 'm' }))).rejects.toThrow('no usable answer')
   })
 
   it('reads an answer wrapped in a code block', async () => {
-    const ask = async () => ({ content: '```json\n{"kind":"unclear","also":null,"customer":false,"licensor_business":false}\n```', model: 'm' })
+    const ask = async () => ({ content: '```json\n{"kind":"unclear","also":null,"customer":"no","contract_terms":false,"licensor_forecast_or_introduction":false}\n```', model: 'm' })
     expect((await judgeMeeting(meeting(), ask)).verdict).toBe('unsure')
   })
 

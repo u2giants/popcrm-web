@@ -38,8 +38,9 @@ export const MEETING_KINDS = {
     meaning: 'No business content: greetings, small talk, people waiting, rescheduling, connection trouble.',
   },
   licensor_only: {
-    // Open owner question: do meetings only about a Licensor belong in the CRM?
-    verdict: 'unsure', reason: 'Mainly about a Licensor: contract, renewal, royalties or forecast figures',
+    // Albert Hazan, December 31, 2026: "No, only when a Customer, a Buyer or a
+    // Program is discussed too."
+    verdict: 'leave_out', reason: 'Only about a Licensor, without a Customer, Buyer or Program',
     meaning: 'The purpose is a Licensor\'s (brand owner\'s) contract, renewal, royalties or guarantees, a first introduction to its brands, or internal work on the sales forecast figures it asks for. Customers named only as rows or totals in those figures do not change this. It is customer_buyer_program instead when people discuss what particular Customers or Buyers want, said or will buy, or products being made for them.',
   },
   customer_buyer_program: {
@@ -59,10 +60,11 @@ const SYSTEM_PROMPT = [
   'Go through the kinds in this order and take the first one that fits:',
   ...Object.entries(MEETING_KINDS).map(([kind, { meaning }], index) => `${index + 1}. ${kind}: ${meaning}`),
   'Then say whether another kind also describes a real part of the meeting, not just a passing remark.',
-  'Then answer two questions on their own, whatever kind you chose:',
-  'customer: do people discuss a specific Customer, Buyer or Program: what it wants, said, ordered or will buy, or products being made for it? No when Customers in general are meant, or are only named as past or possible Customers, or only as rows or totals in forecast figures.',
-  'licensor_business: is one of these the main subject, or one of the main subjects: a Licensor\'s contract, renewal or extension, royalties, minimum guarantees or other terms; a first introduction between POP and a Licensor; or preparing the sales forecast figures a Licensor asks for? Yes even when Customers or products are discussed as well. No when it only comes up in passing, or when the Licensor meeting is about art, products, samples or approvals.',
-  'Answer with strict JSON and nothing else: {"kind": "<the kind>", "also": "<another kind that also fits, or null>", "customer": <true or false>, "licensor_business": <true or false>}',
+  'Then answer three questions on their own, whatever kind you chose:',
+  'customer: do people discuss a specific Customer, Buyer or Program: what it wants, said, ordered or will buy, or products being made for it? "no" when Customers in general are meant, or are only named as past or possible Customers, or only as rows or totals in forecast figures. "unsure" when you doubt it, and also when only a little is said about one, such as a Buyer\'s feedback or numbers used in a forecast.',
+  'contract_terms: is a Licensor\'s contract the main subject, or one of the main subjects: its renewal or extension, royalties, minimum guarantees or other terms? Yes even when Customers or products are discussed as well. No when it only comes up in passing, and no for forecast figures, a first introduction, art, products, samples or approvals.',
+  'licensor_forecast_or_introduction: is the purpose of the meeting to prepare or check the sales forecast figures a Licensor asks for, or a first introduction between POP and a Licensor? Yes even when Customers are named in it.',
+  'Answer with strict JSON and nothing else: {"kind": "<the kind>", "also": "<another kind that also fits, or null>", "customer": "<yes, no or unsure>", "contract_terms": <true or false>, "licensor_forecast_or_introduction": <true or false>}',
 ].join('\n')
 
 export function spokenWords(transcript) {
@@ -100,27 +102,26 @@ export async function judgeMeeting(transcript, ask) {
   // The AI sometimes writes the word "null" for "no other kind".
   const also = answer?.also === 'null' ? null : answer?.also
   const isYesNo = (value) => typeof value === 'boolean'
-  if (!isKind(answer?.kind) || !(also === null || isKind(also)) || !isYesNo(answer.customer) || !isYesNo(answer.licensor_business)) {
+  if (!isKind(answer?.kind) || !(also === null || isKind(also)) || !['yes', 'no', 'unsure'].includes(answer.customer) || !isYesNo(answer.contract_terms) || !isYesNo(answer.licensor_forecast_or_introduction)) {
     throw new Error('meeting judgment: the AI gave no usable answer')
   }
   const { verdict, reason } = MEETING_KINDS[answer.kind]
   const other = also && MEETING_KINDS[also]
-  if (verdict === 'keep' && other?.holds) return { verdict: 'unsure', reason: `Also: ${other.reason}`, decidedBy: model }
-  // A Licensor's terms never reach staff, and a meeting without a Customer, Buyer
-  // or Program never goes in, on the AI's choice of kind alone.
-  if (verdict === 'keep' && (answer.licensor_business || !answer.customer)) {
-    const { verdict: licensorVerdict, reason: licensorReason } = MEETING_KINDS.licensor_only
-    return answer.licensor_business
-      ? { verdict: licensorVerdict, reason: licensorReason, decidedBy: model }
-      : { verdict: 'unsure', reason: 'No specific Customer, Buyer or Program is discussed', decidedBy: model }
-  }
+  const askPerson = (why) => ({ verdict: 'unsure', reason: why, decidedBy: model })
+  if (verdict === 'keep' && other?.holds) return askPerson(`Also: ${other.reason}`)
+  // Staff would read a Licensor's terms, and a meeting without a Customer, Buyer
+  // or Program never goes in, so neither rests on the AI's choice of kind alone.
+  if (verdict === 'keep' && answer.contract_terms) return askPerson('Licensor contract terms or a renewal are discussed too')
+  // Customers are often only names or figures in these.
+  if (verdict === 'keep' && answer.licensor_forecast_or_introduction) return askPerson('A forecast for a Licensor, or a first talk with one')
+  if (verdict === 'keep' && answer.customer !== 'yes') return askPerson('Not clear whether a specific Customer, Buyer or Program is discussed')
+  // The two answers disagree.
+  if (answer.kind === 'licensor_only' && answer.customer !== 'no') return askPerson('About a Licensor, and maybe a Customer, Buyer or Program')
   // The AI once took a Buyer for a seller.
-  if (answer.kind === 'seller_to_pop' && answer.customer) {
-    return { verdict: 'unsure', reason: 'A seller to POP, or a Customer', decidedBy: model }
-  }
+  if (answer.kind === 'seller_to_pop' && answer.customer !== 'no') return askPerson('A seller to POP, or a Customer')
   // What was cut off was never read, so it may be the part that matters.
   if (verdict === 'leave_out' && spokenText(transcript).length > MAX_TRANSCRIPT_CHARS) {
-    return { verdict: 'unsure', reason: `Too long to read whole. First part: ${reason}`, decidedBy: model }
+    return askPerson(`Too long to read whole. First part: ${reason}`)
   }
   return { verdict, reason, decidedBy: model }
 }
