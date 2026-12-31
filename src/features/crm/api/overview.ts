@@ -1,4 +1,5 @@
-import { count, overviewRows, rel } from './client'
+import { supabase } from '@/lib/supabase'
+import { count, firstRow, readData, readRows, rel, requireId } from './client'
 
 // ---------------------------------------------------------------------------
 // Overview + Sidebar server aggregates (Phase 7A/7B)
@@ -74,73 +75,73 @@ export interface CrmOverviewPendingApproval {
 // bigint columns arrive as JSON numbers (or strings on very large values);
 // normalize once so no caller has to guess.
 export async function fetchOverviewCounts(): Promise<CrmOverviewCounts> {
-  const [row = {}] = await overviewRows('crm_overview_counts')
+  const row = firstRow(await readData(supabase.schema('api').rpc('crm_overview_counts', {})))
   return {
-    customers: count(row.customers),
-    contacts: count(row.contacts),
-    openOpportunities: count(row.open_opportunities),
-    meetings: count(row.meetings),
-    openTasks: count(row.open_tasks),
-    pendingApprovals: count(row.pending_approvals),
+    customers: count(row?.customers),
+    contacts: count(row?.contacts),
+    openOpportunities: count(row?.open_opportunities),
+    meetings: count(row?.meetings),
+    openTasks: count(row?.open_tasks),
+    pendingApprovals: count(row?.pending_approvals),
   }
 }
 
 export async function fetchOverviewEmailCounts(): Promise<CrmOverviewEmailCounts> {
-  const [row = {}] = await overviewRows('crm_overview_email_counts')
+  const row = firstRow(await readData(supabase.schema('api').rpc('crm_overview_email_counts', {})))
   return {
-    total: count(row.total),
-    needsRouting: count(row.needs_routing),
-    routed: count(row.routed),
-    skipped: count(row.skipped),
-    companyOnly: count(row.company_only),
-    companyDept: count(row.company_dept),
-    unrouted: count(row.unrouted),
-    noCompany: count(row.no_company),
-    other: count(row.other),
+    total: count(row?.total),
+    needsRouting: count(row?.needs_routing),
+    routed: count(row?.routed),
+    skipped: count(row?.skipped),
+    companyOnly: count(row?.company_only),
+    companyDept: count(row?.company_dept),
+    unrouted: count(row?.unrouted),
+    noCompany: count(row?.no_company),
+    other: count(row?.other),
   }
 }
 
 export async function fetchOverviewPipelineStages(): Promise<CrmOverviewStageCount[]> {
-  const rows = await overviewRows('crm_overview_pipeline_stages')
-  return rows.map((r) => ({ stage: (r.stage ?? '') as string, count: count(r.count) }))
+  const rows = await readRows(supabase.schema('api').rpc('crm_overview_pipeline_stages', {}))
+  return rows.map((r) => ({ stage: r.stage ?? '', count: count(r.count) }))
 }
 
 export async function fetchOverviewEmailVolume(weeks = 12): Promise<CrmOverviewVolumeWeek[]> {
-  const rows = await overviewRows('crm_overview_email_volume', { p_weeks: weeks })
+  const rows = await readRows(supabase.schema('api').rpc('crm_overview_email_volume', { p_weeks: weeks }))
   return rows.map((r) => ({
-    weekStart: (r.week_start ?? '') as string,
+    weekStart: r.week_start ?? '',
     ingested: count(r.ingested),
     routed: count(r.routed),
   }))
 }
 
 export async function fetchOverviewRecentUnrouted(limit = 6): Promise<CrmOverviewRecentEmail[]> {
-  const rows = await overviewRows('crm_overview_recent_unrouted', { p_limit: limit })
+  const rows = await readRows(supabase.schema('api').rpc('crm_overview_recent_unrouted', { p_limit: limit }))
   return rows.map((r) => ({
-    id: r.id as string,
-    subject: (r.subject ?? null) as string | null,
-    sender: (r.sender ?? null) as string | null,
-    routing_status: (r.routing_status ?? null) as string | null,
+    id: requireId(r.id),
+    subject: r.subject ?? null,
+    sender: r.sender ?? null,
+    routing_status: r.routing_status ?? null,
   }))
 }
 
 export async function fetchOverviewRecentMeetings(limit = 6): Promise<CrmOverviewRecentMeeting[]> {
-  const rows = await overviewRows('crm_overview_recent_meetings', { p_limit: limit })
+  const rows = await readRows(supabase.schema('api').rpc('crm_overview_recent_meetings', { p_limit: limit }))
   return rows.map((r) => ({
-    id: r.id as string,
-    name: (r.name ?? null) as string | null,
-    company: rel(r.company_id, r.company_name) as { id: string; name: string | null } | null,
-    date: (r.date ?? null) as string | null,
+    id: requireId(r.id),
+    name: r.name ?? null,
+    company: rel(r.company_id, r.company_name),
+    date: r.date ?? null,
   }))
 }
 
 export async function fetchOverviewPendingApprovals(limit = 6): Promise<CrmOverviewPendingApproval[]> {
-  const rows = await overviewRows('crm_overview_pending_approvals', { p_limit: limit })
+  const rows = await readRows(supabase.schema('api').rpc('crm_overview_pending_approvals', { p_limit: limit }))
   return rows.map((r) => ({
-    id: r.id as string,
-    name: (r.name ?? null) as string | null,
-    property_name: (r.property_name ?? null) as string | null,
-    opportunity: rel(r.opportunity_id, r.opportunity_name) as { id: string; name: string | null } | null,
-    stage: (r.stage ?? null) as string | null,
+    id: requireId(r.id),
+    name: r.name ?? null,
+    property_name: r.property_name ?? null,
+    opportunity: rel(r.opportunity_id, r.opportunity_name),
+    stage: r.stage ?? null,
   }))
 }

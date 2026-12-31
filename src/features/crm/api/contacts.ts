@@ -2,23 +2,23 @@ import { supabase } from '@/lib/supabase'
 import type { CrmContact } from '@/features/crm/contact'
 import { CUSTOMER_STATUSES } from '../buyerEligibility'
 import { isDomainShape } from '../domainSuggestion'
-import { ilikeAny, escapeLike, type Row, anyDb, rel, relId, fetchRows, fetchRowsEq, isMissingApiObject, arg } from './client'
+import { requireId, type ViewRow, type ProjectedRow, ilikeAny, escapeLike, rel, relId, fetchRows, fetchPages, readRows, isMissingApiObject, arg } from './client'
 
 export type ContactSegment = 'customer' | 'department' | 'triage' | 'all'
 export type ContactSegmentCounts = Record<ContactSegment, number>
 
-export const toContact = (r: Row): CrmContact => ({
-  id: r.id as string,
-  name: (r.name ?? null) as unknown as string,
-  first_name: (r.first_name ?? null) as string | null,
-  last_name: (r.last_name ?? null) as string | null,
-  email: (r.email ?? null) as string | null,
-  phone: (r.phone ?? null) as string | null,
-  job_title: (r.job_title ?? null) as string | null,
-  scope: (r.scope ?? null) as string | null,
-  retailer: rel(r.company_id, r.company_name, { display_name: r.company_display_name ?? null, customer_status: r.company_customer_status ?? null, domain: r.company_domain ?? null }),
+export const toContact = (r: ProjectedRow<ViewRow<'crm_contact_list'>>): CrmContact => ({
+  id: requireId(r.id),
+  name: r.name ?? '',
+  first_name: r.first_name ?? null,
+  last_name: r.last_name ?? null,
+  email: r.email ?? null,
+  phone: r.phone ?? null,
+  job_title: r.job_title ?? null,
+  scope: r.scope ?? null,
+  retailer: rel(r.company_id, r.company_name, { display_name: null, customer_status: r.company_customer_status ?? null, domain: null }),
   department: rel(r.department_id, r.department_name),
-}) as unknown as CrmContact
+})
 
 /** Contacts whose email is on a domain or one of its subdomains. */
 export async function fetchContactsByDomain(domain: string): Promise<CrmContact[]> {
@@ -28,11 +28,11 @@ export async function fetchContactsByDomain(domain: string): Promise<CrmContact[
     .schema('api')
     .from('crm_contact_list')
     .select('*')
-    .or(ilikeAny(['email'], `%@${escapeLike(d)}`, `%.${escapeLike(d)}`))
+    .or(ilikeAny<'crm_contact_list'>(['email'], `%@${escapeLike(d)}`, `%.${escapeLike(d)}`))
     .order('email', { ascending: true })
     .limit(200)
   if (error) throw error
-  return ((data ?? []) as Row[]).map(toContact)
+  return (data ?? []).map(toContact)
 }
 
 export async function fetchIngestedContacts(limit = -1): Promise<CrmContact[]> {
@@ -50,14 +50,21 @@ export async function fetchIngestedContacts(limit = -1): Promise<CrmContact[]> {
 // filtering in memory. company_id / department_id are direct view columns (not
 // the derived fields whose server-side filtering can time out), and the paged
 // eq helper keeps the id tiebreaker so no scoped page silently truncates.
-export async function fetchContactsForCustomer(customerId: string): Promise<CrmContact[]> {
-  const rows = await fetchRowsEq('crm_contact_list', 'company_id', customerId)
+async function fetchContactsMatching(
+  column: keyof ViewRow<'crm_contact_list'>,
+  value: string,
+): Promise<CrmContact[]> {
+  const rows = await fetchPages((from, to) => supabase.schema('api').from('crm_contact_list')
+    .select('*').eq(column, value).range(from, to).order('id', { ascending: true, nullsFirst: false }))
   return rows.map(toContact)
 }
 
+export async function fetchContactsForCustomer(customerId: string): Promise<CrmContact[]> {
+  return fetchContactsMatching('company_id', customerId)
+}
+
 export async function fetchContactsForDepartment(departmentId: string): Promise<CrmContact[]> {
-  const rows = await fetchRowsEq('crm_contact_list', 'department_id', departmentId)
-  return rows.map(toContact)
+  return fetchContactsMatching('department_id', departmentId)
 }
 
 /**
@@ -69,19 +76,19 @@ export async function fetchContactsForDepartment(departmentId: string): Promise<
 export async function fetchContactsByEmail(address: string): Promise<CrmContact[]> {
   const email = address.trim().toLowerCase()
   if (!email) return []
-  const rows = await fetchRowsEq('crm_contact_list', 'email', email)
-  return rows.map(toContact)
+  return fetchContactsMatching('email', email)
 }
 
-function rowContactSegment(r: Row): Exclude<ContactSegment, 'all'> {
-  const isCustomer = CUSTOMER_STATUSES.includes((r.company_customer_status ?? '') as string)
+function rowContactSegment(r: ViewRow<'crm_contact_list'>): Exclude<ContactSegment, 'all'> {
+  const isCustomer = CUSTOMER_STATUSES.includes(r.company_customer_status ?? '')
   if (!isCustomer) return 'triage'
   return r.department_id ? 'department' : 'customer'
 }
 
 export async function fetchContactSegment(segment: Exclude<ContactSegment, 'all'>, limit = -1): Promise<CrmContact[]> {
   try {
-    const rows = await fetchRowsEq('crm_contact_segment_list', 'crm_segment', segment, [], limit)
+    const rows = await fetchPages((from, to) => supabase.schema('api').from('crm_contact_segment_list').select('*')
+      .eq('crm_segment', segment).range(from, to).order('id', { ascending: true, nullsFirst: false }), limit)
     return rows.map(toContact)
   } catch (error) {
     if (!isMissingApiObject(error)) throw error
@@ -104,7 +111,11 @@ export async function fetchAllContacts(limit = -1): Promise<CrmContact[]> {
 export async function fetchContactById(id: string): Promise<CrmContact | null> {
   const { data, error } = await supabase.schema('api').from('crm_contact_list').select('*').eq('id', id).maybeSingle()
   if (error) throw error
-  return data ? toContact(data as Row) : null
+  return data ? toContact(data) : null
+}
+
+function isContactSegment(segment: string | null): segment is ContactSegment {
+  return segment === 'customer' || segment === 'department' || segment === 'triage' || segment === 'all'
 }
 
 /** How many archived contacts `fetchContactChanges` reads, newest first. */
@@ -133,11 +144,12 @@ export async function fetchContactChanges(ids: string[]): Promise<{
   if (contacts.error) throw contacts.error
   if (archived.error) throw archived.error
   return {
-    found: ((contacts.data ?? []) as Row[]).map((row) => ({
-      contact: toContact(row),
-      segment: row.crm_segment as Exclude<ContactSegment, 'all'>,
-    })),
-    archivedIds: ((archived.data ?? []) as Row[]).map((row) => row.contact_id as string),
+    found: (contacts.data ?? []).map((row) => {
+      const segment = row.crm_segment
+      if (!isContactSegment(segment) || segment === 'all') throw new Error('The database returned an invalid contact segment.')
+      return { contact: toContact(row), segment }
+    }),
+    archivedIds: (archived.data ?? []).map((row) => row.contact_id),
   }
 }
 
@@ -146,11 +158,11 @@ export async function fetchContactSegmentCounts(): Promise<ContactSegmentCounts>
     // Bounded single request, not the paged helper: this view returns one row
     // per segment (a handful) and has no `id` column, which the shared paging
     // helpers' id tiebreaker requires (issue #43).
-    const rows = await fetchRows('crm_contact_segment_counts', [], 100)
+    const rows = await readRows(supabase.schema('api').from('crm_contact_segment_counts').select('*').limit(100))
     const counts: ContactSegmentCounts = { customer: 0, department: 0, triage: 0, all: 0 }
     for (const row of rows) {
-      const segment = row.crm_segment as ContactSegment
-      if (segment in counts) counts[segment] = Number(row.contact_count ?? 0)
+      const segment = row.crm_segment
+      if (isContactSegment(segment)) counts[segment] = Number(row.contact_count ?? 0)
     }
     return counts
   } catch (error) {
@@ -163,7 +175,7 @@ export async function fetchContactSegmentCounts(): Promise<ContactSegmentCounts>
 }
 
 export async function updateContact(id: string, values: Partial<CrmContact>) {
-  const v = values as Row
+  const v = values
   // A null email/phone/job_title is the explicit "clear the stored value"
   // instruction (#39): the RPC only clears through p_clear_* flags, a null
   // argument alone preserves the column. The flags are sent only when set, so
@@ -209,11 +221,11 @@ export async function importBuyerDepartment(
   departmentId: string,
   expectedDepartmentId: string | null,
 ) {
-  const { error } = await anyDb.schema('api').rpc('crm_import_buyer_department', {
+  const { error } = await supabase.schema('api').rpc('crm_import_buyer_department', {
     p_contact_id: contactId,
     p_company_id: companyId,
     p_department_id: departmentId,
-    p_expected_department_id: expectedDepartmentId,
+    p_expected_department_id: arg(expectedDepartmentId),
   })
   if (error) throw error
 }
@@ -240,7 +252,7 @@ export async function createContact(values: {
     p_crm_department_id: arg(values.department_id),
   })
   if (error) throw error
-  const id = data as string
+  const id = requireId(data)
   return (await fetchContactById(id)) ?? toContact({ id })
 }
 
@@ -292,7 +304,11 @@ export async function fetchDefunctContacts(): Promise<Record<string, DefunctReas
       if (isMissingApiObject(error)) return out
       throw error
     }
-    for (const r of (data ?? []) as Row[]) out[r.contact_id as string] = r.defunct_reason as DefunctReason
+    for (const { contact_id, defunct_reason } of data ?? []) {
+      if (defunct_reason === 'quit' || defunct_reason === 'transferred' || defunct_reason === 'retired') {
+        out[contact_id] = defunct_reason
+      }
+    }
     if (!data || data.length < pageSize) return out
   }
 }

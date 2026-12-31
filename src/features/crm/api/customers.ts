@@ -1,86 +1,76 @@
+import type { Json } from '@/lib/database.types'
+import { jsonObject, jsonString } from '@/lib/json'
 import { supabase } from '@/lib/supabase'
 import { CUSTOMER_STATUSES } from '../buyerEligibility'
 import { LOGO_FILE_TYPE_MESSAGE, logoFileExtension } from '../logoRules'
 import type { CrmIngestedDomain, Retailer } from '@/lib/types'
-import { count, overviewRows, type Order, type Row, anyDb, fetchAllColumns, fetchRows, isMissingApiObject, arg } from './client'
+import { requireId, type ViewRow, type RpcRow, count, firstRow, readRows, fetchPages, fetchViewColumns, fetchRows, isMissingApiObject, arg } from './client'
 
 export type CustomerSegment = 'active' | 'dismissed' | 'all'
 export type CustomerSegmentCounts = Record<CustomerSegment, number> & { triage: number }
 
-function applyCustomerSegment(q: ReturnType<typeof anyDb.schema>, segment: CustomerSegment) {
+function customerListQuery(options?: { count: 'exact'; head: true }) {
+  return supabase.schema('api').from('crm_customer_list').select('*', options)
+}
+
+function applyCustomerSegment(q: ReturnType<typeof customerListQuery>, segment: CustomerSegment) {
   if (segment === 'active') return q.in('customer_status', CUSTOMER_STATUSES)
   if (segment === 'dismissed') return q.eq('customer_status', 'OTHER')
   return q
 }
 
-async function fetchCustomerSegmentRows(segment: CustomerSegment, limit = -1): Promise<Row[]> {
-  const { data, error } = await anyDb
-    .schema("api")
+async function fetchCustomerSegmentRows(segment: CustomerSegment, limit = -1): Promise<Retailer[]> {
+  const { data, error } = await supabase.schema('api')
     .rpc('crm_customer_segment_list', { p_segment: segment, p_limit: limit })
-  if (!error) return (data ?? []) as Row[]
+  if (!error) return (data ?? []).map((row) => toRetailer(row, row.status))
   if (!isMissingApiObject(error)) throw error
 
-  if (segment === 'all') return fetchRows('crm_customer_list', [{ col: 'name' }], limit)
-  const PAGE = 1000
-  const out: Row[] = []
-  let from = 0
-  for (;;) {
-    const cappedEnd = limit >= 0 ? Math.min(from + PAGE - 1, limit - 1) : from + PAGE - 1
-    const q = applyCustomerSegment(
-      anyDb.schema("api").from('crm_customer_list').select('*').order('name').order('id').range(from, cappedEnd),
-      segment,
-    )
-    const { data, error } = await q
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
-    out.push(...rows)
-    if (rows.length < PAGE || (limit >= 0 && out.length >= limit)) break
-    from += PAGE
-  }
-  return limit >= 0 ? out.slice(0, limit) : out
+  const rows = segment === 'all'
+    ? await fetchRows('crm_customer_list', [{ col: 'name' }], limit)
+    : await fetchPages((from, to) => applyCustomerSegment(
+      customerListQuery().order('name').order('id').range(from, to), segment,
+    ), limit)
+  return rows.map((row) => toRetailer(row))
 }
 
 async function countCustomerSegment(segment: CustomerSegment): Promise<number> {
-  const q = applyCustomerSegment(
-    anyDb.schema("api").from('crm_customer_list').select('*', { count: 'exact', head: true }),
-    segment,
-  )
-  const { count, error } = await q
+  const { count, error } = await applyCustomerSegment(customerListQuery({ count: 'exact', head: true }), segment)
   if (error) throw error
   return count ?? 0
 }
 
-const toRetailer = (r: Row): Retailer => ({
-  id: r.id as string,
-  name: (r.name ?? null) as unknown as string,
-  display_name: (r.display_name ?? null) as string | null,
-  status: (r.status ?? null) as string | null,
-  domain: (r.domain ?? null) as string | null,
-  logo_url: (r.logo_url ?? null) as string | null,
-  customer_status: (r.customer_status ?? null) as string | null,
-  chain_type: (r.chain_type ?? null) as string | null,
-  routing_aliases: (r.routing_aliases ?? null) as string | null,
-  is_potential: (r.is_potential ?? null) as boolean | null,
+type CustomerViewRow = ViewRow<'crm_customer_list'> | RpcRow<'crm_customer_segment_list'>
+
+const toRetailer = (r: CustomerViewRow, status: string | null = null): Retailer => ({
+  id: requireId(r.id),
+  name: r.name ?? '',
+  display_name: r.display_name ?? null,
+  status,
+  domain: r.domain ?? null,
+  logo_url: r.logo_url ?? null,
+  customer_status: r.customer_status ?? null,
+  chain_type: r.chain_type ?? null,
+  routing_aliases: r.routing_aliases ?? null,
+  is_potential: r.is_potential ?? null,
 })
 
-const toIngestedDomain = (r: Row): CrmIngestedDomain => ({
-  id: r.id as string,
-  domain: (r.domain ?? '') as string,
-  display_name: (r.display_name ?? null) as string | null,
-  status: (r.status ?? null) as string | null,
-  email_count: (r.email_count ?? null) as number | null,
-  first_seen_at: (r.first_seen_at ?? null) as string | null,
-  last_seen_at: (r.last_seen_at ?? null) as string | null,
-  last_sender: (r.last_sender ?? null) as string | null,
-  sample_subject: (r.sample_subject ?? null) as string | null,
-  updated_at: (r.updated_at ?? null) as string | null,
-  customer_id: (r.customer_id ?? null) as string | null,
-  customer_name: (r.customer_name ?? null) as string | null,
+const toIngestedDomain = (r: ViewRow<'crm_ingested_domain_list'>): CrmIngestedDomain => ({
+  id: requireId(r.id),
+  domain: r.domain ?? '',
+  display_name: r.display_name ?? null,
+  status: r.status ?? null,
+  email_count: r.email_count ?? null,
+  first_seen_at: r.first_seen_at ?? null,
+  last_seen_at: r.last_seen_at ?? null,
+  last_sender: r.last_sender ?? null,
+  sample_subject: r.sample_subject ?? null,
+  updated_at: r.updated_at ?? null,
+  customer_id: r.customer_id ?? null,
+  customer_name: r.customer_name ?? null,
 })
 
 export async function fetchRetailers(limit = -1): Promise<Retailer[]> {
-  const rows = await fetchCustomerSegmentRows('active', limit)
-  return rows.map(toRetailer)
+  return fetchCustomerSegmentRows('active', limit)
 }
 
 /**
@@ -90,26 +80,15 @@ export async function fetchRetailers(limit = -1): Promise<Retailer[]> {
  * includes inactive hub rows and ignores CRM-local inactivation.
  */
 export async function fetchCustomerPickerList(limit = -1): Promise<Retailer[]> {
-  const columns = 'id,name,display_name,core_status,crm_status,updated_at'
-  const order: Order[] = [{ col: 'display_name' }, { col: 'name' }]
-  let data: Row[]
-  if (limit >= 0) {
-    let q = supabase.schema('api').from('crm_customer_picker_list').select(columns).limit(limit)
-    for (const o of order) q = q.order(o.col, { ascending: true, nullsFirst: false })
-    const res = await q
-    if (res.error) throw res.error
-    data = (res.data ?? []) as Row[]
-  } else {
-    // Unbounded: page it. Every combobox on the app reads this feed, and a
-    // silent server-side truncation would make customers simply disappear from
-    // every picker while relation labels fell back to raw ids.
-    data = await fetchAllColumns('crm_customer_picker_list', columns, order)
-  }
+  const data = await fetchViewColumns(
+    'crm_customer_picker_list', 'id,name,display_name,core_status,crm_status,updated_at',
+    [{ col: 'display_name' }, { col: 'name' }], limit,
+  )
   return data.map((r) => ({
-    id: r.id as string,
-    name: (r.name ?? '') as string,
-    display_name: (r.display_name ?? null) as string | null,
-    status: (r.core_status ?? null) as string | null,
+    id: requireId(r.id),
+    name: r.name ?? '',
+    display_name: r.display_name ?? null,
+    status: r.core_status ?? null,
     domain: null,
     logo_url: null,
     customer_status: null,
@@ -120,25 +99,12 @@ export async function fetchCustomerPickerList(limit = -1): Promise<Retailer[]> {
 }
 
 export async function fetchIngestedDomains(limit = -1): Promise<CrmIngestedDomain[]> {
-  const PAGE = 1000
-  const out: Row[] = []
-  let from = 0
-  for (;;) {
-    const cappedEnd = limit >= 0 ? Math.min(from + PAGE - 1, limit - 1) : from + PAGE - 1
-    const { data, error } = await supabase
-      .schema('api')
-      .from('crm_ingested_domain_list')
-      .select('*')
-      .order('last_seen_at', { ascending: false, nullsFirst: false })
-      .order('id')
-      .range(from, cappedEnd)
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
-    out.push(...rows)
-    if (rows.length < PAGE || (limit >= 0 && out.length >= limit)) break
-    from += PAGE
-  }
-  const rows = limit >= 0 ? out.slice(0, limit) : out
+  const rows = await fetchPages((from, to) => supabase.schema('api')
+    .from('crm_ingested_domain_list')
+    .select('*')
+    .order('last_seen_at', { ascending: false, nullsFirst: false })
+    .order('id')
+    .range(from, to), limit)
   return rows.map(toIngestedDomain)
 }
 
@@ -151,7 +117,7 @@ export async function fetchCustomerIngestedDomains(customerId: string): Promise<
     .eq('customer_id', customerId)
     .order('domain', { ascending: true })
   if (error) throw error
-  return ((data ?? []) as Row[]).map(toIngestedDomain)
+  return (data ?? []).map(toIngestedDomain)
 }
 
 /**
@@ -179,26 +145,25 @@ async function fetchIngestedDomainCount(): Promise<number> {
 }
 
 export async function fetchCustomerSegment(segment: CustomerSegment, limit = -1): Promise<Retailer[]> {
-  const rows = await fetchCustomerSegmentRows(segment, limit)
-  return rows.map(toRetailer)
+  return fetchCustomerSegmentRows(segment, limit)
 }
 
 /** One customer, or null once it is removed from CRM: this view leaves archived customers out. */
 export async function fetchCustomerById(id: string): Promise<Retailer | null> {
   const { data, error } = await supabase.schema('api').from('crm_customer_list').select('*').eq('id', id).maybeSingle()
   if (error) throw error
-  return data ? toRetailer(data as Row) : null
+  return data ? toRetailer(data) : null
 }
 
 export async function fetchCustomerSegmentCounts(): Promise<CustomerSegmentCounts> {
   const { data, error } = await supabase.schema("api").rpc('crm_customer_segment_counts')
   if (!error) {
-    const row = ((Array.isArray(data) ? data[0] : data) ?? {}) as Row
+    const row = firstRow(data)
     return {
-      active: Number(row.active ?? 0),
-      triage: Number(row.triage ?? 0),
-      dismissed: Number(row.dismissed ?? 0),
-      all: Number(row.all ?? 0),
+      active: Number(row?.active ?? 0),
+      triage: Number(row?.triage ?? 0),
+      dismissed: Number(row?.dismissed ?? 0),
+      all: Number(row?.all ?? 0),
     }
   }
   if (!isMissingApiObject(error)) throw error
@@ -228,10 +193,10 @@ export interface CustomerCounts {
 export type CustomerCountsMap = Map<string, CustomerCounts>
 
 export async function fetchCustomerCounts(): Promise<CustomerCountsMap> {
-  const rows = await overviewRows('crm_customer_counts')
+  const rows = await readRows(supabase.schema('api').rpc('crm_customer_counts', {}))
   const out: CustomerCountsMap = new Map()
   for (const row of rows) {
-    const id = row.customer_id as string | null
+    const id = row.customer_id
     if (!id) continue
     out.set(id, { contactCount: count(row.contact_count), programCount: count(row.program_count) })
   }
@@ -260,9 +225,9 @@ export type CustomerMergePreview = {
   conflicts: Array<{ field: string; detail: string }>
 }
 
-function readMergeCounts(value: unknown): Array<{ label: string; count: number }> {
+function readMergeCounts(value: Json | undefined): Array<{ label: string; count: number }> {
   if (!value || typeof value !== 'object') return []
-  return Object.entries(value as Record<string, unknown>)
+  return Object.entries(jsonObject(value))
     .map(([label, count]) => ({ label, count: Number(count ?? 0) }))
     .filter((row) => row.count > 0)
     .sort((a, b) => b.count - a.count)
@@ -279,23 +244,23 @@ export async function previewCustomerMerge(survivorId: string, loserId: string):
     }
     throw error
   }
-  const result = (data ?? {}) as Row
-  const preview = (result.preview ?? {}) as Row
-  const survivor = (preview.survivor ?? {}) as Row
-  const loser = (preview.loser ?? {}) as Row
+  const result = jsonObject(data)
+  const preview = jsonObject(result.preview)
+  const survivor = jsonObject(preview.survivor)
+  const loser = jsonObject(preview.loser)
   return {
     ok: Boolean(result.success),
-    code: (result.code as string) ?? undefined,
-    message: (result.message as string) ?? undefined,
-    previewToken: (result.preview_token as string) ?? undefined,
-    survivorName: (survivor.display_name || survivor.name) as string | undefined,
-    loserName: (loser.display_name || loser.name) as string | undefined,
+    code: jsonString(result.code) ?? undefined,
+    message: jsonString(result.message) ?? undefined,
+    previewToken: jsonString(result.preview_token) ?? undefined,
+    survivorName: jsonString(survivor.display_name || survivor.name) ?? undefined,
+    loserName: jsonString(loser.display_name || loser.name) ?? undefined,
     affectedCounts: readMergeCounts(preview.affected_counts),
     movingAliases: Array.isArray(preview.moving_aliases)
-      ? (preview.moving_aliases as Row[]).map((a) => String(a.alias ?? '')).filter(Boolean)
+      ? preview.moving_aliases.map((a) => jsonString(jsonObject(a).alias) ?? '').filter(Boolean)
       : [],
     conflicts: Array.isArray(preview.conflicts)
-      ? (preview.conflicts as Row[]).map((c) => ({
+      ? preview.conflicts.map(jsonObject).map((c) => ({
           field: String(c.field ?? c.column ?? 'field'),
           detail: String(c.detail ?? c.message ?? JSON.stringify(c)),
         }))
@@ -321,8 +286,8 @@ export async function mergeCustomers(args: {
     if (String(error.message || '').includes('not authorized')) return { ok: false, code: 'not_authorized' }
     throw error
   }
-  const result = (data ?? {}) as Row
-  return { ok: Boolean(result.success), code: (result.code as string) ?? undefined, message: (result.message as string) ?? undefined }
+  const result = jsonObject(data)
+  return { ok: Boolean(result.success), code: jsonString(result.code) ?? undefined, message: jsonString(result.message) ?? undefined }
 }
 
 /**
@@ -341,16 +306,16 @@ export async function archiveCustomer(id: string) {
  * that is not a potential customer.
  */
 export async function setProspectEnabled(id: string, enabled: boolean): Promise<Retailer> {
-  // Not in the generated types until the next shared-db sync.
-  const { data, error } = await anyDb
+  const { data, error } = await supabase
     .schema('api')
     .rpc('crm_set_prospect_enabled', { p_customer_id: id, p_enabled: enabled })
   if (error) throw error
-  return toRetailer((data ?? {}) as Row)
+  if (!data) throw new Error('The database did not return the updated customer.')
+  return toRetailer({ ...data, logo_url: null }, data.status)
 }
 
 export async function updateRetailer(id: string, values: Partial<Retailer>) {
-  const v = values as Row
+  const v = values
   const { error } = await supabase.schema('api').rpc('crm_update_customer', {
     p_customer_id: id,
     p_name: arg(v.name),
@@ -383,7 +348,7 @@ export async function createCustomer(values: {
     p_chain_type: arg(values.chain_type),
   })
   if (error) throw error
-  return ((data ?? {}) as Row).id as string
+  return requireId(data?.id)
 }
 
 export async function setRetailerLogo(id: string, logoUrl: string | null): Promise<void> {
@@ -423,12 +388,12 @@ export interface CustomerBrand {
 }
 
 export async function fetchCustomerBrands(): Promise<CustomerBrand[]> {
-  const rows = await fetchAllColumns('crm_customer_list', 'id,name,display_name,domain,logo_url')
+  const rows = await fetchViewColumns('crm_customer_list', 'id,name,display_name,domain,logo_url')
   return rows.map((r) => ({
-    id: r.id as string,
-    name: (r.name ?? null) as string | null,
-    display_name: (r.display_name ?? null) as string | null,
-    domain: (r.domain ?? null) as string | null,
-    logo_url: (r.logo_url ?? null) as string | null,
+    id: requireId(r.id),
+    name: r.name ?? null,
+    display_name: r.display_name ?? null,
+    domain: r.domain ?? null,
+    logo_url: r.logo_url ?? null,
   }))
 }

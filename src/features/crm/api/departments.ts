@@ -1,31 +1,56 @@
+import { jsonObject } from '@/lib/json'
+import type { Database } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 import type { CrmDepartment } from '@/lib/types'
-import { count, type Row, rel, fetchRows, mapValues, insertReturning, updateRow } from './client'
+import { requireId, type ViewRow, type ProjectedRow, count, rel, fetchRows, insertReturning, optionalRelId, guardWrite } from './client'
 
-const toDepartment = (r: Row): CrmDepartment => ({
-  id: r.id as string,
-  name: (r.name ?? null) as unknown as string,
-  category: (r.category ?? null) as string | null,
-  division: (r.division ?? null) as string | null,
-  active: (r.active ?? null) as boolean | null,
-  retailer: rel(r.company_id, r.company_name, { display_name: r.company_display_name ?? null, domain: r.company_domain ?? null }),
+const toDepartment = (r: ProjectedRow<ViewRow<'crm_department_list'>>): CrmDepartment => ({
+  id: requireId(r.id),
+  name: r.name ?? '',
+  category: r.category ?? null,
+  division: r.division ?? null,
+  active: r.active ?? null,
+  retailer: rel(r.company_id, r.company_name, { display_name: null, domain: null }),
   primary_buyer: rel(r.primary_contact_id, r.primary_contact_name, { email: r.primary_contact_email ?? null }),
-}) as unknown as CrmDepartment
-
-const DEPT_MAP = { retailer: 'company_id', primary_buyer: 'primary_contact_id', active: 'is_active', sort: 'sort_order' }
-const DEPT_RELS = ['retailer', 'primary_buyer']
+})
 
 export async function fetchDepartments(limit = -1): Promise<CrmDepartment[]> {
   const rows = await fetchRows('crm_department_list', [{ col: 'name' }], limit)
   return rows.map(toDepartment)
 }
 
+function writeValues(values: Partial<CrmDepartment>): Database['crm']['Tables']['department']['Update'] {
+  const companyId = optionalRelId(values.retailer)
+  if (companyId === null) throw new Error('A department needs a customer.')
+  if (values.active === null) throw new Error('Set whether the department is active.')
+  return {
+    id: values.id,
+    name: values.name ?? undefined,
+    category: values.category,
+    division: values.division,
+    company_id: companyId,
+    primary_contact_id: optionalRelId(values.primary_buyer),
+    is_active: values.active,
+  }
+}
+
 export async function updateDepartment(id: string, values: Partial<CrmDepartment>) {
-  await updateRow('department', id, mapValues(values as Row, DEPT_MAP, DEPT_RELS))
+  const query = supabase.schema('crm').from('department').update(writeValues(values)).eq('id', id).select('id')
+  await guardWrite('department', 'updated', query)
 }
 
 export async function createDepartment(values: Partial<CrmDepartment>) {
-  return insertReturning('department', mapValues(values as Row, DEPT_MAP, DEPT_RELS), 'crm_department_list', toDepartment)
+  const fields = writeValues(values)
+  const { company_id } = fields
+  const { name } = values
+  if (!company_id || name == null) throw new Error('A department needs a customer and name.')
+  const payload = { ...fields, company_id, name }
+  const query = supabase.schema('crm').from('department').insert(payload).select('id').single()
+  return insertReturning(query, async (id) => {
+    const { data, error } = await supabase.schema('api').from('crm_department_list').select('*').eq('id', id).maybeSingle()
+    if (error) throw error
+    return toDepartment(data ?? { ...payload, id })
+  })
 }
 
 const DEPARTMENT_REFERENCE_LABELS = {
@@ -62,7 +87,7 @@ export function departmentUseSummary(counts: DepartmentReferenceCounts): string 
 /** The counts the database sends with its refusal, or null when they cannot be read. */
 function departmentCounts(details: string): DepartmentReferenceCounts | null {
   try {
-    const raw = JSON.parse(details) as Row
+    const raw = jsonObject(JSON.parse(details))
     const keys = Object.keys(DEPARTMENT_REFERENCE_LABELS) as (keyof DepartmentReferenceCounts)[]
     return Object.fromEntries(keys.map((key) => [key, count(raw[key])])) as DepartmentReferenceCounts
   } catch {
@@ -83,6 +108,6 @@ export async function deleteDepartment(id: string) {
 export async function renameDivision(from: string, to: string): Promise<{ departments: number; programs: number }> {
   const { data, error } = await supabase.schema('api').rpc('crm_rename_division', { p_from: from, p_to: to })
   if (error) throw error
-  const changed = data as Row
+  const changed = jsonObject(data)
   return { departments: count(changed.departments), programs: count(changed.programs) }
 }

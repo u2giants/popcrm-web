@@ -239,6 +239,12 @@ Evidence: src/lib/report.ts
 
 <!-- kb-decision {"id":"popcrm-web.crm-client-error-reporting-crm-browser-error-reporting","kind":"incident","scope":"crm-client-error-reporting","authority":"application","date":"2026-12-30","status":"settled","source":"docs/architecture.md#data-loading","terms":["client error","CRM worker","failure report"],"bindings":[],"includes":["Production and preview website builds send cleaned failure reports to the CRM worker at `/s/client-error`. Local development keeps reporting disabled."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+CRM view adapters and typed RPCs use the committed generated Supabase contracts. Refresh those contracts before compiling against a changed schema. RPCs whose SQL return type is JSON expose no generated field names, so their payloads are narrowed at runtime.
+
+Evidence: src/features/crm/api/client.ts
+
+<!-- kb-decision {"id":"popcrm-web.crm-database-column-checking-crm-database-column-checking","kind":"incident","scope":"crm-database-column-checking","authority":"application","date":"2026-12-30","status":"settled","source":"docs/architecture.md#data-loading","terms":["CRM API","database types","schema change","RPC"],"bindings":[],"includes":["CRM view adapters and typed RPCs use the committed generated Supabase contracts. Refresh those contracts before compiling against a changed schema. RPCs whose SQL return type is JSON expose no generated field names, so their payloads are narrowed at runtime."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Data model: customer vs. company vs. ingested domain
 
 The CRM works with three different things that are easy to conflate. They are

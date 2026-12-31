@@ -11,8 +11,8 @@ import { idOf, relatedName } from '@/features/crm/format'
 import type { CrmDepartment, Retailer } from '@/lib/types'
 
 export interface CustomerDepartmentLinks {
-  retailer?: string | Retailer | null
-  department?: string | CrmDepartment | null
+  retailer?: CrmDepartment['retailer']
+  department?: string | { id: string; name: string | null } | null
 }
 
 export interface CustomerDepartmentChange {

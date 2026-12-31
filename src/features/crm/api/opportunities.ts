@@ -1,30 +1,27 @@
 import { supabase } from '@/lib/supabase'
 import type { CrmOpportunity } from '@/lib/types'
-import { type Row, rel, fetchRows, mapValues, arg, updateRow } from './client'
+import { requireId, type ViewRow, type ProjectedRow, rel, fetchRows, arg, optionalRelId, guardWrite } from './client'
 
-export const toOpportunity = (r: Row): CrmOpportunity => ({
-  id: r.id as string,
-  name: (r.name ?? null) as string | null,
-  amount: (r.amount ?? null) as string | number | null,
-  close_date: (r.close_date ?? null) as string | null,
-  stage: (r.stage ?? null) as string | null,
-  program_type: (r.program_type ?? null) as string | null,
-  season_year: (r.season_year ?? null) as string | null,
-  division: (r.division ?? null) as string | null,
-  production_po_number: (r.production_po_number ?? null) as string | null,
-  sales_order_number: (r.sales_order_number ?? null) as string | null,
-  hard_delivery_date: (r.hard_delivery_date ?? null) as string | null,
-  ai_summary: (r.ai_summary ?? null) as string | null,
-  ai_state: (r.ai_state ?? null) as string | null,
-  retailer: rel(r.company_id, r.company_name, { display_name: r.company_display_name ?? null, customer_status: r.company_customer_status ?? null, domain: r.company_domain ?? null }),
+export const toOpportunity = (r: ProjectedRow<ViewRow<'crm_opportunity_list'>>): CrmOpportunity => ({
+  id: requireId(r.id),
+  name: r.name ?? null,
+  amount: r.amount ?? null,
+  close_date: r.close_date ?? null,
+  stage: r.stage ?? null,
+  program_type: r.program_type ?? null,
+  season_year: r.season_year ?? null,
+  division: r.division ?? null,
+  production_po_number: r.production_po_number ?? null,
+  sales_order_number: r.sales_order_number ?? null,
+  hard_delivery_date: r.hard_delivery_date ?? null,
+  ai_summary: r.ai_summary ?? null,
+  ai_state: r.ai_state ?? null,
+  retailer: rel(r.company_id, r.company_name, { display_name: null, customer_status: r.company_customer_status ?? null, domain: null }),
   contact: rel(r.contact_id, r.contact_name, { email: r.contact_email ?? null }),
   department: rel(r.department_id, r.department_name),
-  factory: rel(r.factory_id, r.factory_name, { display_name: r.factory_display_name ?? null, status: r.factory_status ?? null }),
-  project: r.project_id ? { id: r.project_id as string, title: (r.project_title ?? null) as string | null } : null,
-}) as unknown as CrmOpportunity
-
-const OPP_MAP = { amount: 'estimated_value', retailer: 'company_id', contact: 'contact_id', department: 'department_id', factory: 'factory_id', project: 'project_id', owner: 'owner_profile_id' }
-const OPP_RELS = ['retailer', 'contact', 'department', 'factory', 'project', 'owner']
+  factory: rel(r.factory_id, r.factory_name, { display_name: null, status: null }),
+  project: r.project_id ? { id: r.project_id, title: r.project_title ?? null } : null,
+})
 
 export async function fetchOpportunities(limit = -1): Promise<CrmOpportunity[]> {
   const rows = await fetchRows('crm_opportunity_list', [{ col: 'stage' }, { col: 'name' }], limit)
@@ -40,7 +37,32 @@ export async function setOpportunityStage(id: string, stage: string) {
 }
 
 export async function updateOpportunity(id: string, values: Partial<CrmOpportunity>) {
-  await updateRow('opportunity', id, mapValues(values as Row, OPP_MAP, OPP_RELS))
+  if (values.name === null) throw new Error('A program needs a name.')
+  const amount = typeof values.amount === 'string' ? Number(values.amount) : values.amount
+  if (typeof amount === 'number' && (!Number.isFinite(amount) || values.amount === '')) {
+    throw new Error('The program amount must be a number.')
+  }
+  const query = supabase.schema('crm').from('opportunity').update({
+    id: values.id,
+    name: values.name,
+    close_date: values.close_date,
+    stage: values.stage,
+    program_type: values.program_type,
+    season_year: values.season_year,
+    division: values.division,
+    production_po_number: values.production_po_number,
+    sales_order_number: values.sales_order_number,
+    hard_delivery_date: values.hard_delivery_date,
+    ai_summary: values.ai_summary,
+    ai_state: values.ai_state,
+    estimated_value: amount,
+    company_id: optionalRelId(values.retailer),
+    contact_id: optionalRelId(values.contact),
+    department_id: optionalRelId(values.department),
+    factory_id: optionalRelId(values.factory),
+    project_id: optionalRelId(values.project),
+  }).eq('id', id).select('id')
+  await guardWrite('opportunity', 'updated', query)
 }
 
 /**
@@ -68,10 +90,10 @@ export async function createOpportunity(values: {
     p_close_date: arg(values.close_date),
   })
   if (error) throw error
-  const id = ((data ?? {}) as Row).id as string
+  const id = requireId(data?.id)
   const back = await supabase.schema('api').from('crm_opportunity_list').select('*').eq('id', id).maybeSingle()
   if (back.error) throw back.error
-  return toOpportunity((back.data ?? { id }) as Row)
+  return toOpportunity(back.data ?? { id })
 }
 
 /**

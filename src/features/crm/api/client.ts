@@ -1,3 +1,4 @@
+import type { Database } from '@/lib/database.types'
 import { supabase } from '@/lib/supabase'
 
 // ---------------------------------------------------------------------------
@@ -17,99 +18,107 @@ import { supabase } from '@/lib/supabase'
 // after human review — see fetchRetailers/fetchIngestedDomains.
 // ---------------------------------------------------------------------------
 
-export type Row = Record<string, unknown>
-export type Order = { col: string; asc?: boolean }
+type Views = Database['api']['Views']
+type ApiView = keyof Views
+export type ViewRow<V extends ApiView> = Views[V]['Row']
+export type RpcRow<F extends keyof Database['api']['Functions']> =
+  Database['api']['Functions'][F]['Returns'] extends readonly (infer R)[] ? R : never
+type PagedView = { [V in ApiView]: 'id' extends keyof ViewRow<V> ? V : never }[ApiView]
+type ViewColumn<V extends ApiView> = Extract<keyof ViewRow<V>, string>
+type Order<V extends PagedView> = {
+  col: V extends 'crm_contact_list' | 'crm_contact_segment_list'
+    ? Exclude<ViewColumn<V>, 'name'>
+    : ViewColumn<V>
+  asc?: boolean
+}
 
-// Helpers with dynamic table/view/function names below use the untyped
-// surface; every statically named call goes through the typed client.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const anyDb = supabase as any
+// Search and insert readbacks can have fewer fields than the full view.
+export type ProjectedRow<R extends { id: string | null }, K extends keyof R = 'id'> =
+  Pick<R, K | 'id'> & Partial<Omit<R, K | 'id'>>
 
-// Build a nested relation object ({id, name, ...extra}) or null when no id.
-export function rel(id: unknown, name: unknown, extra: Row = {}): Row | null {
-  return id ? { id: id as string, name: (name ?? null) as string | null, ...extra } : null
+export function requireId(id: string | null | undefined): string {
+  if (!id) throw new Error('The database did not return a record ID.')
+  return id
+}
+
+export function rel(id: string | null | undefined, name: string | null | undefined): { id: string; name: string | null } | null
+export function rel<T extends object>(id: string | null | undefined, name: string | null | undefined, extra: T): ({ id: string; name: string | null } & T) | null
+export function rel(id: string | null | undefined, name: string | null | undefined, extra?: object) {
+  return id ? { id, name: name ?? null, ...extra } : null
 }
 
 // A relation value from the UI may arrive as an id string, a nested object, or null.
 export function relId(value: unknown): string | null {
-  if (!value) return null
-  if (typeof value === 'string') return value
-  if (typeof value === 'object' && 'id' in (value as Row)) return ((value as Row).id as string) ?? null
+  if (typeof value === 'string') return value || null
+  if (value && typeof value === 'object' && 'id' in value && typeof value.id === 'string') return value.id
   return null
 }
 
-// Stable pagination (issue #43): Postgres returns rows in any order unless the
-// query pins one, so .range() pages can silently skip or repeat records. Every
-// paged read appends `id` ascending as the final order key — here, inside the
-// shared helpers, so callers cannot forget. Views read through these helpers
-// must therefore expose an `id` column (see src/lib/database.types.ts).
-function withIdTiebreaker(order: Order[]): Order[] {
-  return order.some((o) => o.col === 'id') ? order : [...order, { col: 'id' }]
+export function optionalRelId(value: unknown): string | null | undefined {
+  return value === undefined ? undefined : relId(value)
 }
 
-// Page through an API view to preserve the old fetch-all behavior.
-async function fetchAllRows(view: string, order: Order[] = []): Promise<Row[]> {
-  const PAGE = 1000
-  const out: Row[] = []
-  let from = 0
-  for (;;) {
-    let q = anyDb.schema("api").from(view).select('*').range(from, from + PAGE - 1)
-    for (const o of withIdTiebreaker(order)) q = q.order(o.col, { ascending: o.asc ?? true, nullsFirst: false })
-    const { data, error } = await q
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
-    out.push(...rows)
-    if (rows.length < PAGE) break
-    from += PAGE
-  }
-  return out
+type QueryResult<T> = PromiseLike<{ data: T | null; error: unknown }>
+
+export async function readRows<T>(query: QueryResult<T[]>): Promise<T[]> {
+  return (await readData(query)) ?? []
 }
 
-// Same explicit paging as fetchAllRows, but for a narrowed column list.
-// PostgREST enforces a server-side row ceiling (db-max-rows): a select with no
-// range silently returns only the first page, so an unbounded read MUST page.
-export async function fetchAllColumns(view: string, columns: string, order: Order[] = []): Promise<Row[]> {
-  const PAGE = 1000
-  const out: Row[] = []
-  let from = 0
-  for (;;) {
-    let q = anyDb.schema('api').from(view).select(columns).range(from, from + PAGE - 1)
-    for (const o of withIdTiebreaker(order)) q = q.order(o.col, { ascending: o.asc ?? true, nullsFirst: false })
-    const { data, error } = await q
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
-    out.push(...rows)
-    if (rows.length < PAGE) break
-    from += PAGE
-  }
-  return out
-}
-
-export async function fetchRows(view: string, order: Order[] = [], limit?: number): Promise<Row[]> {
-  if (limit === undefined || limit < 0) return fetchAllRows(view, order)
-  let q = anyDb.schema("api").from(view).select('*').limit(limit)
-  for (const o of order) q = q.order(o.col, { ascending: o.asc ?? true, nullsFirst: false })
-  const { data, error } = await q
+export async function readData<T>(query: QueryResult<T>): Promise<T | null> {
+  const { data, error } = await query
   if (error) throw error
-  return (data ?? []) as Row[]
+  return data
 }
 
-export async function fetchRowsEq(view: string, column: string, value: string, order: Order[] = [], limit?: number): Promise<Row[]> {
-  const PAGE = 1000
-  const out: Row[] = []
-  let from = 0
-  for (;;) {
-    const cappedEnd = limit !== undefined && limit >= 0 ? Math.min(from + PAGE - 1, limit - 1) : from + PAGE - 1
-    let q = anyDb.schema("api").from(view).select('*').eq(column, value).range(from, cappedEnd)
-    for (const o of withIdTiebreaker(order)) q = q.order(o.col, { ascending: o.asc ?? true, nullsFirst: false })
-    const { data, error } = await q
-    if (error) throw error
-    const rows = (data ?? []) as Row[]
-    out.push(...rows)
-    if (rows.length < PAGE || (limit !== undefined && limit >= 0 && out.length >= limit)) break
-    from += PAGE
+export function firstRow<T>(data: T[] | T | null): T | undefined {
+  return Array.isArray(data) ? data[0] : data ?? undefined
+}
+
+// PostgREST caps each response at 1,000 rows. Callers supply a stable order.
+export async function fetchPages<T>(
+  query: (from: number, to: number) => QueryResult<T[]>,
+  limit = -1,
+): Promise<T[]> {
+  const pageSize = 1000
+  const rows: T[] = []
+  for (let from = 0; limit < 0 || from < limit; from += pageSize) {
+    const length = limit < 0 ? pageSize : Math.min(pageSize, limit - from)
+    const page = await readRows(query(from, from + length - 1))
+    rows.push(...page.slice(0, length))
+    if (page.length < length) break
   }
-  return limit !== undefined && limit >= 0 ? out.slice(0, limit) : out
+  return rows
+}
+
+export function fetchRows<V extends PagedView>(
+  view: V,
+  order: Order<NoInfer<V>>[],
+  limit = -1,
+) {
+  return fetchViewColumns(view, '*', order, limit)
+}
+
+export function fetchViewColumns<V extends PagedView, C extends string>(
+  view: V,
+  columns: C,
+  order: Order<NoInfer<V>>[] = [],
+  limit = -1,
+) {
+  function query() {
+    let request = supabase.schema('api').from(view).select(columns)
+    for (const { col, asc = true } of order) request = request.order(col, { ascending: asc, nullsFirst: false })
+    return request
+  }
+
+  if (limit >= 0) return readRows(query().limit(limit))
+  // Issue #43: add a unique tiebreaker so pages don't repeat or omit rows.
+  return fetchPages((from, to) => {
+    const request = query()
+    const ordered = order.some(({ col }) => col === 'id')
+      ? request
+      : request.order('id', { ascending: true, nullsFirst: false })
+    return ordered.range(from, to)
+  })
 }
 
 // "Feature not installed" detection, by explicit code only: 42P01 (undefined
@@ -122,53 +131,27 @@ export function isMissingApiObject(error: unknown): boolean {
   return code === '42P01' || code === 'PGRST205' || code === 'PGRST202'
 }
 
-// Rename UI keys to columns (handles relation id coercion); drop undefined.
-export function mapValues(values: Row, map: Record<string, string>, relations: string[]): Row {
-  const out: Row = {}
-  for (const [key, raw] of Object.entries(values)) {
-    if (raw === undefined) continue
-    const col = map[key] ?? key
-    out[col] = relations.includes(key) ? relId(raw) : raw
-  }
-  return out
-}
-
-// RPC args are typed optional (string | undefined); coerce null/undefined out.
-export const arg = (x: unknown): string | undefined => (x === null || x === undefined ? undefined : (x as string))
+// RPC args are typed optional (string | undefined); coerce null out.
+export const arg = (value: string | null | undefined): string | undefined => value ?? undefined
 
 export async function insertReturning<T>(
-  table: string,
-  payload: Row,
-  view: string,
-  adapt: (r: Row) => T,
+  insert: QueryResult<{ id: string }>,
+  readBack: (id: string) => Promise<T>,
 ): Promise<T> {
-  const { data, error } = await anyDb.schema("crm").from(table).insert(payload).select("id").single()
+  const { data, error } = await insert
   if (error) throw error
-  const id = data.id as string
-  const back = await anyDb.schema("api").from(view).select("*").eq("id", id).maybeSingle()
-  if (back.error) throw back.error
-  return adapt((back.data ?? { id, ...payload }) as Row)
+  return readBack(requireId(data?.id))
 }
 
-export async function updateRow(table: string, id: string, payload: Row): Promise<void> {
-  // Ask for the updated row back: an RLS policy that blocks the writer makes
-  // the PATCH touch zero rows and still return success, which would let the
-  // UI report a save that never happened (seen 2026-11-05 with a role-less
-  // user editing email routing). An empty result is surfaced as an error.
-  const { data, error } = await anyDb.schema("crm").from(table).update(payload).eq("id", id).select("id")
+export async function guardWrite(
+  table: keyof Database['crm']['Tables'],
+  action: 'updated' | 'deleted',
+  query: QueryResult<{ id: string }[]>,
+): Promise<void> {
+  // RLS can make a write touch zero rows while PostgREST reports success (#38).
+  const { data, error } = await query
   if (error) throw error
-  if (!data || data.length === 0) throw new Error(`No rows were updated in ${table} — your account may lack write permission for it.`)
-}
-
-export async function deleteRow(table: string, id: string): Promise<void> {
-  // Same guard as updateRow, for DELETE: an RLS policy that blocks the writer
-  // makes the DELETE touch zero rows and still return success, which would let
-  // the UI report a removal that never happened (issue #38). An empty result
-  // is surfaced as an error. setContactDefunct(…, null) deliberately does not
-  // use this: clearing a defunct row that no longer exists is a success.
-  const { data, error } = await anyDb.schema("crm").from(table).delete().eq("id", id).select("id")
-  if (error) throw error
-  if (!data || data.length === 0) throw new Error(`No rows were deleted in ${table} — your account may lack write permission for it.`)
+  if (!data?.length) throw new Error(`No rows were ${action} in ${table} — your account may lack write permission for it.`)
 }
 
 /** Makes LIKE wildcards in typed text match themselves. */
@@ -177,19 +160,14 @@ export function escapeLike(value: string): string {
 }
 
 /** Quoted, so commas, dots and brackets in a pattern stay part of the text. */
-export function ilikeAny(columns: string[], ...patterns: string[]): string {
+export function ilikeAny<V extends ApiView>(columns: ViewColumn<V>[], ...patterns: string[]): string {
   return columns
     .flatMap((column) => patterns.map((p) => `${column}.ilike."${p.replace(/["\\]/g, (c) => `\\${c}`)}"`))
     .join(',')
 }
 
 export function count(value: unknown): number {
-  const n = typeof value === 'string' ? Number(value) : (value as number)
+  const n = typeof value === 'string' ? Number(value) : value
+  if (typeof n !== 'number') return 0
   return Number.isFinite(n) ? n : 0
-}
-
-export async function overviewRows(fn: string, args?: Row): Promise<Row[]> {
-  const { data, error } = await anyDb.schema('api').rpc(fn, args ?? {})
-  if (error) throw error
-  return (Array.isArray(data) ? data : data ? [data] : []) as Row[]
 }
