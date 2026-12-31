@@ -278,11 +278,12 @@ imported and the delivery is tried again. The model is the one set for
 `fireflies_routing_model` in Central Admin. To change which kinds go in, change
 the verdict in `MEETING_KINDS`.
 
-The AI also answers two questions on their own: is a specific Customer, Buyer or
-Program discussed, and is a Licensor's contract, renewal, introduction or forecast
-a main subject. The code turns "no" to the first, or "yes" to the second, into
-`unsure`, whatever kind the AI chose. This stays until the owner decides whether
-meetings only about a Licensor belong in the CRM.
+A meeting only about a Licensor is left out: the owner decided on December 31, 2026
+that it goes in "only when a Customer, a Buyer or a Program is discussed too".
+The AI therefore answers three questions on their own, and the code does not keep a
+meeting on the chosen kind alone. It is `unsure` when a Licensor's contract terms or
+renewal are a main subject, when it is a forecast for a Licensor or a first talk with
+one, and when it is doubtful that a specific Customer, Buyer or Program is discussed.
 
 The Unsure list is served by the worker at `/s/unsure-meetings`, because the
 title, date and participants are only in Fireflies. Everybody with CRM access can
