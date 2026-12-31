@@ -89,6 +89,7 @@ describe('the meeting list', () => {
 
 describe('comparing the list with the CRM', () => {
   const compare = (meetings, over = {}) => compareMeetings({
+    judged: new Set(),
     meetings, rule: rule(), inCrm: new Set(), saved: new Set(), now: START + 2 * HOUR, ...over,
   })
 
@@ -129,6 +130,12 @@ describe('comparing the list with the CRM', () => {
     expect(compare([meeting()], { ...late, inCrm: new Set(['m1']) }).overdue).toEqual([])
     expect(compare([meeting(byColleague)], late).overdue).toEqual([])
   })
+
+  it('does not look again for a judged meeting, unless it still waits to be stored', () => {
+    const late = { now: START + 26 * HOUR, judged: new Set(['m1']) }
+    expect(compare([meeting()], late)).toMatchObject({ toSave: [], overdue: [] })
+    expect(compare([meeting()], { ...late, saved: new Set(['m1']) })).toMatchObject({ toSave: [], overdue: ['m1'] })
+  })
 })
 
 describe('saving the missing meetings', () => {
@@ -156,7 +163,7 @@ describe('saving the missing meetings', () => {
     expect(rows[1]).toMatchObject({ meeting_id: 'new', payload: { event: 'meeting.transcribed', meeting_id: 'new' } })
   })
 
-  it.each([['crm', 'meeting_note'], ['crm', 'fireflies_retry'], ['public', 'admin_config']])(
+  it.each([['crm', 'meeting_note'], ['crm', 'fireflies_retry'], ['crm', 'meeting_judgment'], ['public', 'admin_config']])(
     'saves nothing when %s.%s cannot be read', async (schema, table) => {
       const fake = createFakeSupabase({ tables: setting })
       fake.failNext(schema, table)

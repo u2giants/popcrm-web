@@ -106,13 +106,16 @@ function dateIsCovered(meeting, rule) {
 }
 
 /**
- * Compares the list with the CRM. `inCrm` and `saved` are sets of Fireflies ids:
- * meetings already stored, and deliveries already waiting to be processed.
+ * Compares the list with the CRM. `inCrm`, `saved` and `judged` are sets of
+ * Fireflies ids: meetings already stored, deliveries waiting to be processed,
+ * and meetings with a remembered verdict (meeting-relevance.mjs). A judged one
+ * that is not waiting is finished: refused, left to a person, or deleted by one.
  */
-export function compareMeetings({ meetings, rule, inCrm, saved, now = Date.now() }) {
+export function compareMeetings({ meetings, rule, inCrm, saved, judged, now = Date.now() }) {
   const result = { toSave: [], overdue: [], refused: { not_listed: 0, owner_unknown: 0 } }
   for (const meeting of meetings) {
     if (inCrm.has(meeting.id) || !dateIsCovered(meeting, rule)) continue
+    if (judged.has(meeting.id) && !saved.has(meeting.id)) continue
     const { allowed, reason } = decideMeeting(meeting, rule)
     if (!allowed) {
       result.refused[reason] += 1
@@ -145,10 +148,11 @@ export async function saveMissingMeetings({ supabase, query, now = Date.now() })
     return found
   }
   // Waiting deliveries first: a meeting leaves that table only after it is in
-  // the CRM, so it is always seen in one of the two.
+  // the CRM or has a verdict, so it is always seen in one of the three.
   const saved = await known('fireflies_retry', 'meeting_id')
   const inCrm = await known('meeting_note', 'fireflies_transcript_id')
-  const result = compareMeetings({ meetings, rule, inCrm, saved, now })
+  const judged = await known('meeting_judgment', 'meeting_id')
+  const result = compareMeetings({ meetings, rule, inCrm, saved, judged, now })
   if (result.toSave.length) {
     const { error } = await supabase.schema('crm').from('fireflies_retry').upsert(
       result.toSave.map((id) => ({ meeting_id: id, payload: { event: 'meeting.transcribed', meeting_id: id } })),
