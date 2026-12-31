@@ -11,11 +11,15 @@
 // contain dots, e.g. `domain.ilike.*late.example*`), and `*`/`%` are both
 // treated as the ilike wildcard.
 
-// The unique indexes of every table the workers upsert into, copied from
+// The unique indexes the workers rely on to refuse duplicates, copied from
 // shared-db/supabase/migrations. Postgres accepts ON CONFLICT (columns) only
 // when a full unique index covers exactly those columns; a partial one (with a
 // WHERE) still rejects duplicates but cannot be named that way (#129).
 const UNIQUE_INDEXES = {
+  'crm.email_message': [
+    { name: 'email_message_external_source_external_id_key', columns: ['external_source', 'external_id'], nullsNotDistinct: true },
+    { name: 'crm_email_message_mailbox_internet_id_uidx', columns: ['source_mailbox', 'internet_message_id'] },
+  ],
   'crm.meeting_note': [
     { name: 'meeting_note_external_source_external_id_key', columns: ['external_source', 'external_id'], nullsNotDistinct: true },
     { name: 'crm_meeting_note_fireflies_transcript_uidx', columns: ['fireflies_transcript_id'], partial: true },
@@ -36,6 +40,10 @@ function violatedIndex(key, tableRows, entry) {
     (nullsNotDistinct || columns.every((column) => entry[column] != null))
     && tableRows.some((row) => columns.every((column) => (row[column] ?? null) === (entry[column] ?? null)))
   ))
+}
+
+function uniqueViolation(index) {
+  return { data: null, error: { code: '23505', message: `duplicate key value violates unique constraint "${index.name}"` } }
 }
 
 function likeToRegExp(pattern) {
@@ -142,9 +150,15 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
       if (record.op === 'insert') {
         const payload = Array.isArray(record.payload) ? record.payload : [record.payload]
         const inserted = payload.map((entry, index) => ({ id: `${tableRows.length + index + 1}-generated`, ...entry }))
+        const violated = inserted.map((entry) => violatedIndex(key, tableRows, entry)).find(Boolean)
+        if (violated) return uniqueViolation(violated)
         tableRows.push(...inserted)
         resultRows = inserted
       } else if (record.op === 'update') {
+        const violated = matched
+          .map((row) => violatedIndex(key, tableRows.filter((other) => other !== row), { ...row, ...record.patch }))
+          .find(Boolean)
+        if (violated) return uniqueViolation(violated)
         for (const row of matched) Object.assign(row, record.patch)
         resultRows = matched
       } else if (record.op === 'delete') {
@@ -173,12 +187,7 @@ export function createFakeSupabase({ tables = {}, rpc = null } = {}) {
             }
           } else {
             const violated = violatedIndex(key, tableRows, entry)
-            if (violated) {
-              return {
-                data: null,
-                error: { code: '23505', message: `duplicate key value violates unique constraint "${violated.name}"` },
-              }
-            }
+            if (violated) return uniqueViolation(violated)
             const row = { id: `${tableRows.length + 1}-generated`, ...entry }
             tableRows.push(row)
             upserted.push(row)

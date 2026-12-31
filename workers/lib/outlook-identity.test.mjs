@@ -25,7 +25,24 @@ describe('Outlook message identity', () => {
     const older = stored({ source_mailbox: null, internet_message_id: null })
     const db = database(older)
     expect(await isStoredOutlookMessage(db.emails, { id: 'old-id', internetMessageId: '<a@mail.example>' }, MAILBOX)).toBe(true)
-    expect(db.rows()).toEqual([older])
+    // Its permanent id is filled in, so it is recognised after the next move.
+    expect(db.rows()).toEqual([stored()])
+    expect(await isStoredOutlookMessage(db.emails, { id: 'new-id', internetMessageId: '<a@mail.example>' }, MAILBOX)).toBe(true)
+    expect(db.rows()).toEqual([stored({ external_id: 'new-id', outlook_message_id: 'new-id' })])
+  })
+
+  it('leaves an older copy as it is when another record already has the permanent id', async () => {
+    const copy = stored({ id: 'row-2', external_id: 'copy-id', source_mailbox: null, internet_message_id: null })
+    const db = database(stored(), copy)
+    expect(await isStoredOutlookMessage(db.emails, { id: 'copy-id', internetMessageId: '<a@mail.example>' }, MAILBOX)).toBe(true)
+    expect(db.rows()).toEqual([stored(), copy])
+  })
+
+  it('fails when the permanent id cannot be filled in for another reason', async () => {
+    const fake = createFakeSupabase({ tables: { 'crm.email_message': [stored({ internet_message_id: null })] } })
+    fake.failNext('crm', 'email_message', 'update failed', { op: 'update' })
+    await expect(isStoredOutlookMessage(() => fake.schema('crm').from('email_message'), { id: 'old-id', internetMessageId: '<a@mail.example>' }, MAILBOX))
+      .rejects.toThrow('update failed')
   })
 
   it('stores a message without an internet id', async () => {

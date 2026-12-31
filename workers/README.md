@@ -176,7 +176,13 @@ compare-and-swap ticket and happen only after every message on the completed
 pages has been handled. Later runs resume from the durable cursor stored
 through `crm.load_worker_delta_cursor(...)`. Duplicate Outlook IDs remain
 harmless (message inserts are keyed on the Graph message id, so replaying a
-checkpointed page is safe), deleted-message tombstones require no local delete,
+checkpointed page is safe). A message that comes back under a new Outlook id is
+recognised by its mailbox and permanent internet message id (#143): its record
+takes the new id and keeps its customer, program and routing. The same message
+in two mailboxes stays two records, and a message without a permanent id is
+still stored. The saved link keeps the field list it was created with, so a
+change to that list needs a higher `OUTLOOK_CURSOR_VERSION`, which rereads each
+inbox once. Deleted-message tombstones require no local delete,
 and failures leave the old cursor in place for a safe replay. Continuation
 links must use HTTPS on exactly `graph.microsoft.com` and are never logged.
 
