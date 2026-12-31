@@ -85,7 +85,7 @@ export function ContactEditForm({
 }: {
   draft: ContactDraft
   retailers: Retailer[]
-  currentRetailer: string | Retailer | null
+  currentRetailer: CrmContact['retailer']
   onChange: (draft: ContactDraft) => void
   onSave: () => Promise<void>
 }) {

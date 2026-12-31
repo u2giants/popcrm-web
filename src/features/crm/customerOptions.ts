@@ -1,6 +1,6 @@
 import type { ComboOption } from '@/components/app/Combobox'
 import type { EditOption } from '@/components/app/DataTable'
-import type { Retailer } from '@/lib/types'
+import type { CustomerRelation, Retailer } from '@/lib/types'
 import { isSelectableCustomer } from './customerStatus'
 import { customerLabel } from './format'
 
@@ -10,8 +10,8 @@ import { customerLabel } from './format'
 export function customerPickerOptions(
   retailers: Retailer[],
   currentId?: string,
-  hint?: (r: Retailer) => string | undefined,
-  currentRetailer?: Retailer | null,
+  hint?: (r: CustomerRelation) => string | undefined,
+  currentRetailer?: CustomerRelation | null,
 ): ComboOption[] {
   const options = retailers
     .filter((r) => isSelectableCustomer(r.status) || (!!currentId && r.id === currentId))

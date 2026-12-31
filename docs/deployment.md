@@ -28,7 +28,7 @@ GitHub Actions (.github/workflows/deploy.yml)
                    scripts/check-build-file-names.mjs
   build-and-push – Docker build (build-args: COMMIT_HASH/DATE,
                    VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY,
-                   VITE_LOGODEV_TOKEN),
+                   VITE_LOGODEV_TOKEN, VITE_CRM_WORKER_URL),
                    push to GHCR (tags: latest, main, sha-<sha>)
   deploy         – POST Coolify deploy API, then wait for crm.designflow.app
                    to serve the exact commit that was just built

@@ -310,8 +310,8 @@ Do not re-add server-side `order('name')` or
 `.in('company_customer_status', ...)` to contact fetches. Use
 `crm_contact_segment_list.crm_segment = customer|department|triage` plus
 `crm_contact_segment_counts`; keep table search/sort client-side inside the
-loaded segment. `api.crm_contact_list` remains the generic/fallback contract. If
-Contacts are zero, test the exact authenticated REST pages and check
+loaded segment. `api.crm_contact_list` serves generic and scoped contact reads.
+Segment failures surface on the page. If Contacts are zero, test the exact authenticated REST pages and check
 `app.profile.auth_user_id` / `app.app_access` before assuming data is missing.
 
 ### Customer/vendor pickers label with hub `display_name` and filter hub `status`

@@ -10,10 +10,11 @@
 // shared/crm-rules/error-report.mjs, because the receiver applies them again.
 import { MutationCache, QueryCache, type QueryKey } from '@tanstack/react-query'
 import { readBuildLabel } from './buildLabel'
+import { buildCrmWorkerUrl } from './workerUrl'
 import { WITHHELD_MESSAGE, cleanReport } from '../../shared/crm-rules/error-report.mjs'
 
 /** The CRM worker receives reports from deployed website builds (issue #138). */
-export const CLIENT_ERROR_URL = 'https://crm-fireflies.designflow.app/s/client-error'
+export const CLIENT_ERROR_URL = buildCrmWorkerUrl('/s/client-error')
 
 const MAX_REPORTS_PER_PAGE_LOAD = 10
 const KEPT_REPORT_KEY = 'popcrm_kept_error_report'

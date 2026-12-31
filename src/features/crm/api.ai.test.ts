@@ -24,8 +24,26 @@ const fetchMock = vi.fn(
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   fetchMock.mockClear()
+})
+
+describe('askOpportunityAi worker address', () => {
+  it.each([
+    ['unset', undefined, 'https://crm-fireflies.designflow.app'],
+    ['custom', 'http://127.0.0.1:4123', 'http://127.0.0.1:4123'],
+    ['trailing slashes', '  http://127.0.0.1:4123/worker///  ', 'http://127.0.0.1:4123/worker'],
+    ['empty', '', 'https://crm-fireflies.designflow.app'],
+    ['whitespace', '   \t ', 'https://crm-fireflies.designflow.app'],
+  ] as const)('builds one clean address when the setting is %s', async (_case, configured, base) => {
+    vi.stubEnv('VITE_CRM_WORKER_URL', configured)
+    const request = vi.fn(async () => new Response(JSON.stringify({ answer: 'Ready.' })))
+    vi.stubGlobal('fetch', request)
+
+    await expect(askOpportunityAi('opp-1', 'what is the status?')).resolves.toBe('Ready.')
+    expect(request).toHaveBeenCalledExactlyOnceWith(`${base}/s/opportunity-chat`, expect.any(Object))
+  })
 })
 
 describe('askOpportunityAi timeout (#58)', () => {

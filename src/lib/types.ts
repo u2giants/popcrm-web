@@ -26,6 +26,18 @@ export interface AdminUserSummary {
   crm_access: boolean
 }
 
+interface NamedRelation {
+  id: string
+  name: string | null
+}
+
+export type CustomerRelation = NamedRelation & Partial<Omit<Retailer, 'id' | 'name'>>
+type ContactRelation = NamedRelation & Partial<Pick<Buyer, 'email'>>
+type DepartmentRelation = NamedRelation & Partial<Omit<CrmDepartment, 'id' | 'name'>>
+type OpportunityRelation = NamedRelation & Partial<Omit<CrmOpportunity, 'id' | 'name'>>
+type FactoryRelation = NamedRelation & Partial<Pick<Factory, 'display_name' | 'status'>>
+type AssigneeRelation = NamedRelation & { email: string | null }
+
 export interface Retailer {
   id: string
   name: string
@@ -67,8 +79,8 @@ export interface Buyer {
   phone: string | null
   job_title: string | null
   scope: string | null
-  retailer: string | Retailer | null
-  department: string | CrmDepartment | null
+  retailer: string | CustomerRelation | null
+  department: string | DepartmentRelation | null
 }
 
 export interface Factory {
@@ -95,8 +107,8 @@ export interface CrmDepartment {
   category: string | null
   division: string | null
   active: boolean | null
-  retailer: string | Retailer | null
-  primary_buyer: string | Buyer | null
+  retailer: string | CustomerRelation | null
+  primary_buyer: string | ContactRelation | null
 }
 
 export interface CrmOpportunity {
@@ -113,10 +125,10 @@ export interface CrmOpportunity {
   hard_delivery_date: string | null
   ai_summary: string | null
   ai_state: string | null
-  retailer: string | Retailer | null
-  contact: string | Buyer | null
-  department: string | CrmDepartment | null
-  factory: string | Factory | null
+  retailer: string | CustomerRelation | null
+  contact: string | ContactRelation | null
+  department: string | DepartmentRelation | null
+  factory: string | FactoryRelation | null
   project: string | Project | null
 }
 
@@ -129,9 +141,9 @@ export interface CrmEmailMessage {
   routing_status: string | null
   routing_method: string | null
   body_preview: string | null
-  retailer: string | Retailer | null
-  department: string | CrmDepartment | null
-  opportunity: string | CrmOpportunity | null
+  retailer: string | CustomerRelation | null
+  department: string | DepartmentRelation | null
+  opportunity: string | OpportunityRelation | null
 }
 
 export interface CrmMeetingNote {
@@ -143,9 +155,9 @@ export interface CrmMeetingNote {
   action_items: string | null
   source: string | null
   fireflies_transcript_id: string | null
-  retailer: string | Retailer | null
-  department: string | CrmDepartment | null
-  contact: string | Buyer | null
+  retailer: string | CustomerRelation | null
+  department: string | DepartmentRelation | null
+  contact: string | ContactRelation | null
 }
 
 export interface CrmIgnoreRule {
@@ -173,10 +185,10 @@ export interface CrmNote {
   action_items: string | null
   source: string | null
   fireflies_transcript_id: string | null
-  retailer: string | Retailer | null
-  contact: string | Buyer | null
-  opportunity: string | CrmOpportunity | null
-  department: string | CrmDepartment | null
+  retailer: string | CustomerRelation | null
+  contact: string | ContactRelation | null
+  opportunity: string | OpportunityRelation | null
+  department: string | DepartmentRelation | null
 }
 
 export interface CrmTask {
@@ -185,11 +197,11 @@ export interface CrmTask {
   body: string | null
   status: string | null
   due_at: string | null
-  retailer: string | Retailer | null
-  contact: string | Buyer | null
-  opportunity: string | CrmOpportunity | null
-  department: string | CrmDepartment | null
-  assignee: string | AppUser | null
+  retailer: string | CustomerRelation | null
+  contact: string | ContactRelation | null
+  opportunity: string | OpportunityRelation | null
+  department: string | DepartmentRelation | null
+  assignee: string | AssigneeRelation | null
 }
 
 export interface CrmLicensorApprovalThread {
@@ -201,5 +213,5 @@ export interface CrmLicensorApprovalThread {
   response_date: string | null
   due_date: string | null
   licensor_comments: string | null
-  opportunity: string | CrmOpportunity | null
+  opportunity: string | OpportunityRelation | null
 }

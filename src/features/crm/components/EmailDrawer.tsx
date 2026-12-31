@@ -40,7 +40,7 @@ import { countEmailsMatchingSubject } from '@/features/crm/api'
 import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
 import { formatDateTime, idOf, label, relatedName } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
-import type { CrmEmailMessage, Retailer } from '@/lib/types'
+import type { CrmEmailMessage } from '@/lib/types'
 
 export function EmailDrawer({
   row,
@@ -140,7 +140,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
         retailers,
         retailer,
         (r) => r.domain ?? undefined,
-        typeof row.retailer === 'object' && row.retailer ? (row.retailer as Retailer) : null,
+        typeof row.retailer === 'object' && row.retailer ? row.retailer : null,
       ),
     [retailers, retailer, row.retailer],
   )
@@ -160,7 +160,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
           .map((d) => ({ value: d.id, label: d.name, hint: relatedName(d.retailer) })),
         department,
         departmentById,
-        (d) => d.name,
+        (d) => d.name ?? d.id,
         (d) => !d || d.active === false,
       ),
     [departments, retailer, department, departmentById],

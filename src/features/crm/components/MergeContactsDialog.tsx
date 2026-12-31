@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label'
 import { listData, useAllContactsQuery, useMergeContactsMutation } from '@/features/crm/queries'
 import { customerLabel, textOf } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
-import type { Retailer } from '@/lib/types'
 
 // The list draws this many matches; the rest are reached by refining the search.
 const MAX_SHOWN = 25
@@ -17,7 +16,7 @@ const MAX_SHOWN = 25
 const contactName = (b: CrmContact | null) => b?.name || '—'
 
 // Customer label for a relation that may be an id string, object or null.
-const relationCustomerName = (rel: string | Retailer | null) =>
+const relationCustomerName = (rel: CrmContact['retailer']) =>
   rel && typeof rel === 'object' ? customerLabel(rel) : ''
 
 // Which value survives a merge for one field: the kept contact's value wins,

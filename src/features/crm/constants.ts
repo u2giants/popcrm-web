@@ -2,6 +2,7 @@
 // Keep these token-driven (no ad-hoc Tailwind colors): badge variants and
 // stage chip classes map to the shared design tokens in src/index.css.
 import type { StatusTone } from '@/components/app/tone'
+import { buildCrmWorkerUrl } from '@/lib/workerUrl'
 import { label } from './format'
 
 export type { StatusTone } from '@/components/app/tone'
@@ -204,4 +205,4 @@ export const WORKER_CADENCE = [
   { label: 'Opportunity summaries', cadence: 'every 6 hours' },
 ] as const
 
-export const FIREFLIES_HEALTH_URL = 'https://crm-fireflies.designflow.app/health'
+export const FIREFLIES_HEALTH_URL = buildCrmWorkerUrl('/health')

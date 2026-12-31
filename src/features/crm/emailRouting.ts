@@ -1,5 +1,5 @@
 import { idOf, label } from '@/features/crm/format'
-import type { CrmDepartment, CrmEmailMessage, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmEmailMessage, Retailer } from '@/lib/types'
 
 // The one browser-side rule for a person's routing change, used by the Email
 // Routing table (single cell, bulk and sender sweep) and the email side panel.
@@ -88,8 +88,8 @@ export function routeFields(
   change: ManualRouteResult,
   maps: {
     retailerById: Map<string, Retailer>
-    departmentById: Map<string, CrmDepartment>
-    opportunityById: Map<string, CrmOpportunity>
+    departmentById: ReadonlyMap<string, Exclude<CrmEmailMessage['department'], string | null>>
+    opportunityById: ReadonlyMap<string, Exclude<CrmEmailMessage['opportunity'], string | null>>
   },
 ): Partial<CrmEmailMessage> {
   if (!('company' in change)) return change

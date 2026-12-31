@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, UserCog } from 'lucide-react'
-import { fetchAdminUserList } from '@/features/crm/api'
+import { fetchAdminUserList } from '@/features/admin/api'
 import { initials, label } from '@/lib/format'
 import { useAuth } from '@/auth/auth'
 import type { AdminUserSummary } from '@/lib/types'

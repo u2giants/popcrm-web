@@ -51,15 +51,15 @@ describe('fetchEmailsFor filter contract (#40)', () => {
 
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_page', {
       p_company_id: 'c1',
-      p_sender: null,
-      p_opportunity_id: null,
+      p_sender: undefined,
+      p_opportunity_id: undefined,
       p_limit: 50,
       p_offset: 0,
     })
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_count', {
       p_company_id: 'c1',
-      p_sender: null,
-      p_opportunity_id: null,
+      p_sender: undefined,
+      p_opportunity_id: undefined,
     })
     expect(out.total).toBe(4)
   })
@@ -70,16 +70,16 @@ describe('fetchEmailsFor filter contract (#40)', () => {
     await api.fetchEmailsFor({ sender: 'buyer@acme.example' }, 6)
 
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_page', {
-      p_company_id: null,
+      p_company_id: undefined,
       p_sender: 'buyer@acme.example',
-      p_opportunity_id: null,
+      p_opportunity_id: undefined,
       p_limit: 6,
       p_offset: 0,
     })
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_count', {
-      p_company_id: null,
+      p_company_id: undefined,
       p_sender: 'buyer@acme.example',
-      p_opportunity_id: null,
+      p_opportunity_id: undefined,
     })
   })
 
@@ -89,15 +89,15 @@ describe('fetchEmailsFor filter contract (#40)', () => {
     await api.fetchEmailsFor({ opportunityId: 'o1' }, 25, 100)
 
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_page', {
-      p_company_id: null,
-      p_sender: null,
+      p_company_id: undefined,
+      p_sender: undefined,
       p_opportunity_id: 'o1',
       p_limit: 25,
       p_offset: 100,
     })
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_count', {
-      p_company_id: null,
-      p_sender: null,
+      p_company_id: undefined,
+      p_sender: undefined,
       p_opportunity_id: 'o1',
     })
   })

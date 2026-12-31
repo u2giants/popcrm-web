@@ -1,16 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Issue #58 step 1: isMissingApiObject must match only the explicit
-// missing-object codes (42P01 undefined table, PGRST205 schema-cache miss,
-// PGRST202 function not found). An unrelated error whose *message* says
-// "does not exist" / "could not find" must not be treated as "feature not
-// installed" — that swallowed real failures and rendered them as empty data.
-// Observed through the helpers that still own a missing-object fallback:
-// fetchContactSegmentCounts retries the crm_contact_list table when the
-// segment-counts view is missing, and updateContact surfaces every error as-is
-// since #39 removed its missing-function fallback (the server always knows
-// the clear-field parameters now).
-
 const rpc = vi.fn()
 const from = vi.fn()
 
@@ -25,47 +14,53 @@ beforeEach(() => {
   from.mockReset()
 })
 
-// A .from() builder that awaits the queued response, the way fetchRows chains
-// .select('*').limit(n) before consuming the result.
-function queuedFrom(responses: Array<{ data: unknown; error: unknown }>) {
-  from.mockImplementation(() => {
-    const response = responses.length > 1 ? responses.shift() : responses[0]
-    const builder: Record<string, unknown> = {
-      select: () => builder,
-      limit: () => builder,
-      order: () => builder,
-      eq: () => builder,
-      range: () => builder,
-      then: (resolve: (value: unknown) => void, reject: (value: unknown) => void) => {
-        const r = response as { data: unknown; error: unknown }
-        if (r.error) reject(r.error)
-        else resolve(r)
-      },
-    }
-    return builder
-  })
-  return from
+function failView(error: object) {
+  const builder = {
+    select: () => builder,
+    limit: () => builder,
+    order: () => builder,
+    eq: () => builder,
+    not: () => builder,
+    range: () => builder,
+    then: (resolve: (value: { data: null; error: object }) => void) => resolve({ data: null, error }),
+  }
+  from.mockReturnValue(builder)
 }
 
-describe('isMissingApiObject narrowing (#58)', () => {
-  it.each(['42P01', 'PGRST205', 'PGRST202'] as const)(
-    'treats code %s as a missing api object and retries the counts fallback',
-    async (code) => {
-      queuedFrom([
-        { data: null, error: { code, message: 'object is missing' } },
-        { data: [], error: null },
-      ])
+describe('CRM API errors', () => {
+  it.each([
+    ['crm_contact_segment_counts', () => api.fetchContactSegmentCounts()],
+    ['crm_contact_segment_list', () => api.fetchContactSegment('customer')],
+    ['crm_contact_segment_list', () => api.fetchAllContacts()],
+    ['contact_ext', () => api.fetchDefunctContacts()],
+  ] as const)('surfaces a missing %s without retrying another read', async (view, read) => {
+    const error = { code: 'PGRST205', message: 'object is missing' }
+    failView(error)
 
-      await expect(api.fetchContactSegmentCounts()).resolves.toMatchObject({ all: 0 })
-      expect(from).toHaveBeenCalledTimes(2)
-    },
-  )
+    await expect(read()).rejects.toBe(error)
+    expect(from).toHaveBeenCalledExactlyOnceWith(view)
+  })
 
-  it('does not swallow an unrelated error in the counts fallback', async () => {
-    queuedFrom([{ data: null, error: { code: 'XX001', message: 'cache lookup failed: type 12345 does not exist' } }])
+  it.each([
+    ['crm_customer_segment_list', () => api.fetchRetailers()],
+    ['crm_customer_segment_counts', () => api.fetchCustomerSegmentCounts()],
+    ['crm_email_routing_recent', () => api.fetchEmailMessages()],
+  ] as const)('surfaces a missing %s without a table fallback', async (fn, read) => {
+    const error = { code: 'PGRST202', message: 'function is missing' }
+    rpc.mockResolvedValue({ data: null, error })
 
-    await expect(api.fetchContactSegmentCounts()).rejects.toMatchObject({ code: 'XX001' })
-    expect(from).toHaveBeenCalledTimes(1)
+    await expect(read()).rejects.toBe(error)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc.mock.calls[0]?.[0]).toBe(fn)
+    expect(from).not.toHaveBeenCalled()
+  })
+
+  it.each(['42P01', 'XX001'])('preserves the original counts error %s', async (code) => {
+    const error = { code, message: 'cache lookup failed: type 12345 does not exist' }
+    failView(error)
+
+    await expect(api.fetchContactSegmentCounts()).rejects.toBe(error)
+    expect(from).toHaveBeenCalledExactlyOnceWith('crm_contact_segment_counts')
   })
 
   it('does not swallow an unrelated error whose message says "does not exist"', async () => {
@@ -75,7 +70,7 @@ describe('isMissingApiObject narrowing (#58)', () => {
     }
     rpc.mockResolvedValue({ data: null, error })
 
-    await expect(api.updateContact('c1', { name: 'Holly Price' })).rejects.toMatchObject({
+    await expect(api.updateContact('c1', { name: 'Contact' })).rejects.toMatchObject({
       code: 'XX001',
       message: error.message,
     })
@@ -85,14 +80,14 @@ describe('isMissingApiObject narrowing (#58)', () => {
   it('does not swallow an unrelated error whose message says "could not find"', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '500', message: 'worker could not find the queue' } })
 
-    await expect(api.updateContact('c1', { name: 'Holly Price' })).rejects.toMatchObject({ code: '500' })
+    await expect(api.updateContact('c1', { name: 'Contact' })).rejects.toMatchObject({ code: '500' })
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 
   it('does not treat a codeless error with missing-object wording as missing', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'relation "api.crm_contact_list" does not exist' } })
 
-    await expect(api.updateContact('c1', { name: 'Holly Price' })).rejects.toMatchObject({
+    await expect(api.updateContact('c1', { name: 'Contact' })).rejects.toMatchObject({
       message: 'relation "api.crm_contact_list" does not exist',
     })
     expect(rpc).toHaveBeenCalledTimes(1)

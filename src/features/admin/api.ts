@@ -1,14 +1,12 @@
 import { supabase } from '@/lib/supabase'
+import type { Json } from '@/lib/database.types'
+import { jsonObject, jsonString } from '@/lib/json'
+import type { AdminUserSummary } from '@/lib/types'
 
 // Admin-only data access for Settings → People, Customer assignments and
 // Access history. Every call goes through an api.crm_admin_* security-definer
 // function that hard-gates on the administrator role server-side; the browser
 // gating in SettingsPage is presentation only.
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const anyDb = supabase as any
-
-type Row = Record<string, unknown>
 
 export interface AdminRole {
   slug: string
@@ -57,74 +55,130 @@ export interface AssignableDepartment {
   secondary_salesperson_profile_id: string | null
 }
 
-function strings(value: unknown): string[] {
-  return Array.isArray(value) ? (value as string[]) : []
+function strings(value: Json | undefined): string[] {
+  return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []
 }
 
-export function toAdminUser(r: Row): AdminUser {
+function list(value: Json): Json[] {
+  return Array.isArray(value) ? value : []
+}
+
+function requiredString(value: Json | undefined): string {
+  const text = jsonString(value)
+  if (text === null) throw new Error('The admin API returned an incomplete record.')
+  return text
+}
+
+function toUserSummary(data: Json): AdminUserSummary {
+  const row = jsonObject(data)
   return {
-    id: r.id as string,
-    email: (r.email ?? null) as string | null,
-    display_name: (r.display_name ?? null) as string | null,
-    avatar_url: (r.avatar_url ?? null) as string | null,
-    status: (r.status ?? 'active') as string,
-    created_at: (r.created_at ?? null) as string | null,
-    last_sign_in_at: (r.last_sign_in_at ?? null) as string | null,
-    roles: strings(r.roles),
-    apps: strings(r.apps),
-    crm_access: Boolean(r.crm_access),
-    department_count: Number(r.department_count ?? 0),
+    id: requiredString(row.id),
+    email: jsonString(row.email),
+    display_name: jsonString(row.display_name),
+    avatar_url: jsonString(row.avatar_url),
+    status: jsonString(row.status),
+    roles: strings(row.roles),
+    apps: strings(row.apps),
+    crm_access: Boolean(row.crm_access),
   }
 }
 
-async function rpc(fn: string, args?: Row): Promise<unknown> {
-  const { data, error } = await anyDb.schema('api').rpc(fn, args ?? {})
+function toAdminUser(data: Json): AdminUser {
+  const row = jsonObject(data)
+  const summary = toUserSummary(data)
+  return {
+    ...summary,
+    status: summary.status ?? 'active',
+    created_at: jsonString(row.created_at),
+    last_sign_in_at: jsonString(row.last_sign_in_at),
+    department_count: Number(row.department_count ?? 0),
+  }
+}
+
+async function rpcData<T>(query: PromiseLike<{ data: T | null; error: unknown }>): Promise<T | null> {
+  const { data, error } = await query
   if (error) throw error
   return data
 }
 
 export async function fetchAdminRoles(): Promise<AdminRole[]> {
-  const rows = (await rpc('crm_admin_role_list')) as Row[] | null
-  return (rows ?? []).map((r) => ({
-    slug: r.slug as string,
-    name: (r.name ?? r.slug) as string,
-    description: (r.description ?? null) as string | null,
-  }))
+  const data = await rpcData(supabase.schema('api').rpc('crm_admin_role_list', {}))
+  return list(data).map((entry) => {
+    const row = jsonObject(entry)
+    const slug = requiredString(row.slug)
+    return { slug, name: jsonString(row.name) ?? slug, description: jsonString(row.description) }
+  })
 }
 
 export async function fetchAdminUsers(): Promise<AdminUser[]> {
-  const rows = (await rpc('crm_admin_user_directory')) as Row[] | null
-  return (rows ?? []).map(toAdminUser)
+  const data = await rpcData(supabase.schema('api').rpc('crm_admin_user_directory', {}))
+  return list(data).map(toAdminUser)
 }
 
 export async function setUserRoles(profileId: string, roles: string[]): Promise<AdminUser> {
-  return toAdminUser((await rpc('crm_admin_set_user_roles', { p_profile_id: profileId, p_roles: roles })) as Row)
+  return toAdminUser(await rpcData(supabase.schema('api').rpc('crm_admin_set_user_roles', {
+    p_profile_id: profileId, p_roles: roles,
+  })))
 }
 
 export async function setUserAppAccess(profileId: string, app: string, enabled: boolean): Promise<AdminUser> {
-  return toAdminUser(
-    (await rpc('crm_admin_set_app_access', { p_profile_id: profileId, p_app: app, p_enabled: enabled })) as Row,
-  )
+  return toAdminUser(await rpcData(supabase.schema('api').rpc('crm_admin_set_app_access', {
+    p_profile_id: profileId, p_app: app, p_enabled: enabled,
+  })))
 }
 
 export async function setUserStatus(profileId: string, status: 'active' | 'inactive'): Promise<AdminUser> {
-  return toAdminUser((await rpc('crm_admin_set_user_status', { p_profile_id: profileId, p_status: status })) as Row)
+  return toAdminUser(await rpcData(supabase.schema('api').rpc('crm_admin_set_user_status', {
+    p_profile_id: profileId, p_status: status,
+  })))
 }
 
-// Sets both salesperson slots (a department can have up to two) for every
-// listed department: profileIds[0] is the main salesperson, [1] the second.
+// Sets both salesperson slots for every listed department in one call.
 export async function setDepartmentSalespeople(departmentIds: string[], profileIds: string[]): Promise<number> {
-  return Number(
-    await rpc('crm_admin_set_department_salespeople', { p_department_ids: departmentIds, p_profile_ids: profileIds }),
-  )
+  return Number(await rpcData(supabase.schema('api').rpc('crm_admin_set_department_salespeople', {
+    p_department_ids: departmentIds, p_profile_ids: profileIds,
+  })))
 }
 
 export async function fetchAccessHistory(limit = 200): Promise<AccessEvent[]> {
-  const rows = (await rpc('crm_admin_access_history', { p_limit: limit })) as Row[] | null
-  return (rows ?? []) as unknown as AccessEvent[]
+  const data = await rpcData(supabase.schema('api').rpc('crm_admin_access_history', { p_limit: limit }))
+  return list(data).map((entry) => {
+    const { at, kind, action, value, profile_id, profile_name, actor_name } = jsonObject(entry)
+    if ((kind !== 'role' && kind !== 'app') || (action !== 'granted' && action !== 'revoked')) {
+      throw new Error('The admin API returned an invalid access history event.')
+    }
+    return {
+      at: requiredString(at), kind, action, value: requiredString(value),
+      profile_id: requiredString(profile_id),
+      profile_name: jsonString(profile_name),
+      actor_name: jsonString(actor_name),
+    }
+  })
 }
 
 export async function fetchDepartmentAssignments(): Promise<AssignableDepartment[]> {
-  const rows = (await rpc('crm_admin_department_assignments')) as AssignableDepartment[] | null
-  return (rows ?? []).map((d) => ({ ...d, secondary_salesperson_profile_id: d.secondary_salesperson_profile_id ?? null }))
+  const data = await rpcData(supabase.schema('api').rpc('crm_admin_department_assignments', {}))
+  return list(data).map((entry) => {
+    const row = jsonObject(entry)
+    return {
+      id: requiredString(row.id),
+      name: requiredString(row.name),
+      division: jsonString(row.division),
+      category: jsonString(row.category),
+      status: jsonString(row.status),
+      is_active: Boolean(row.is_active),
+      customer_id: requiredString(row.customer_id),
+      customer_name: requiredString(row.customer_name),
+      customer_display_name: jsonString(row.customer_display_name),
+      customer_status: jsonString(row.customer_status),
+      salesperson_profile_id: jsonString(row.salesperson_profile_id),
+      secondary_salesperson_profile_id: jsonString(row.secondary_salesperson_profile_id),
+    }
+  })
+}
+
+// The server restricts this list to administrators.
+export async function fetchAdminUserList(): Promise<AdminUserSummary[]> {
+  const data = await rpcData(supabase.schema('api').rpc('crm_admin_user_list'))
+  return list(data).map(toUserSummary)
 }

@@ -104,7 +104,7 @@ Data loading is page-scoped through TanStack Query hooks in
 `src/features/crm/queries.ts`. The app no longer bootstraps every CRM collection
 on mount. Until a screen has real server-side pagination/search/filtering plus
 true aggregate counts, list queries must load the full relevant dataset through
-the paged helpers in `api.ts`. A 2026-06-22 TanStack Query refactor briefly used
+the paged helpers in `api/client.ts`. A 2026-06-22 TanStack Query refactor briefly used
 hard-coded 50/100/300 row limits and made production screens look empty even
 though data was intact. Page-scoped is fine; arbitrary partial slices are not.
 High-change surfaces such as Email Routing, Tasks, Meetings, and Notes also use
@@ -120,7 +120,7 @@ changed, the lists reload in full. A deleted link never says: its message holds
 only the link's own id, and a merge announces a different contact with it. Archiving is not announced to other browsers,
 so they take the contact out at the next contact change or normal reload.
 
-Reads in `src/features/crm/api.ts` go through browser-safe `api.crm_*` views.
+Reads in `src/features/crm/api/` go through browser-safe `api.crm_*` views.
 Core customer/contact writes use guarded RPCs (`api.crm_update_customer`,
 `api.crm_update_contact`); CRM-owned rows write to `crm.*` tables or narrower RPCs.
 Write operations use mutation hooks in `queries.ts`, with optimistic query-cache
@@ -223,7 +223,7 @@ Evidence: src/features/crm/cacheMap.test.ts
 
 Routing a sender's backlog, renaming a division and deleting a department are each one database command (api.crm_route_sender_backlog, api.crm_rename_division, api.crm_delete_department): each finishes completely or changes nothing. A change that must cover many records together gets a command in shared-db, never a loop of saves in the browser. The delete command refuses a department in use with code 23503 and the counts as JSON in details.
 
-Evidence: src/features/crm/api.ts
+Evidence: src/features/crm/api/
 
 <!-- kb-decision {"id":"popcrm-web.all-or-none-changes-changes-to-many-records-are-one-command","kind":"incident","scope":"all-or-none-changes","authority":"application","date":"2026-12-25","status":"settled","source":"docs/architecture.md#data-loading","terms":["atomic change","sender backlog","division rename","department delete","all or none"],"bindings":[],"includes":["Routing a sender's backlog, renaming a division and deleting a department are each one database command (api.crm_route_sender_backlog, api.crm_rename_division, api.crm_delete_department): each finishes completely or changes nothing. A change that must cover many records together gets a command in shared-db, never a loop of saves in the browser. The delete command refuses a department in use with code 23503 and the counts as JSON in details."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
@@ -238,6 +238,12 @@ Production and preview website builds send cleaned failure reports to the CRM wo
 Evidence: src/lib/report.ts
 
 <!-- kb-decision {"id":"popcrm-web.crm-client-error-reporting-crm-browser-error-reporting","kind":"incident","scope":"crm-client-error-reporting","authority":"application","date":"2026-12-30","status":"settled","source":"docs/architecture.md#data-loading","terms":["client error","CRM worker","failure report"],"bindings":[],"includes":["Production and preview website builds send cleaned failure reports to the CRM worker at `/s/client-error`. Local development keeps reporting disabled."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+CRM view adapters and typed RPCs use the committed generated Supabase contracts. Refresh those contracts before compiling against a changed schema. RPCs whose SQL return type is JSON expose no generated field names, so their payloads are narrowed at runtime.
+
+Evidence: src/features/crm/api/client.ts
+
+<!-- kb-decision {"id":"popcrm-web.crm-database-column-checking-crm-database-column-checking","kind":"incident","scope":"crm-database-column-checking","authority":"application","date":"2026-12-30","status":"settled","source":"docs/architecture.md#data-loading","terms":["CRM API","database types","schema change","RPC"],"bindings":[],"includes":["CRM view adapters and typed RPCs use the committed generated Supabase contracts. Refresh those contracts before compiling against a changed schema. RPCs whose SQL return type is JSON expose no generated field names, so their payloads are narrowed at runtime."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Data model: customer vs. company vs. ingested domain
 
@@ -291,7 +297,7 @@ target.
 | `src/lib/supabase.ts` | Supabase JS client and Microsoft/Azure OAuth helper |
 | `src/lib/database.types.ts` | Generated Supabase schema types |
 | `src/lib/types.ts` | Frontend domain types/adapters used by components |
-| `src/features/crm/api.ts` | All Supabase view/RPC/table reads and writes |
+| `src/features/crm/api/` | All Supabase view/RPC/table reads and writes |
 | `src/features/crm/queries.ts` | TanStack Query keys, full/segmented read hooks, mutation hooks, Fireflies health query |
 | `src/features/crm/realtime.ts` | Refreshes lists after a change by anyone, using `cacheMap.ts`. Reports a lost connection once and reloads open lists when it returns |
 | `src/lib/report.ts` | Cleans browser failures and sends them to the maintainers. What a report may contain is decided in `shared/crm-rules/error-report.mjs`, which the receiving worker applies again |

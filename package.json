@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "types:db": "node scripts/generate-db-types.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
