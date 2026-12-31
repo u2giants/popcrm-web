@@ -28,7 +28,7 @@ describe('open-program read for routing (#66)', () => {
     const fake = createFakeSupabase({ tables: { 'crm.opportunity': programs } })
     initializeRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const result = await matchOpportunity({ retailer: null, department: null, searchText: 'Re: spring order SO-998877 update' })
+    const result = await matchOpportunity({ retailer: null, department: null, subject: 'Re: spring order SO-998877 update', bodyText: '' })
 
     // Row 2400 sits far past the old .limit(1000) subset; matching it proves
     // the whole set was read.

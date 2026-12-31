@@ -68,7 +68,7 @@ describe('customer order-number patterns', () => {
     const unsafe = '1,id.not.is.null'
     useCustomer('ref=(\\S+)', [program('wrong', { production_po_number: unsafe.toUpperCase() })])
     expect(extractOrderNumbers(`ref=${unsafe} ref=AB-12`, 'ref=(\\S+)', 'acme').poNumbers).toEqual(['AB-12'])
-    expect(await matchOpportunity({ retailer: 'acme', department: null, searchText: `ref=${unsafe}` })).toBeNull()
+    expect(await matchOpportunity({ retailer: 'acme', department: null, subject: `ref=${unsafe}`, bodyText: '' })).toBeNull()
     expect(lines).toContainEqual(expect.objectContaining({ event: 'order_pattern_value_rejected', customerId: 'acme', rejected: 1 }))
   })
 
@@ -84,7 +84,7 @@ describe('customer order-number patterns', () => {
 
   it('valid custom pattern still routes a message', async () => {
     useCustomer('REF-(\\d{4})', [program('spring', { production_po_number: '7788' })])
-    expect(await matchOpportunity({ retailer: 'acme', department: null, searchText: 'About ref-7788' }))
+    expect(await matchOpportunity({ retailer: 'acme', department: null, subject: 'About ref-7788', bodyText: '' }))
       .toMatchObject({ method: 'PO_NUMBER', row: { id: 'spring' } })
     expect(lines).toEqual([])
   })

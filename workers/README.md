@@ -103,6 +103,12 @@ and pass an error through `errorFields`, which cleans its text with the rules in
 `shared/crm-rules/error-report.mjs`. An Outlook line names a mailbox by its place
 in `OUTLOOK_MAILBOXES`. A failed run ends with a `job_failed` line and exit code 1.
 
+When a summary batch fails, expires or is cancelled, `summarize` logs
+`summary_batch_failed` with the reason and exits 1. It sends the work again only
+from 30 minutes after the failure, one batch at a time. Exhausted direct AI credit
+is not a failure: the run ends normally and its `summarize-batch` line carries
+`waitingReason`.
+
 The Opportunity Chat and Fireflies routes stop buffering at a configurable raw-byte ceiling:
 
 - Opportunity Chat: `OPPORTUNITY_CHAT_MAX_BODY_BYTES` (default `65536`)

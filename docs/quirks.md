@@ -430,6 +430,12 @@ Future sessions should:
 Never demote mail that already has a company. Keep `NO_CUSTOMER_DOMAIN` as the
 recheck marker; changing it strands earlier skipped mail.
 
+A message is linked to a program by PO number, then sales-order number, then the full program name in the subject as whole words, with exactly one open match. Names with fewer than two words of three or more letters never match by name. Archived programs never match. A program with no stage counts as open. The match never judges the sender.
+
+Evidence: workers/route-email.test.mjs
+
+<!-- kb-decision {"id":"popcrm-web.email-program-match-how-an-email-is-linked-to-a-program","kind":"incident","scope":"email-program-match","authority":"application","date":"2026-12-31","status":"settled","source":"docs/quirks.md#email-routing-starts-with-domain-routing-2026-10-28","terms":["program match","archived program","matchOpportunity"],"bindings":[],"includes":["A message is linked to a program by PO number, then sales-order number, then the full program name in the subject as whole words, with exactly one open match. Names with fewer than two words of three or more letters never match by name. Archived programs never match. A program with no stage counts as open. The match never judges the sender."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Manual email routing survives the 6-hourly reroute sweep (2026-11-18)
 
 What changed:
