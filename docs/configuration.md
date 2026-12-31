@@ -21,6 +21,8 @@ VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key>
 # logo.dev publishable token for domain-derived customer logos (client-safe).
 # When unset, customers show name-initials avatars instead.
 VITE_LOGODEV_TOKEN=pk_xxxxxxxxxxxxxxxx
+# Optional worker base URL.
+VITE_CRM_WORKER_URL=
 ```
 
 `src/lib/supabase.ts` requires `VITE_SUPABASE_URL` and
@@ -38,6 +40,14 @@ The 1Password source of truth is
 `op://vibe_coding/logo.dev publishable token - popcrm-web/password`; the item
 notes include rotation, verification, and future-AI guidance. Do not put the
 token value itself in repo docs.
+
+`VITE_CRM_WORKER_URL` sets the browser's base URL for Ask AI, Fireflies health
+checks, and client error reports. Blank values use
+`https://crm-fireflies.designflow.app`. The app trims whitespace and trailing
+slashes before appending each path. For release builds, the GitHub Actions
+repository variable of the same name is passed to Docker as a build argument.
+The current nginx `connect-src` policy is report-only. An alternate origin can
+produce a browser policy warning and must allow requests from the CRM frontend.
 
 Because this is a static Vite app, `VITE_*` values are baked into the build. Rebuild and redeploy after changing them.
 

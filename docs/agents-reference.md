@@ -212,6 +212,7 @@ No secret values appear here or in the repo.
 | `VITE_SUPABASE_URL` | Supabase project URL (build-time) | `.env` (dev); CI build arg/secret in prod | yes | yes |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key (build-time) | `.env` (dev); CI build arg/secret in prod | yes | yes |
 | `VITE_LOGODEV_TOKEN` | logo.dev **publishable** token (client-safe) for domain-derived customer logos | optional `.env` (dev); GitHub Actions secret `LOGODEV_TOKEN` → Docker build-arg (prod) | no (falls back to initials) | no (falls back to initials) |
+| `VITE_CRM_WORKER_URL` | CRM worker base URL for Ask AI, health checks, and error reports (build-time) | optional `.env` (dev); GitHub Actions repository variable → Docker build-arg (prod) | no | no |
 | `COOLIFY_BASE_URL` | Coolify deploy API base for CI | GitHub Actions secret | n/a | n/a (CI only) |
 | `COOLIFY_API_TOKEN` | Token to trigger Coolify deploy | GitHub Actions secret | n/a | n/a (CI only) |
 | `COOLIFY_WRITE_TOKEN` | App-scoped write token for the image-pin PATCH (1Password: popcrm-web immutable image pin) | GitHub Actions secret | n/a | n/a (CI only) |

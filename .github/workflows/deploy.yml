@@ -122,6 +122,7 @@ jobs:
             VITE_LOGODEV_TOKEN=${{ secrets.LOGODEV_TOKEN }}
             VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
             VITE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+            VITE_CRM_WORKER_URL=${{ vars.VITE_CRM_WORKER_URL }}
 
   # The image every background job and the meetings service run from (#102).
   worker-image:

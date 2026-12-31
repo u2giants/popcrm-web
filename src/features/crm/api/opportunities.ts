@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import type { CrmOpportunity } from '@/lib/types'
+import { buildCrmWorkerUrl } from '@/lib/workerUrl'
 import { requireId, type ViewRow, type ProjectedRow, rel, fetchRows, arg, optionalRelId, guardWrite } from './client'
 
 export const toOpportunity = (r: ProjectedRow<ViewRow<'crm_opportunity_list'>>): CrmOpportunity => ({
@@ -114,7 +115,7 @@ export async function askOpportunityAi(id: string, question: string): Promise<st
   const timeout = setTimeout(() => controller.abort(), 60_000)
   let res: Response
   try {
-    res = await fetch('https://crm-fireflies.designflow.app/s/opportunity-chat', {
+    res = await fetch(buildCrmWorkerUrl('/s/opportunity-chat'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ opportunityId: id, question }),
