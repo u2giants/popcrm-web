@@ -341,7 +341,7 @@ CRM pages live in `src/features/crm/pages/`. The router loads Settings from
 | `ProgramsPage` | `/programs` | DataTable over CRM opportunities/programs + OpportunityModal |
 | `ContactsPage` | `/contacts` | DataTable + ContactDrawer. Segmented tabs: **Cust Contacts** (linked to Active/Potential customer, no department), **Dept. Contacts** (linked to Active/Potential customer and department), **Triage** (not linked to a customer), **All**. Customer inline-edit choices are row-aware |
 | `EmailRoutingPage` | `/email` | Segmented tabs (company/dept/program/triage/admin-only all); ignore-rules sidebar |
-| `MeetingsPage` | `/meetings` | DataTable + MeetingDrawer |
+| `MeetingsPage` | `/meetings` | DataTable + MeetingDrawer. The **Unsure** tab (`UnsureMeetings`) lists meetings that are not in the CRM until a person says keep or leave out; it comes from the worker, not the database ([how meetings are chosen](deployment.md#meetings-that-fireflies-does-not-send)) |
 | `NotesPage` | `/notes` | DataTable + NoteDrawer |
 | `TasksPage` | `/tasks` | Board (kanban by status) + List (DataTable) toggle |
 | `ApprovalsPage` | `/approvals` | DataTable + ApprovalDrawer |

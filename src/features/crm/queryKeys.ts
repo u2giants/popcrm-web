@@ -31,6 +31,7 @@ export const crmFamilies = {
   emailStageCounts: [...CRM, 'emailStageCounts'],
   emailSuggestions: [...CRM, 'emailSuggestions'],
   meetings: [...CRM, 'meetings'],
+  unsureMeetings: [...CRM, 'unsureMeetings'],
   ignoreRules: [...CRM, 'ignoreRules'],
   aiConfigs: [...CRM, 'aiConfigs'],
   notes: [...CRM, 'notes'],
@@ -88,6 +89,7 @@ export const crmKeys = {
   emailStagePage: (stage: string, limit: number, offset: number) =>
     [...crmFamilies.emails, 'stagePage', { stage, limit, offset }] as const,
   meetings: (limit = -1) => [...crmFamilies.meetings, { limit }] as const,
+  unsureMeetings: () => crmFamilies.unsureMeetings,
   ignoreRules: () => crmFamilies.ignoreRules,
   aiConfigs: () => crmFamilies.aiConfigs,
   notes: (limit = -1) => [...crmFamilies.notes, { limit }] as const,

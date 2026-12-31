@@ -150,7 +150,7 @@ owns the service units and launcher. This repo owns the [timer units](../systemd
 | Scheduled job | Timer in `systemd/` | Schedule | `TimeoutStartSec` |
 |---|---|---|---|
 | Outlook ingest (`outlook-ingest`) | `popcrm-outlook-ingest.timer` | every 15 minutes | 10 minutes |
-| Email reroute (`reroute`) | `popcrm-reroute.timer` | every 6 hours | 3 hours |
+| Email reroute, and finding meetings that never arrived ([see below](#meetings-that-fireflies-does-not-send)) (`reroute`) | `popcrm-reroute.timer` | every 6 hours | 3 hours |
 | Contact sync (`contact-sync`) | `popcrm-contact-sync.timer` | daily | 20 minutes |
 | Opportunity summaries (`summarize`) | `popcrm-summarize.timer` | every 6 hours | 30 minutes |
 | Ignore-rule sweep (`apply-ignore-rules`) | `popcrm-apply-ignore-rules.timer` | every 6 hours | 20 minutes |
@@ -228,9 +228,8 @@ non-blank in `/home/ai/.crm-worker.env`, including
 1Password item. On 2026-11-04 the Fireflies dashboard was confirmed to have a
 Webhooks V2 configuration sending only `meeting.transcribed` to
 `https://crm-fireflies.designflow.app/s/fireflies-webhook` with that same signing
-secret. Fireflies sends only meetings owned by the connected account, so
-meetings owned by colleagues do not arrive
-([issue 178](https://github.com/u2giants/popcrm-web/issues/178)). The worker
+secret. Fireflies sends only meetings owned by the connected account; the
+others come in [another way](#meetings-that-fireflies-does-not-send). The worker
 keeps V1 payload compatibility during the migration, but the deprecated V1
 webhook is not the target configuration.
 
@@ -242,6 +241,52 @@ and the first timer job that starts at least 10 minutes after the save tries
 again. Later tries wait at most 30 minutes, and a meeting that keeps failing is
 reported and never blocks another (`workers/README.md`). The worker logs nothing on success, so check CRM meeting rows: the `202`
 proves the delivery was saved, not that the meeting is in the CRM.
+
+#### Meetings that Fireflies does not send
+
+Only some people's meetings go into the CRM
+([company rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/email-capture-and-program-linkage.md#whose-meetings-go-into-the-crm)).
+`workers/lib/meeting-rule.mjs` applies the rule to every meeting, however it was
+found. The people and the dates are a [setting](configuration.md#whose-meetings-go-into-the-crm),
+so changing them needs no release.
+
+Each `reroute` run lists the meetings that the Fireflies key can read, compares
+them with the CRM, and saves the missing allowed ones in `crm.fireflies_retry`.
+The next timer jobs import them from there. An allowed meeting that is older than
+a day and still missing is logged as the error `fireflies_meetings_missing`.
+
+A meeting outside the rule is dropped and logged as `fireflies_meeting_refused`
+with the reason `not_listed` or `owner_unknown`. Meetings that were already in
+the CRM stay.
+
+An allowed meeting is then judged once, on whether it adds anything to the CRM
+(`workers/lib/meeting-relevance.mjs`). A recording with 120 spoken words or fewer
+is left out. Otherwise the AI reads the transcript and picks one fixed kind of
+meeting, and the kind decides:
+
+| Verdict | What happens |
+|---|---|
+| `keep` | it is imported |
+| `leave_out` | it is not imported |
+| `unsure` | it is not imported, and waits under **Meetings → Unsure** for a person to say keep or leave out |
+
+The verdict is kept in `crm.meeting_judgment`, without any meeting content, so a
+judged meeting is never judged again or reported as missing. It also means that a
+meeting somebody deletes from the CRM does not come back. A meeting that is not
+kept is logged as `fireflies_meeting_not_kept`. If the AI fails, nothing is
+imported and the delivery is tried again. The model is the one set for
+`fireflies_routing_model` in Central Admin. To change which kinds go in, change
+the verdict in `MEETING_KINDS`.
+
+The AI also answers two questions on their own: is a specific Customer, Buyer or
+Program discussed, and is a Licensor's contract, renewal, introduction or forecast
+a main subject. The code turns "no" to the first, or "yes" to the second, into
+`unsure`, whatever kind the AI chose. This stays until the owner decides whether
+meetings only about a Licensor belong in the CRM.
+
+The Unsure list is served by the worker at `/s/unsure-meetings`, because the
+title, date and participants are only in Fireflies. Everybody with CRM access can
+see it; the roles that may change a meeting can decide.
 
 ### GitHub Actions secrets (CI/CD only)
 

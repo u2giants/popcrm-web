@@ -12,6 +12,7 @@ import { useRecordSelection } from '@/features/crm/useRecordSelection'
 import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { MeetingDrawer } from '@/features/crm/components/MeetingDrawer'
+import { UnsureMeetings } from '@/features/crm/components/UnsureMeetings'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { formatDate, idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/customerOptions'
@@ -22,13 +23,14 @@ import {
   useAllContactsQuery,
   useCustomerPickerQuery,
   useMeetingsQuery,
+  useUnsureMeetingsQuery,
   useUpdateMeetingMutation,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import type { CrmMeetingNote, Retailer } from '@/lib/types'
 
-type Segment = 'customers' | 'triage' | 'dismissed' | 'all'
+type Segment = 'customers' | 'triage' | 'dismissed' | 'all' | 'unsure'
 
 // Derive the linked customer's customer_status for segment filtering.
 // No linked customer → treat as triage (system unsure).
@@ -41,6 +43,7 @@ function acctStatusOf(m: CrmMeetingNote): string {
 export function MeetingsPage() {
   const customerName = useCustomerDisplayName()
   const meetingsQuery = useMeetingsQuery(-1)
+  const unsureQuery = useUnsureMeetingsQuery()
   const retailersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const buyersQuery = useAllContactsQuery(-1)
@@ -212,10 +215,10 @@ export function MeetingsPage() {
         <ListBar
           title="Meetings"
           subtitle="Fireflies and imported meeting notes"
-          count={filtered.length}
+          count={segment === 'unsure' ? undefined : filtered.length}
           search={query}
           onSearch={setQuery}
-          searchPlaceholder="Search title, participants, summary…"
+          searchPlaceholder={segment === 'unsure' ? 'Search title, participants, reason…' : 'Search title, participants, summary…'}
           segments={
             <Tabs value={segment} onValueChange={(v) => setSegment(v as Segment)}>
               <TabsList>
@@ -224,12 +227,15 @@ export function MeetingsPage() {
                   { id: 'triage', label: 'Triage', count: segCounts.triage },
                   { id: 'dismissed', label: 'Not a customer', count: segCounts.dismissed },
                   { id: 'all', label: 'All', count: segCounts.all },
-                ] as { id: Segment; label: string; count: number }[]).map((s) => (
+                  { id: 'unsure', label: 'Unsure', count: unsureQuery.data?.total },
+                ] as { id: Segment; label: string; count?: number }[]).map((s) => (
                   <TabsTrigger key={s.id} value={s.id} className="gap-1.5">
                     {s.label}
-                    <span className="rounded-full bg-muted-foreground/15 px-1.5 text-[11px] tabular-nums">
-                      {s.count.toLocaleString()}
-                    </span>
+                    {s.count !== undefined ? (
+                      <span className="rounded-full bg-muted-foreground/15 px-1.5 text-[11px] tabular-nums">
+                        {s.count.toLocaleString()}
+                      </span>
+                    ) : null}
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -239,7 +245,9 @@ export function MeetingsPage() {
       }
     >
       <RecordLinkNotice link={link} />
-      {meetingsQuery.isError ? (
+      {segment === 'unsure' ? (
+        <UnsureMeetings search={query} />
+      ) : meetingsQuery.isError ? (
         <ErrorState onRetry={() => void meetingsQuery.refetch()} />
       ) : (
         <DataTable

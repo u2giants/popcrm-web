@@ -24,6 +24,7 @@ const UNIQUE_INDEXES = {
     { name: 'crm_meeting_note_fireflies_transcript_uidx', columns: ['fireflies_transcript_id'], partial: true },
   ],
   'crm.fireflies_retry': [{ name: 'fireflies_retry_pkey', columns: ['meeting_id'] }],
+  'crm.meeting_judgment': [{ name: 'meeting_judgment_pkey', columns: ['meeting_id'] }],
   'core.contact_company': [
     { name: 'contact_company_contact_id_company_id_relationship_type_key', columns: ['contact_id', 'company_id', 'relationship_type'] },
   ],
