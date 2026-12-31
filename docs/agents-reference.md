@@ -104,7 +104,7 @@ Project-owned application code:
 - `src/features/settings/` — `SettingsPage.tsx` combines CRM and admin panels
 - `src/features/crm/` — CRM domain:
   - `queries.ts` — one hook per list and per save, loaded by the page that needs it · `queryKeys.ts` — every list's cache address · `cacheMap.ts` — which lists refresh after a change · `realtime.ts` — changes made by others
-  - `api.ts` — Supabase view/RPC/table reads and writes · `constants.ts` · `format.ts` · `useRecordSelection.ts`
+  - `api/` — Supabase view/RPC/table reads and writes · `constants.ts` · `format.ts` · `useRecordSelection.ts`
   - `customerStatus.ts` — customer classification, picker eligibility, exact stored domains
   - `customerOptions.ts` — customer picker and inline-edit options · `contactTitles.ts` — contact-title choices
   - Domain parsing comes from `shared/crm-rules/domains.mjs`, also used by the worker.
@@ -139,7 +139,7 @@ repo's `shared-db/` folder is a read-only vendor copy.
 | Change a CRM page/table/filter | `src/features/crm/pages/<Page>.tsx` | `src/components/ui/*` |
 | Change a Data Admin tool | `src/features/crm/data-admin/`; shared writes in `src/features/crm/queries.ts` | Other Data Admin tools |
 | Change a record drawer | `src/features/crm/components/<X>Drawer.tsx` | unrelated pages |
-| Add/adjust a Supabase query, field, view, or RPC | `src/features/crm/api.ts`, `src/lib/types.ts`, `src/lib/database.types.ts`; canonical `/worksp/shared-db/supabase/migrations/` for backend changes | retired backend schemas |
+| Add/adjust a Supabase query, field, view, or RPC | `src/features/crm/api/`, `src/lib/types.ts`, `src/lib/database.types.ts`; canonical `/worksp/shared-db/supabase/migrations/` for backend changes | retired backend schemas |
 | Add a route / nav item | `src/app/routes.tsx`, `src/app/navigation.ts` | shell internals unless needed |
 | Change the header, sidebar, or global search | `src/app/shell/` | shared building blocks unless needed |
 | Change Settings tabs or panel composition | `src/features/settings/SettingsPage.tsx` | CRM pages |

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase'
+import type { AdminUserSummary } from '@/lib/types'
 
 // Admin-only data access for Settings → People, Customer assignments and
 // Access history. Every call goes through an api.crm_admin_* security-definer
@@ -127,4 +128,24 @@ export async function fetchAccessHistory(limit = 200): Promise<AccessEvent[]> {
 export async function fetchDepartmentAssignments(): Promise<AssignableDepartment[]> {
   const rows = (await rpc('crm_admin_department_assignments')) as AssignableDepartment[] | null
   return (rows ?? []).map((d) => ({ ...d, secondary_salesperson_profile_id: d.secondary_salesperson_profile_id ?? null }))
+}
+
+// Admin-only user directory (all active profiles + role types) for the
+// impersonation picker. Backed by api.crm_admin_user_list(), which hard-gates
+// on the administrator role; a non-admin caller gets an insufficient_privilege
+// error rather than data.
+export async function fetchAdminUserList(): Promise<AdminUserSummary[]> {
+  const { data, error } = await supabase.schema('api').rpc('crm_admin_user_list')
+  if (error) throw error
+  const rows: Row[] = Array.isArray(data) ? (data as unknown as Row[]) : []
+  return rows.map((r): AdminUserSummary => ({
+    id: r.id as string,
+    email: (r.email ?? null) as string | null,
+    display_name: (r.display_name ?? null) as string | null,
+    avatar_url: (r.avatar_url ?? null) as string | null,
+    status: (r.status ?? null) as string | null,
+    roles: Array.isArray(r.roles) ? (r.roles as string[]) : [],
+    apps: Array.isArray(r.apps) ? (r.apps as string[]) : [],
+    crm_access: Boolean(r.crm_access),
+  }))
 }

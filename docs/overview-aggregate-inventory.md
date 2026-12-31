@@ -41,7 +41,7 @@ Baseline commit: `c379222`. Sources read:
 - `src/features/crm/queries.ts` → `useCrmStatsQuery` (lines 273-289)
 - `src/features/crm/pages/OverviewPage.tsx`
 - `src/components/app/AppSidebar.tsx`
-- `src/features/crm/api.ts` (the seven fetchers)
+- `src/features/crm/api/overview.ts` (the seven fetchers)
 - `src/features/crm/constants.ts` (`needsRouting`, `isApprovalResolved`, `OPPORTUNITY_STAGES`)
 
 ## 1. What happens today
