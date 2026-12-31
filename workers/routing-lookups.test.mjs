@@ -573,13 +573,13 @@ describe('routing lookups (#118)', () => {
     expect(batches).toEqual([100, 100, 50])
   })
 
-  it('does not treat a program without a stage as open', async () => {
+  it('treats a program without a stage as open', async () => {
     const fake = createFakeSupabase({
       tables: { 'crm.opportunity': [program('no-stage', { stage: null, sales_order_number: '606060', production_po_number: '616161' })] },
     })
     initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const match = (searchText) => matchOpportunity({ retailer: null, department: null, searchText })
-    expect(await match('SO-606060')).toBeNull()
+    const match = (subject) => matchOpportunity({ retailer: null, department: null, subject, bodyText: '' })
+    expect(await match('SO-606060')).toMatchObject({ method: 'SALES_ORDER_NUMBER', row: { id: 'no-stage' } })
     expect(await match('PO-616161')).toMatchObject({ method: 'PO_NUMBER', row: { id: 'no-stage' } })
   })
 

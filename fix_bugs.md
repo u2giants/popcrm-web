@@ -362,6 +362,11 @@ the target, the score is "what fraction of the entire email appears inside a
 never contributes. The `r.name` half works as intended because an opportunity
 name is long enough to contain email tokens.
 
+> **Correction 2026-12-31 (issue #125):** running it showed the `r.name` half was
+> also the wrong way round: a full program name in a normal subject missed, and
+> an email holding one word of the name matched. The full name in the subject now
+> decides.
+
 **Not fixed deliberately.** Flipping the arguments changes live routing
 outcomes on a threshold of 0.72, and PO numbers already have exact-match
 handling earlier in the same function. This needs a decision about whether
