@@ -1,5 +1,5 @@
 ---
-summary: Host worker runtime: crm-worker-supabase.mjs entrypoint, systemd popcrm-* units and timers, secrets file, log and run commands, Fireflies container.
+summary: CRM worker entrypoint, released image, Ansible services, timers, settings, logs, and Fireflies webhook.
 kind: ops
 status: current
 read-when: changing, running, or debugging host workers or the Fireflies webhook
@@ -12,7 +12,11 @@ Supabase backend. No retired backend is required by these workers.
 Runtime:
 
 - Worker entrypoint: `workers/crm-worker-supabase.mjs`
-- Host units: `systemd/popcrm-*.service` and `systemd/popcrm-*.timer`
+- Scheduled jobs: `/usr/local/bin/popcrm-worker-job` runs each job from the
+  released `ghcr.io/u2giants/popcrm-worker` image running in the Coolify app
+  `popcrm-worker`
+- Service units and launcher: [`u2giants/ansible` role `popcrm_worker_jobs`](https://github.com/u2giants/ansible/tree/main/roles/popcrm_worker_jobs)
+- Timer units: `systemd/popcrm-*.timer` in [this repo](../systemd/README.md)
 - Secrets: mode-600 `/home/ai/.crm-worker.env`
 - 1Password item: `POP CRM Supabase Worker Env - hetz /home/ai/.crm-worker.env`
 
@@ -129,7 +133,7 @@ Graph cursor storage, and current time live in `workers/lib/worker-foundation.mj
 Which customer a sender belongs to is decided by `customerOwnsDomain` in
 `shared/crm-rules/domains.mjs`, the same rule the website uses: equal to, or a
 subdomain of, the customer's domain or an alias. The worker needs that folder
-beside `workers/` on the host.
+beside `workers/` in the released image.
 
 Subject ignore rules have one matcher, `matchingSubjectRule`, used both when an
 email arrives (`routeEmail`) and by the `apply-ignore-rules` sweep. Patterns are
@@ -170,9 +174,11 @@ links must use HTTPS on exactly `graph.microsoft.com` and are never logged.
 
 A message that keeps failing is quarantined instead of blocking its mailbox
 forever. Every failure is counted in a durable state file
-(`OUTLOOK_QUARANTINE_FILE`, default
-`/home/ai/.crm-worker-outlook-quarantine.json`, JSON with `attempts` and
-`quarantined` maps keyed by Graph message id). A failing message aborts the
+with `attempts` and `quarantined` maps keyed by Graph message id. In the
+container, `OUTLOOK_QUARANTINE_FILE` is `/state/outlook-quarantine.json`.
+The launcher mounts the host's `/home/ai/.crm-worker-state` directory at
+`/state`, so the file lives at `/home/ai/.crm-worker-state/outlook-quarantine.json`
+on the host. A failing message aborts the
 run on its first two attempts — the cursor stays put and the next run retries
 it — and on its third failure it is recorded there (message id, mailbox, error
 text), loudly logged, counted as `quarantined` in the final run line, and
@@ -201,9 +207,10 @@ documented in `docs/configuration.md`; invalid values fail startup. Exhausted
 attempts report only the operation, attempt count, and safe HTTP status, never
 tokens, request bodies, or upstream response bodies.
 
-The checked-in systemd one-shot units also have command-level time ceilings.
-Repository changes do not affect installed units until an explicitly authorized
-installation and `systemctl daemon-reload`.
+Ansible's one-shot service units set the
+[time ceilings for the scheduled jobs](../docs/deployment.md#host-workers).
+Changes to installed units take effect after authorized installation and
+`systemctl daemon-reload`.
 
 Opportunity Chat verifies the bearer token with Supabase Auth, then resolves
 `api.current_user_profile()` in that user's JWT context. Only an active profile
