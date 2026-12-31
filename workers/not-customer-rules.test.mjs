@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addressRuleMatches,
   applyIgnoreRules,
@@ -69,5 +69,96 @@ describe('applyIgnoreRules skip counters (issue #69, fix_bugs item F)', () => {
     expect(emails.find((e) => e.id === 'e1').routing_status).toBe('SKIPPED')
     expect(emails.find((e) => e.id === 'e2').routing_status).toBe('UNROUTED')
     expect(emails.find((e) => e.id === 'e3').routing_status).toBe('SKIPPED')
+  })
+})
+
+describe('applyIgnoreRules writes only what is still unfiled (issue #136)', () => {
+  const ENV = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_SECRET_KEY: 'test-only-service-key',
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  // Runs the sweep over `emails` with one matching subject rule. `midRun` is
+  // applied to email e1 after the job read its list and before its first write.
+  async function sweep(emails, midRun) {
+    const fake = createFakeSupabase({
+      tables: {
+        'crm.ignore_rule': [{ id: 'rule-1', pattern: 'invoice', match_type: 'CONTAINS', rule_type: 'SUBJECT' }],
+        'crm.email_message': emails,
+      },
+    })
+    let pending = midRun
+    const client = {
+      schema: (name) => {
+        const schema = fake.schema(name)
+        return {
+          ...schema,
+          from: (table) => {
+            const chain = schema.from(table)
+            const update = chain.update
+            chain.update = (patch) => {
+              if (table === 'email_message' && pending) {
+                // Replace the row: the fake hands out live objects, and the
+                // job must keep the old copy it read.
+                const rows = fake.rows.get('crm.email_message')
+                const index = rows.findIndex((row) => row.id === 'e1')
+                rows[index] = { ...rows[index], ...pending }
+                pending = null
+              }
+              return update(patch)
+            }
+            return chain
+          },
+        }
+      },
+    }
+    initializeRuntime(ENV, { supabaseClient: client })
+    const lines = []
+    vi.spyOn(console, 'log').mockImplementation((line) => { lines.push(JSON.parse(line)) })
+    await applyIgnoreRules()
+    return {
+      emails: fake.rows.get('crm.email_message'),
+      counted: fake.calls.filter((call) => call.op === 'rpc').map((call) => call.params.p_n),
+      done: lines.find((line) => line.event === 'apply_ignore_rules_done'),
+    }
+  }
+
+  const unrouted = (id, extra = {}) => ({
+    id, subject: 'Invoice attached', company_id: null, routing_status: 'UNROUTED', routing_method: null, ...extra,
+  })
+
+  it('leaves an email that was filed during the run', async () => {
+    const filed = { company_id: 'customer-a', routing_status: 'COMPANY_ONLY', routing_method: 'MANUAL' }
+    const result = await sweep([unrouted('e1')], filed)
+    expect(result.emails).toEqual([unrouted('e1', filed)])
+    expect(result.counted).toEqual([])
+  })
+
+  it('leaves an email whose customer was set during the run while its status stayed Unrouted', async () => {
+    const result = await sweep([unrouted('e1')], { company_id: 'customer-a' })
+    expect(result.emails).toEqual([unrouted('e1', { company_id: 'customer-a' })])
+    expect(result.counted).toEqual([])
+  })
+
+  it('leaves an Unrouted email that already had a customer when the job read it', async () => {
+    const email = unrouted('e1', { company_id: 'customer-a' })
+    const result = await sweep([email])
+    expect(result.emails).toEqual([email])
+    expect(result.counted).toEqual([])
+  })
+
+  it('does not count a row it did not change', async () => {
+    const result = await sweep([unrouted('e1'), unrouted('e2')], { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' })
+    expect(result.counted).toEqual([1])
+    // Changed meanwhile is neither a skip nor an error, but the log says so.
+    expect(result.done).toMatchObject({ skipped: 1, changedUnderneath: 1, failed: 0 })
+  })
+
+  it('still skips an unchanged matching email', async () => {
+    const result = await sweep([unrouted('e1')])
+    expect(result.emails).toEqual([unrouted('e1', { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' })])
+    expect(result.counted).toEqual([1])
   })
 })

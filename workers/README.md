@@ -162,6 +162,8 @@ untouched. Each write is a compare-and-set on the routing status, method and
 company that were read. A zero-row write means the row
 changed mid-run; the sweep counts it as `changed underneath` in its final log
 line rather than overwriting it or erroring.
+The ignore-rule sweep reads only `UNROUTED` email with no customer, so a rule never
+skips an email that already has one (#136).
 
 Outlook ingestion uses Microsoft Graph mail delta synchronization, not a
 newest-message window. The first run follows every page to a final delta link,
