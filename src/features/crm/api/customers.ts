@@ -1,42 +1,18 @@
 import type { Json } from '@/lib/database.types'
 import { jsonObject, jsonString } from '@/lib/json'
 import { supabase } from '@/lib/supabase'
-import { CUSTOMER_STATUSES } from '../buyerEligibility'
 import { LOGO_FILE_TYPE_MESSAGE, logoFileExtension } from '../logoRules'
 import type { CrmIngestedDomain, Retailer } from '@/lib/types'
-import { requireId, type ViewRow, type RpcRow, count, firstRow, readRows, fetchPages, fetchViewColumns, fetchRows, isMissingApiObject, arg } from './client'
+import { requireId, type ViewRow, type RpcRow, count, firstRow, readRows, fetchPages, fetchViewColumns, arg } from './client'
 
 export type CustomerSegment = 'active' | 'dismissed' | 'all'
 export type CustomerSegmentCounts = Record<CustomerSegment, number> & { triage: number }
 
-function customerListQuery(options?: { count: 'exact'; head: true }) {
-  return supabase.schema('api').from('crm_customer_list').select('*', options)
-}
-
-function applyCustomerSegment(q: ReturnType<typeof customerListQuery>, segment: CustomerSegment) {
-  if (segment === 'active') return q.in('customer_status', CUSTOMER_STATUSES)
-  if (segment === 'dismissed') return q.eq('customer_status', 'OTHER')
-  return q
-}
-
 async function fetchCustomerSegmentRows(segment: CustomerSegment, limit = -1): Promise<Retailer[]> {
   const { data, error } = await supabase.schema('api')
     .rpc('crm_customer_segment_list', { p_segment: segment, p_limit: limit })
-  if (!error) return (data ?? []).map((row) => toRetailer(row, row.status))
-  if (!isMissingApiObject(error)) throw error
-
-  const rows = segment === 'all'
-    ? await fetchRows('crm_customer_list', [{ col: 'name' }], limit)
-    : await fetchPages((from, to) => applyCustomerSegment(
-      customerListQuery().order('name').order('id').range(from, to), segment,
-    ), limit)
-  return rows.map((row) => toRetailer(row))
-}
-
-async function countCustomerSegment(segment: CustomerSegment): Promise<number> {
-  const { count, error } = await applyCustomerSegment(customerListQuery({ count: 'exact', head: true }), segment)
   if (error) throw error
-  return count ?? 0
+  return (data ?? []).map((row) => toRetailer(row, row.status))
 }
 
 type CustomerViewRow = ViewRow<'crm_customer_list'> | RpcRow<'crm_customer_segment_list'>
@@ -135,15 +111,6 @@ export async function updateIngestedDomain(id: string, values: Partial<CrmIngest
   if (error) throw error
 }
 
-async function fetchIngestedDomainCount(): Promise<number> {
-  const { count, error } = await supabase
-    .schema('api')
-    .from('crm_ingested_domain_list')
-    .select('*', { count: 'exact', head: true })
-  if (error) throw error
-  return count ?? 0
-}
-
 export async function fetchCustomerSegment(segment: CustomerSegment, limit = -1): Promise<Retailer[]> {
   return fetchCustomerSegmentRows(segment, limit)
 }
@@ -157,24 +124,14 @@ export async function fetchCustomerById(id: string): Promise<Retailer | null> {
 
 export async function fetchCustomerSegmentCounts(): Promise<CustomerSegmentCounts> {
   const { data, error } = await supabase.schema("api").rpc('crm_customer_segment_counts')
-  if (!error) {
-    const row = firstRow(data)
-    return {
-      active: Number(row?.active ?? 0),
-      triage: Number(row?.triage ?? 0),
-      dismissed: Number(row?.dismissed ?? 0),
-      all: Number(row?.all ?? 0),
-    }
+  if (error) throw error
+  const row = firstRow(data)
+  return {
+    active: Number(row?.active ?? 0),
+    triage: Number(row?.triage ?? 0),
+    dismissed: Number(row?.dismissed ?? 0),
+    all: Number(row?.all ?? 0),
   }
-  if (!isMissingApiObject(error)) throw error
-
-  const [active, triage, dismissed, all] = await Promise.all([
-    countCustomerSegment('active'),
-    fetchIngestedDomainCount(),
-    countCustomerSegment('dismissed'),
-    countCustomerSegment('all'),
-  ])
-  return { active, triage, dismissed, all }
 }
 
 /**

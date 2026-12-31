@@ -121,16 +121,6 @@ export function fetchViewColumns<V extends PagedView, C extends string>(
   })
 }
 
-// "Feature not installed" detection, by explicit code only: 42P01 (undefined
-// table), PGRST205 (table/view not in the schema cache), PGRST202 (function
-// not found). Error *text* must never match (#58): an unrelated failure whose
-// message happens to say "does not exist" used to read as "feature not
-// installed", silently downgrading a real error into empty data.
-export function isMissingApiObject(error: unknown): boolean {
-  const code = (error as { code?: string } | null)?.code
-  return code === '42P01' || code === 'PGRST205' || code === 'PGRST202'
-}
-
 // RPC args are typed optional (string | undefined); coerce null out.
 export const arg = (value: string | null | undefined): string | undefined => value ?? undefined
 

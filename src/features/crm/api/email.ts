@@ -2,7 +2,7 @@ import type { Database } from '@/lib/database.types'
 import { jsonObject } from '@/lib/json'
 import { supabase } from '@/lib/supabase'
 import type { CrmEmailMessage } from '@/lib/types'
-import { requireId, type ViewRow, type ProjectedRow, count, firstRow, rel, fetchRows, isMissingApiObject, optionalRelId, guardWrite } from './client'
+import { requireId, type ViewRow, type ProjectedRow, count, firstRow, rel, optionalRelId, guardWrite } from './client'
 
 // A message's routing stage is the first level (company -> department ->
 // program) it is still missing; 'all' lists every message.
@@ -26,11 +26,8 @@ export const toEmail = (r: ProjectedRow<ViewRow<'crm_email_routing_queue'>>): Cr
 export async function fetchEmailMessages(limit = -1): Promise<CrmEmailMessage[]> {
   const rowLimit = limit >= 0 ? limit : 500
   const { data, error } = await supabase.schema("api").rpc('crm_email_routing_recent', { p_limit: rowLimit })
-  if (!error) return (data ?? []).map(toEmail)
-  if (!isMissingApiObject(error)) throw error
-
-  const rows = await fetchRows('crm_email_routing_queue', [{ col: 'received_at', asc: false }], rowLimit)
-  return rows.map(toEmail)
+  if (error) throw error
+  return (data ?? []).map(toEmail)
 }
 
 // Full-history stage counts (shared-db api.crm_email_routing_stage_counts).
