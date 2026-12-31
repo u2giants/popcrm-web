@@ -38,7 +38,8 @@ globalThis.fetch = async (input, init) => {
 /** The host a `Socket.connect` call is for, or null for a local pipe. */
 function targetOf(args: unknown[]): string | null {
   // Node's own callers pass one array: [options, callback].
-  const [first, second] = Array.isArray(args[0]) ? args[0] : args
+  const connectArgs: unknown[] = Array.isArray(args[0]) ? args[0] : args
+  const [first, second] = connectArgs
   if (typeof first === 'object' && first !== null) {
     const options = first as { path?: string | null; host?: string | null }
     return options.path ? null : options.host || 'localhost'

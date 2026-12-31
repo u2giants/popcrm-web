@@ -26,7 +26,7 @@ const state = vi.hoisted(() => ({
   active: [] as Retailer[],
   all: [] as Retailer[],
   picker: [] as Retailer[],
-  updateCustomer: vi.fn(),
+  updateCustomer: vi.fn<ReturnType<typeof import('@/features/crm/queries').useUpdateCustomerMutation>['mutateAsync']>(),
 }))
 
 vi.mock('@/features/crm/queries', () => ({

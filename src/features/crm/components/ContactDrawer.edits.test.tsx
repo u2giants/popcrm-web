@@ -13,7 +13,8 @@ import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
-const updateContact = vi.fn()
+type UpdateContact = ReturnType<typeof import('@/features/crm/queries').useUpdateContactMutation>['mutateAsync']
+const updateContact = vi.fn<UpdateContact>()
 
 vi.mock('@/features/crm/queries', () => ({
   listData: <T,>(data: T[] | undefined): T[] => data ?? [],
