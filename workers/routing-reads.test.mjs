@@ -97,7 +97,7 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
     const fake = createFakeSupabase({ tables: { 'core.customer': customers, 'crm.ingested_domain': [CLASSIFIED] } })
     initializeRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const route = await routeEmail({ subject: 'Zephyr Outfitters line review', bodyText: '', addresses: ['buyer@classified.example'] })
+    const route = await routeEmail({ subject: 'Zephyr Outfitters line review', bodyText: '', sender: 'staff@popcre.com', addresses: ['buyer@classified.example'] })
 
     expect(route).toEqual({ routing_status: 'COMPANY_ONLY', routing_method: 'COMPANY_NAME_FUZZY', retailer: customers[LAST].id })
   })
@@ -108,7 +108,7 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
     const fake = createFakeSupabase({ tables: { 'core.customer': customers } })
     initializeRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const route = await routeEmail({ subject: 'Zephyr line review', bodyText: '', addresses: ['someone@gmail.com'] })
+    const route = await routeEmail({ subject: 'Zephyr line review', bodyText: '', sender: 'staff@popcre.com', addresses: ['someone@gmail.com'] })
 
     expect(route).toEqual({ routing_status: 'COMPANY_ONLY', routing_method: 'SUBJECT_ALIAS', retailer: customers[LAST].id })
   })

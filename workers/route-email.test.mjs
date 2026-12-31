@@ -50,6 +50,7 @@ describe('routeEmail decision table', () => {
     const route = await routeEmail({
       subject: 'Fwd: Spring line review',
       bodyText: 'From: buyer@customer-b.example\n\nQuoted thread text follows.',
+      sender: 'staff@popcre.com',
       addresses: ['someone@gmail.com'],
     })
     expect(route).toEqual({
@@ -78,6 +79,7 @@ describe('routeEmail decision table', () => {
     const route = await routeEmail({
       subject: 'Order confirmation',
       bodyText: 'Please find PO-123456 attached.',
+      sender: 'buyer@customer-a.example',
       addresses: ['buyer@customer-a.example'],
     })
     expect(route).toEqual({
