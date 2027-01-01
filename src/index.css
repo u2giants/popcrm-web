@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./styles/shadcn.css";
 @import "@fontsource-variable/geist";
 
 /* Not app source: scanning these added unused styles and made the build depend on them (#101). */
