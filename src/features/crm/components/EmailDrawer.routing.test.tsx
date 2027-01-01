@@ -60,14 +60,14 @@ const acme: Retailer = {
 const emailWithArchivedProgram: CrmEmailMessage = {
   id: 'e1',
   subject: 'Re: Spring PO',
-  sender: 'buyer@acme.example',
+  sender: 'contact@acme.example',
   recipients: null,
   received_at: null,
   routing_status: 'ROUTED',
   routing_method: 'MANUAL',
   body_preview: null,
   retailer: { ...acme },
-  department: { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: { ...acme }, primary_buyer: null },
+  department: { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: { ...acme }, primary_contact: null },
   opportunity: {
     id: 'opp-old',
     name: 'Old Program',

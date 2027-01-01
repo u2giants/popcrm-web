@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -11,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import type { CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
 import { itemAt } from '@/test/itemAt'
 
@@ -35,8 +34,8 @@ const acme: Retailer = {
 const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
 
 const departments: CrmDepartment[] = [
-  { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: acme, primary_buyer: null },
-  { id: 'd2', name: 'Media', category: null, division: null, active: true, retailer: globex, primary_buyer: null },
+  { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: acme, primary_contact: null },
+  { id: 'd2', name: 'Media', category: null, division: null, active: true, retailer: globex, primary_contact: null },
 ]
 
 const meetings: CrmMeetingNote[] = [
@@ -55,8 +54,8 @@ const meetings: CrmMeetingNote[] = [
   },
 ]
 
-const buyers: CrmContact[] = []
-let contactsQuery: { data?: CrmContact[]; isPending: boolean; isError?: boolean } = { data: buyers, isPending: false }
+const contacts: CrmContact[] = []
+let contactsQuery: { data?: CrmContact[]; isPending: boolean; isError?: boolean } = { data: contacts, isPending: false }
 
 // Only the save call is faked, so the real hook shows and undoes the edit (#113).
 const mutateAsync = vi.fn<(edit: { id: string; values: Partial<CrmMeetingNote> }) => Promise<void>>()
@@ -100,7 +99,7 @@ function openCellEditor(rowText: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  contactsQuery = { data: buyers, isPending: false }
+  contactsQuery = { data: contacts, isPending: false }
   itemAt(meetings, 0).contact = null
 })
 

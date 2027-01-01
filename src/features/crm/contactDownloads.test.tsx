@@ -9,8 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CrmContact } from '@/features/crm/contact'
-import type { CrmEmailMessage } from '@/lib/types'
+import type { CrmContact, CrmEmailMessage } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
 type Row = Record<string, unknown>

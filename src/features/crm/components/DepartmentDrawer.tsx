@@ -116,7 +116,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
               <DescriptionItem term="Customer">{relatedName(row.retailer)}</DescriptionItem>
               <DescriptionItem term="Primary contact">
                 <div className="space-y-[4px]">
-                  <Combobox options={contactOptions} value={idOf(row.primary_buyer)} onChange={(value) => void save({ primary_buyer: value || null })} placeholder="Select contact" className="h-8" disabled={!canEdit} />
+                  <Combobox options={contactOptions} value={idOf(row.primary_contact)} onChange={(value) => void save({ primary_contact: value || null })} placeholder="Select contact" className="h-8" disabled={!canEdit} />
                   {customerContactsQuery.isError ? (
                     // An empty picker on failure would read as "this customer
                     // has no contacts" (#58 rule) — say what failed instead.

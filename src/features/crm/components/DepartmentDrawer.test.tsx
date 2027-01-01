@@ -62,7 +62,7 @@ describe('DepartmentDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select contact' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ana Cole' }))
 
-    await waitFor(() => expect(api.updateDepartment).toHaveBeenCalledWith('d1', { primary_buyer: 'k2' }))
+    await waitFor(() => expect(api.updateDepartment).toHaveBeenCalledWith('d1', { primary_contact: 'k2' }))
     expect(screen.queryByText('Lee Park')).toBeNull()
   })
 

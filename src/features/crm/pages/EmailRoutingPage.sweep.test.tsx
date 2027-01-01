@@ -32,7 +32,7 @@ async function pickBedding() {
     {
       id: 'e0',
       subject: 'Message 0',
-      sender: 'buyer@harbor.example',
+      sender: 'contact@harbor.example',
       received_at: '2026-01-01T12:00:00Z',
       routing_status: 'COMPANY_ONLY',
       retailer: harbor,

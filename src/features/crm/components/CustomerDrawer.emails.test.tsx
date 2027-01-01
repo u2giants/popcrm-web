@@ -74,8 +74,8 @@ describe('CustomerDrawer recent email (#40)', () => {
     emailsForQuery.mockReturnValue(
       stub({
         rows: [
-          { id: 'e1', subject: 'Old spring order', sender: 'buyer@acme.example' },
-          { id: 'e2', subject: 'Re: Old spring order', sender: 'buyer@acme.example' },
+          { id: 'e1', subject: 'Old spring order', sender: 'contact@acme.example' },
+          { id: 'e2', subject: 'Re: Old spring order', sender: 'contact@acme.example' },
         ],
         total: 2,
       }),

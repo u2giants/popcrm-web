@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Ban, Copy, Save, UserRound, X } from 'lucide-react'
@@ -40,7 +39,7 @@ import { countEmailsMatchingSubject } from '@/features/crm/api'
 import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
 import { formatDateTime, idOf, label, relatedName } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
-import type { CrmEmailMessage } from '@/lib/types'
+import type { CrmContact, CrmEmailMessage } from '@/lib/types'
 
 export function EmailDrawer({
   row,

@@ -1,4 +1,4 @@
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 /**
  * @vitest-environment happy-dom
  */

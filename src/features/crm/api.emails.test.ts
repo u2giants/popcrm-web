@@ -16,7 +16,7 @@ const api = await import('./api')
 const PAGE_ROW = {
   id: 'e1',
   subject: 'Spring order',
-  sender: 'buyer@acme.example',
+  sender: 'contact@acme.example',
   recipients: 'sales@pop.example',
   received_at: '2026-01-02T03:04:05Z',
   routing_status: 'ROUTED',
@@ -69,18 +69,18 @@ describe('fetchEmailsFor filter contract (#40)', () => {
   it('requests by bare sender address', async () => {
     resolveRpc([], 0)
 
-    await api.fetchEmailsFor({ sender: 'buyer@acme.example' }, 6)
+    await api.fetchEmailsFor({ sender: 'contact@acme.example' }, 6)
 
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_page', {
       p_company_id: undefined,
-      p_sender: 'buyer@acme.example',
+      p_sender: 'contact@acme.example',
       p_opportunity_id: undefined,
       p_limit: 6,
       p_offset: 0,
     })
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_count', {
       p_company_id: undefined,
-      p_sender: 'buyer@acme.example',
+      p_sender: 'contact@acme.example',
       p_opportunity_id: undefined,
     })
   })
@@ -113,7 +113,7 @@ describe('fetchEmailsFor filter contract (#40)', () => {
     expect(rows[0]).toMatchObject({
       id: 'e1',
       subject: 'Spring order',
-      sender: 'buyer@acme.example',
+      sender: 'contact@acme.example',
       retailer: { id: 'c1', name: 'Acme' },
       opportunity: { id: 'o1', name: 'Program', stage: 'BUYER_REVIEW' },
     })
@@ -135,7 +135,7 @@ describe('fetchEmailsFor filter contract (#40)', () => {
 
   it('throws when more than one filter is given', async () => {
     await expect(
-      api.fetchEmailsFor({ companyId: 'c1', sender: 'buyer@acme.example' }, 50),
+      api.fetchEmailsFor({ companyId: 'c1', sender: 'contact@acme.example' }, 50),
     ).rejects.toThrow('exactly one of companyId, sender, opportunityId')
     expect(rpc).not.toHaveBeenCalled()
   })

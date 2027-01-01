@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -31,7 +30,7 @@ import {
   useCustomerDisplayName,
 } from '@/features/crm/queries'
 import { describeError, errorCode, logError } from '@/lib/errors'
-import type { CrmDepartment } from '@/lib/types'
+import type { CrmContact, CrmDepartment } from '@/lib/types'
 
 function contactSearchText(contact: CrmContact, customerName: (value: CrmContact['retailer']) => string) {
   return [

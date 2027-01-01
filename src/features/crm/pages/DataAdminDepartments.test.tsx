@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -11,7 +10,7 @@ import type { CrmContact } from '@/features/crm/contact'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, Retailer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
@@ -19,18 +18,18 @@ vi.mock('sonner', () => ({ toast: toasts }))
 vi.mock('@/lib/supabase', () => ({ supabase: { schema: () => ({ rpc }) } }))
 
 const departments: CrmDepartment[] = [
-  { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: null, primary_buyer: null },
-  { id: 'd2', name: 'Ecommerce', category: null, division: null, active: false, retailer: null, primary_buyer: null },
+  { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: null, primary_contact: null },
+  { id: 'd2', name: 'Ecommerce', category: null, division: null, active: false, retailer: null, primary_contact: null },
 ]
 
 // Per-test feeds for the customer-scoped contact picker (issue #56 step 2).
-const feeds = vi.hoisted(() => ({ buyers: [] as CrmContact[], retailers: [] as Retailer[] }))
+const feeds = vi.hoisted(() => ({ contacts: [] as CrmContact[], retailers: [] as Retailer[] }))
 
 vi.mock('@/features/crm/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/crm/queries')>()
   return {
     ...actual,
-    useAllContactsQuery: vi.fn(() => ({ data: feeds.buyers, isPending: false })),
+    useAllContactsQuery: vi.fn(() => ({ data: feeds.contacts, isPending: false })),
     useDepartmentsQuery: vi.fn(() => ({ data: departments, isPending: false })),
     useOpportunitiesQuery: vi.fn(() => ({ data: [], isPending: false })),
     useCustomerPickerQuery: vi.fn(() => ({ data: feeds.retailers, isPending: false })),
@@ -93,7 +92,7 @@ function openDeleteConfirm() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  feeds.buyers = []
+  feeds.contacts = []
   feeds.retailers = []
 })
 
@@ -156,7 +155,7 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
     routing_aliases: null,
   }
   const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
-  const buyer = (id: string, name: string, retailer: Retailer): CrmContact => ({
+  const contact = (id: string, name: string, retailer: Retailer): CrmContact => ({
     id,
     name,
     first_name: null,
@@ -171,7 +170,7 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
 
   function openDepartmentForm() {
     feeds.retailers = [acme, globex]
-    feeds.buyers = [buyer('b1', 'Ann Acme', acme), buyer('b2', 'Bob Globex', globex)]
+    feeds.contacts = [contact('b1', 'Ann Acme', acme), contact('b2', 'Bob Globex', globex)]
     renderPage()
     fireEvent.click(screen.getByText('Buying'))
     expect(screen.getByText('Edit Department')).toBeTruthy()
@@ -215,7 +214,7 @@ describe('Data Admin department form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Department created'))
     expect(createDepartment).toHaveBeenCalledWith({
-      name: 'Seasonal', retailer: null, primary_buyer: null, category: null, division: null, active: true,
+      name: 'Seasonal', retailer: null, primary_contact: null, category: null, division: null, active: true,
     })
     expect(client.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))).toContainEqual(
       expect.objectContaining({ id: 'd3', name: 'Seasonal', active: true }),

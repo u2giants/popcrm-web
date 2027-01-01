@@ -70,7 +70,7 @@ const email = (n: number, department: string | null) =>
   ({
     id: `e${n}`,
     subject: `Message ${n}`,
-    sender: `buyer${n}@acme.example`,
+    sender: `contact${n}@acme.example`,
     recipients: null,
     // Newest first, so the table shows them in number order.
     received_at: `2026-01-0${9 - n}T12:00:00Z`,

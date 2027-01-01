@@ -30,7 +30,7 @@ interface DepartmentForm {
   id: string
   name: string
   retailer: string
-  primary_buyer: string
+  primary_contact: string
   category: string
   division: string
 }
@@ -40,7 +40,7 @@ function departmentForm(row?: CrmDepartment): DepartmentForm {
     id: row?.id ?? '',
     name: row?.name ?? '',
     retailer: idOf(row?.retailer),
-    primary_buyer: idOf(row?.primary_buyer),
+    primary_contact: idOf(row?.primary_contact),
     category: row?.category ?? '',
     division: row?.division ?? '',
   }
@@ -57,7 +57,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
   const departmentsQuery = useDepartmentsQuery(-1)
   const retailersQuery = useCustomerPickerQuery(-1)
   // Loading the directory or switching straight to another tool needs no contact list.
-  const loadContacts = active && (contactPickerUsed || !!departmentDraft.primary_buyer)
+  const loadContacts = active && (contactPickerUsed || !!departmentDraft.primary_contact)
   const contactsQuery = useAllContactsQuery(-1, loadContacts)
   const contacts = listData(contactsQuery.data)
   const departments = listData(departmentsQuery.data)
@@ -100,12 +100,12 @@ export function DepartmentsTab({ active }: { active: boolean }) {
       cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={retailerById} size={24} variant="token-name" />,
     },
     {
-      key: 'primary_buyer',
+      key: 'primary_contact',
       header: 'Primary contact',
       hideBelow: 'lg',
-      sortValue: (d) => relatedName(d.primary_buyer),
-      filterValue: (d) => relatedName(d.primary_buyer),
-      cell: (d) => <span className="text-muted-foreground">{relatedName(d.primary_buyer)}</span>,
+      sortValue: (d) => relatedName(d.primary_contact),
+      filterValue: (d) => relatedName(d.primary_contact),
+      cell: (d) => <span className="text-muted-foreground">{relatedName(d.primary_contact)}</span>,
     },
     {
       key: 'division',
@@ -130,7 +130,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
     const values = {
       name,
       retailer: departmentDraft.retailer || null,
-      primary_buyer: departmentDraft.primary_buyer || null,
+      primary_contact: departmentDraft.primary_contact || null,
       category: departmentDraft.category.trim() || null,
       division: departmentDraft.division.trim() || null,
       active: selectedDepartment?.active ?? true,
@@ -139,7 +139,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
       if (departmentDraft.id) {
         const display = {
           retailer: retailerById.get(departmentDraft.retailer) ?? values.retailer,
-          primary_buyer: contacts.find((contact) => contact.id === departmentDraft.primary_buyer) ?? values.primary_buyer,
+          primary_contact: contacts.find((contact) => contact.id === departmentDraft.primary_contact) ?? values.primary_contact,
         }
         await updateDepartment.mutateAsync({ id: departmentDraft.id, values, display })
         toast.success('Department updated')
@@ -222,9 +222,9 @@ export function DepartmentsTab({ active }: { active: boolean }) {
                 setDepartmentDraft((d) => {
                   // Changing the customer drops a primary contact that
                   // no longer belongs to it (DepartmentsPage pattern).
-                  const currentContact = contacts.find((b) => b.id === d.primary_buyer)
-                  const buyerBelongs = !v || idOf(currentContact?.retailer) === v
-                  return buyerBelongs ? { ...d, retailer: v } : { ...d, retailer: v, primary_buyer: '' }
+                  const currentContact = contacts.find((b) => b.id === d.primary_contact)
+                  const contactBelongs = !v || idOf(currentContact?.retailer) === v
+                  return contactBelongs ? { ...d, retailer: v } : { ...d, retailer: v, primary_contact: '' }
                 })
               }
               placeholder="Select customer"
@@ -238,8 +238,8 @@ export function DepartmentsTab({ active }: { active: boolean }) {
             <Label>Primary Contact</Label>
             <Combobox
               options={contactOptions}
-              value={departmentDraft.primary_buyer}
-              onChange={(v) => setDepartmentDraft((d) => ({ ...d, primary_buyer: v }))}
+              value={departmentDraft.primary_contact}
+              onChange={(v) => setDepartmentDraft((d) => ({ ...d, primary_contact: v }))}
               placeholder="Select contact"
               emptyText={loadContacts && contactsQuery.isPending ? "Loading…" : undefined}
             />

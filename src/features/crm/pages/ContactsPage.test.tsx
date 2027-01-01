@@ -7,7 +7,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import * as api from '@/features/crm/api'
 import { refreshAfter } from '@/features/crm/cacheMap'
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { idOf } from '@/features/crm/format'
 import {
   fakeContact,

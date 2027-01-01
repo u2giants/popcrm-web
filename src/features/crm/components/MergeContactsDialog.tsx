@@ -1,4 +1,4 @@
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ArrowRight } from 'lucide-react'

@@ -32,7 +32,7 @@ interface NamedRelation {
 }
 
 export type CustomerRelation = NamedRelation & Partial<Omit<Retailer, 'id' | 'name'>>
-type ContactRelation = NamedRelation & Partial<Pick<Buyer, 'email'>>
+type ContactRelation = NamedRelation & Partial<Pick<CrmContact, 'email'>>
 type DepartmentRelation = NamedRelation & Partial<Omit<CrmDepartment, 'id' | 'name'>>
 type OpportunityRelation = NamedRelation & Partial<Omit<CrmOpportunity, 'id' | 'name'>>
 type FactoryRelation = NamedRelation & Partial<Pick<Factory, 'display_name' | 'status'>>
@@ -70,7 +70,7 @@ export interface CrmIngestedDomain {
   customer_name: string | null
 }
 
-export interface Buyer {
+export interface CrmContact {
   id: string
   name: string
   first_name: string | null
@@ -108,7 +108,7 @@ export interface CrmDepartment {
   division: string | null
   active: boolean | null
   retailer: string | CustomerRelation | null
-  primary_buyer: string | ContactRelation | null
+  primary_contact: string | ContactRelation | null
 }
 
 export interface CrmOpportunity {

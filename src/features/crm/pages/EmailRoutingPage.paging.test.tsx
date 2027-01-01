@@ -62,7 +62,7 @@ const page = () => (
 const email = (id: string, subject: string): CrmEmailMessage => ({
   id,
   subject,
-  sender: 'buyer@acme.example',
+  sender: 'contact@acme.example',
   recipients: null,
   received_at: null,
   routing_status: 'UNROUTED',
@@ -116,8 +116,8 @@ describe('Email Routing hides only senders no customer owns (issue #99)', () => 
   it('keeps a subdomain sender visible and hides a look-alike domain', () => {
     state.customers = [{ id: 'c1', name: 'Smart', domain: 'smart.example', routing_aliases: 'smart.onhost.example' }]
     state.emails = [
-      { ...email('e1', 'From a subdomain'), sender: 'buyer@mail.smart.example' },
-      { ...email('e2', 'From an alias'), sender: 'buyer@smart.onhost.example' },
+      { ...email('e1', 'From a subdomain'), sender: 'contact@mail.smart.example' },
+      { ...email('e2', 'From an alias'), sender: 'contact@smart.onhost.example' },
       { ...email('e3', 'From a look-alike'), sender: 'someone@art.example' },
       { ...email('e4', 'From the mail host'), sender: 'someone@onhost.example' },
     ]

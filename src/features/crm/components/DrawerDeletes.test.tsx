@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -7,7 +6,7 @@ import type { CrmContact } from '@/features/crm/contact'
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CrmMeetingNote, CrmNote, CrmOpportunity, CrmTask, Retailer } from '@/lib/types'
+import type { CrmContact, CrmMeetingNote, CrmNote, CrmOpportunity, CrmTask, Retailer } from '@/lib/types'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/components/CustomerLogoField', () => ({
@@ -62,7 +61,7 @@ const { CustomerDrawer } = await import('./CustomerDrawer')
 
 afterEach(cleanup)
 
-const buyer = { id: 'b1', name: 'Holly Price', email: 'holly@acme.example' } as unknown as CrmContact
+const contact = { id: 'b1', name: 'Holly Price', email: 'holly@acme.example' } as unknown as CrmContact
 const note = { id: 'n1', title: 'Kickoff note', body: 'text' } as unknown as CrmNote
 const task = { id: 't1', title: 'Send samples' } as unknown as CrmTask
 const meeting = { id: 'm1', name: 'Weekly sync' } as unknown as CrmMeetingNote
@@ -80,7 +79,7 @@ async function confirmRemoval(label: string, confirmLabel: string) {
 describe('drawer deletes', () => {
   it('contact: confirm names the contact, then archives', async () => {
     calls.archiveContact.mockResolvedValueOnce(undefined)
-    render(<ContactDrawer row={buyer} onClose={vi.fn()} />)
+    render(<ContactDrawer row={contact} onClose={vi.fn()} />)
     await confirmRemoval('Delete', 'Remove contact')
     expect(calls.archiveContact).toHaveBeenCalledWith('b1')
   })

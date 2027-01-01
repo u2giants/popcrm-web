@@ -1,7 +1,6 @@
-import type { CrmContact } from '@/features/crm/contact'
 import { isBuyer } from './buyerEligibility'
 import { Workbook } from 'exceljs'
-import type { CrmDepartment } from '@/lib/types'
+import type { CrmContact, CrmDepartment } from '@/lib/types'
 import { idOf, relatedName } from './format'
 
 const headers = ['Customer', 'Buyer', 'Email', 'Current department', 'Choose department', 'Contact ID', 'Customer ID', 'Previous ID']
@@ -68,10 +67,10 @@ export function template(contacts: CrmContact[], departments: CrmDepartment[]) {
   return book
 }
 
-export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDepartment[]) {
+export function changes(book: Workbook, contacts: CrmContact[], departments: CrmDepartment[]) {
   const sheet = book.getWorksheet('Buyers')
   if (!sheet || headers.some((h,i) => sheet.getCell(1,i+1).value !== h)) throw Error('Use the Contacts Excel template.')
-  const contacts = new Map(buyers.filter(isBuyer).map(b => [b.id,b]))
+  const eligibleContactsById = new Map(contacts.filter(isBuyer).map(b => [b.id,b]))
   const groups = catalog(departments)
   const seen = new Set<string>()
   const edits: { id: string, department: CrmDepartment, previousDepartmentId: string, row: number }[] = []
@@ -79,7 +78,7 @@ export function changes(book: Workbook, buyers: CrmContact[], departments: CrmDe
     const value = (i: number) => r.getCell(i).value ?? ''
     const choice = value(5)
     if (row === 1 || choice === '' || choice === 'No available departments') return
-    const b = contacts.get(String(value(6)))
+    const b = eligibleContactsById.get(String(value(6)))
     if (!b || seen.has(b.id)) throw Error('Row ' + row + ': ineligible or duplicate buyer. Export again.')
     seen.add(b.id)
     const d = groups.get(idOf(b.retailer))?.get(String(choice))

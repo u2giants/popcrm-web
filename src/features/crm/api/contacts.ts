@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { isDomainShape } from '../domainSuggestion'
 import { requireId, type ViewRow, type ProjectedRow, ilikeAny, escapeLike, rel, relId, fetchRows, fetchPages, readRows, arg } from './client'
 

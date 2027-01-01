@@ -3,12 +3,11 @@ import { toast } from 'sonner'
 import { Combobox } from '@/components/app/Combobox'
 import { DrawerSection } from '@/components/app/DetailDrawer'
 import { Input } from '@/components/ui/input'
-import type { CrmContact } from '@/features/crm/contact'
 import { changeCustomer, type CustomerDepartmentChange } from '@/features/crm/customerDepartment'
 import { idOf } from '@/features/crm/format'
 import { customerPickerOptions } from '@/features/crm/customerOptions'
 import { isEmailAddress } from '@/lib/emailAddress'
-import type { CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, Retailer } from '@/lib/types'
 
 export interface ContactDraft {
   id: string

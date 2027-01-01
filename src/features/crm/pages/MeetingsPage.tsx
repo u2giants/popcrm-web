@@ -46,12 +46,12 @@ export function MeetingsPage() {
   const unsureQuery = useUnsureMeetingsQuery()
   const retailersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
-  const buyersQuery = useAllContactsQuery(-1)
+  const contactsQuery = useAllContactsQuery(-1)
   const updateMeetingMutation = useUpdateMeetingMutation()
   const meetings = listData(meetingsQuery.data)
   const retailers = listData(retailersQuery.data)
   const departments = listData(departmentsQuery.data)
-  const buyers = listData(buyersQuery.data)
+  const contacts = listData(contactsQuery.data)
   const [query, setQuery] = useState('')
   const [segment, setSegment] = useState<Segment>('customers')
   const [selected, select, link] = useRecordSelection<CrmMeetingNote>('meeting', meetings, {
@@ -62,7 +62,7 @@ export function MeetingsPage() {
     () => buildRetailerById(retailers, meetings.map((m) => (typeof m.retailer === 'object' ? m.retailer : null))),
     [retailers, meetings],
   )
-  const buyerById = useMemo(() => new Map(buyers.map((b) => [b.id, b])), [buyers])
+  const contactById = useMemo(() => new Map(contacts.map((b) => [b.id, b])), [contacts])
   const customerOptions = useMemo<EditOption[]>(
     () => customerEditOptions(retailers),
     [retailers],
@@ -77,15 +77,15 @@ export function MeetingsPage() {
     [departments],
   )
   const allContactOptions = useMemo<EditOption[]>(
-    () => [{ value: '', label: 'Unassigned' }, ...buyers.map((b) => ({ value: b.id, label: b.name }))],
-    [buyers],
+    () => [{ value: '', label: 'Unassigned' }, ...contacts.map((b) => ({ value: b.id, label: b.name }))],
+    [contacts],
   )
   // The table never waits for contacts (#120). Until they arrive the picker's
   // only entry is a notice carrying the row's current value, which the table
   // treats as no change, so nothing can be saved or cleared by mistake.
-  const contactNotice = buyersQuery.data
+  const contactNotice = contactsQuery.data
     ? null
-    : buyersQuery.isError ? 'Contacts could not be loaded' : 'Loading contacts…'
+    : contactsQuery.isError ? 'Contacts could not be loaded' : 'Loading contacts…'
   const contactOptions = contactNotice
     ? (m: CrmMeetingNote): EditOption[] => [{ value: idOf(m.contact), label: contactNotice }]
     : allContactOptions
@@ -108,7 +108,7 @@ export function MeetingsPage() {
       values = change
       display = changeForDisplay(change, retailerById, departments)
     } else if (key === 'contact') {
-      display = { contact: buyerById.get(value) ?? null }
+      display = { contact: contactById.get(value) ?? null }
     }
     try {
       await updateMeetingMutation.mutateAsync({ id: row.id, values, display })

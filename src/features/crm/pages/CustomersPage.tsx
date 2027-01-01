@@ -54,7 +54,7 @@ const segmentOf = (r: Retailer): Exclude<Segment, 'triage' | 'all'> => {
   return 'active'
 }
 // Hub prospect flag. "In ERP" says the company has an ERP record — a ship-to,
-// a 2006-era buyer and a live customer all look the same there — never that it
+// a 2006-era contact and a live customer all look the same there — never that it
 // is a confirmed customer. Only customer_status carries that judgement.
 const potentialLabel = (value: boolean | null | undefined) =>
   value === true ? 'Potential' : value === false ? 'In ERP' : 'Unknown'

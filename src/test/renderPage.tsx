@@ -21,9 +21,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { Toaster, toast } from 'sonner'
 import { afterEach, beforeEach, vi } from 'vitest'
 import * as api from '@/features/crm/api'
-import type { CrmContact } from '@/features/crm/contact'
 import { idOf } from '@/features/crm/format'
-import type { CrmDepartment, CrmNote, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, CrmNote, CrmOpportunity, Retailer } from '@/lib/types'
 
 beforeEach(() => {
   // No test may reach a live address, such as the Fireflies health check.
@@ -67,7 +66,7 @@ export function fakeContact(values: Partial<CrmContact> & { id: string; name: st
 }
 
 export function fakeDepartment(values: Partial<CrmDepartment> & { id: string; name: string }): CrmDepartment {
-  return { category: null, division: null, active: true, retailer: null, primary_buyer: null, ...values }
+  return { category: null, division: null, active: true, retailer: null, primary_contact: null, ...values }
 }
 
 export function fakeProgram(values: Partial<CrmOpportunity> & { id: string; name: string }): CrmOpportunity {

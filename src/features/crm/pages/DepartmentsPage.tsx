@@ -54,18 +54,18 @@ export function DepartmentsPage() {
     return [
       { value: '', label: 'Unassigned' },
       ...contacts
-        .filter((buyer) => idOf(buyer.retailer) === customerId)
-        .map((buyer) => ({ value: buyer.id, label: buyer.name || buyer.email || 'Unnamed contact' }))
+        .filter((contact) => idOf(contact.retailer) === customerId)
+        .map((contact) => ({ value: contact.id, label: contact.name || contact.email || 'Unnamed contact' }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     ]
   }
 
   async function editCell(row: CrmDepartment, key: string, value: string, edit?: CellEditContext) {
-    if (key !== 'retailer' && key !== 'primary_buyer' && key !== 'category' && key !== 'division') return
+    if (key !== 'retailer' && key !== 'primary_contact' && key !== 'category' && key !== 'division') return
     const values: Partial<CrmDepartment> = { [key]: value || null }
     if (key === 'retailer') {
-      const currentContact = contacts.find((buyer) => buyer.id === idOf(row.primary_buyer))
-      if (currentContact && idOf(currentContact.retailer) !== value) values.primary_buyer = null
+      const currentContact = contacts.find((contact) => contact.id === idOf(row.primary_contact))
+      if (currentContact && idOf(currentContact.retailer) !== value) values.primary_contact = null
     }
     try {
       await updateDepartment.mutateAsync({ id: row.id, values })
@@ -129,7 +129,7 @@ export function DepartmentsPage() {
       .filter(
         (d) =>
           !q ||
-          textOf(d.name, d.category, d.division, customerName(d.retailer), relatedName(d.primary_buyer)).includes(q),
+          textOf(d.name, d.category, d.division, customerName(d.retailer), relatedName(d.primary_contact)).includes(q),
       )
       .sort((a, b) => {
         const customer = customerName(a.retailer).localeCompare(customerName(b.retailer))
@@ -160,14 +160,14 @@ export function DepartmentsPage() {
       cell: (d) => <span className="font-[500] text-foreground">{d.name || 'Untitled department'}</span>,
     },
     {
-      key: 'primary_buyer',
+      key: 'primary_contact',
       header: 'Primary contact',
       hideBelow: 'lg',
-      sortValue: (d) => relatedName(d.primary_buyer),
-      filterValue: (d) => relatedName(d.primary_buyer),
+      sortValue: (d) => relatedName(d.primary_contact),
+      filterValue: (d) => relatedName(d.primary_contact),
       editOptions: contactOptionsFor,
-      editValue: (d) => idOf(d.primary_buyer),
-      cell: (d) => <RelationLabel value={d.primary_buyer} />,
+      editValue: (d) => idOf(d.primary_contact),
+      cell: (d) => <RelationLabel value={d.primary_contact} />,
     },
     {
       key: 'category',

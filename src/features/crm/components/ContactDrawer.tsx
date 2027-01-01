@@ -10,7 +10,7 @@ import { ContactRelationshipFields } from '@/features/crm/components/ContactRela
 import { ContactStatusSection } from '@/features/crm/components/ContactStatusSection'
 import { MergeContactsDialog } from '@/features/crm/components/MergeContactsDialog'
 import { useLatestContact } from '@/features/crm/components/useLatestContact'
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { changeDepartment, changeForDisplay } from '@/features/crm/customerDepartment'
 import { useCanArchiveContacts, useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { idOf } from '@/features/crm/format'

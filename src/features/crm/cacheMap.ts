@@ -5,7 +5,7 @@
  * under every record it shows, even if it shows only that record's name.
  */
 import type { QueryClient } from '@tanstack/react-query'
-import type { CrmContact } from './contact'
+import type { CrmContact } from '@/lib/types'
 import { refreshContacts } from './contactLists'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
 

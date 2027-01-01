@@ -1,11 +1,10 @@
 import { useCallback, useMemo } from 'react'
 import { Combobox } from '@/components/app/Combobox'
 import { DescriptionItem } from '@/components/app/DetailDrawer'
-import type { CrmContact } from '@/features/crm/contact'
 import { departmentOptions } from '@/features/crm/customerDepartment'
 import { idOf, label, relatedName } from '@/features/crm/format'
 import { cn } from '@/lib/utils'
-import type { CrmDepartment } from '@/lib/types'
+import type { CrmContact, CrmDepartment } from '@/lib/types'
 
 /** Scope, customer and department: how this contact belongs to a company. */
 export function ContactRelationshipFields({

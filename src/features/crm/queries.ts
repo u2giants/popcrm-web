@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 import { useMemo } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -92,6 +91,7 @@ import { optimisticUpdate } from './optimisticUpdate'
 import { refreshAfter, refreshAfterContacts, refreshEverything, showInContactLists } from './cacheMap'
 import { crmFamilies, crmKeys } from './queryKeys'
 import type {
+  CrmContact,
   CrmDepartment,
   CrmEmailMessage,
   CrmEmailSuggestion,
@@ -765,7 +765,7 @@ export function useUpdateDepartmentMutation() {
     mutationFn: ({ id, values }: {
       id: string
       values: Partial<CrmDepartment>
-      display?: Pick<CrmDepartment, 'retailer' | 'primary_buyer'>
+      display?: Pick<CrmDepartment, 'retailer' | 'primary_contact'>
     }) => updateDepartment(id, values),
     onMutate: ({ id, values, display }) => display
       ? optimisticUpdate<CrmDepartment>(queryClient, [crmFamilies.departments], id, { ...values, ...display })

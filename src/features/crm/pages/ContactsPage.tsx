@@ -1,4 +1,4 @@
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { isBuyer } from '../buyerEligibility'
 import { BuyerExcelActions } from '../components/BuyerExcelActions'
 import { useMemo, useState } from 'react'
