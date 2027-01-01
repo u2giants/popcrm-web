@@ -13,7 +13,9 @@ import {
   resolveSupabaseKeys,
   validateCommandEnvironment,
 } from './lib/worker-foundation.mjs'
-import { buildRerouteWrite, loadEnvironmentFile, main, runReroute } from './crm-worker-supabase.mjs'
+import { buildRerouteWrite, runReroute } from './jobs/reroute.mjs'
+import { loadEnvironmentFile } from './runtime.mjs'
+import { main } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 afterEach(() => {
@@ -22,7 +24,9 @@ afterEach(() => {
 
 describe('worker module startup', () => {
   it('imports without reading env files, creating clients, fetching, or dispatching', async () => {
+    vi.resetModules()
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const timerSpy = vi.spyOn(globalThis, 'setInterval')
     const previousEnvFile = process.env.POPPIM_ENV_FILE
     process.env.POPPIM_ENV_FILE = '/this/import-must-not-read.env'
     try {
@@ -32,6 +36,7 @@ describe('worker module startup', () => {
       else process.env.POPPIM_ENV_FILE = previousEnvFile
     }
     expect(fetchSpy).not.toHaveBeenCalled()
+    expect(timerSpy).not.toHaveBeenCalled()
   })
 })
 

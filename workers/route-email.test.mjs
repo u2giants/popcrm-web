@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { applyIgnoreRules, initializeRuntime, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
+import { applyIgnoreRules } from './jobs/ignore-rules.mjs'
+import { createRuntime } from './runtime.mjs'
+import { matchOpportunity } from './routing/match.mjs'
+import { routeEmail } from './routing/route-email.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #71 step 3: characterisation tests for the two functions that decide
@@ -31,8 +34,8 @@ const CUSTOMER_B = {
 describe('routeEmail decision table', () => {
   it('routes by sender email domain to the owning customer', async () => {
     const fake = createFakeSupabase({ tables: { 'core.customer': [CUSTOMER_A] } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'Spring line review',
       bodyText: '',
       addresses: ['buyer@customer-a.example'],
@@ -46,8 +49,8 @@ describe('routeEmail decision table', () => {
 
   it('routes by a customer domain quoted in the thread body', async () => {
     const fake = createFakeSupabase({ tables: { 'core.customer': [CUSTOMER_B] } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'Fwd: Spring line review',
       bodyText: 'From: buyer@customer-b.example\n\nQuoted thread text follows.',
       sender: 'staff@popcre.com',
@@ -75,8 +78,8 @@ describe('routeEmail decision table', () => {
         }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'Order confirmation',
       bodyText: 'Please find PO-123456 attached.',
       sender: 'buyer@customer-a.example',
@@ -97,8 +100,8 @@ describe('routeEmail decision table', () => {
         'crm.ingested_domain': [{ id: 'dom-1', domain: 'classified.example', status: 'ACTIVE_CUSTOMER' }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'Spring line review',
       bodyText: '',
       addresses: ['buyer@classified.example'],
@@ -112,8 +115,8 @@ describe('routeEmail decision table', () => {
         'crm.ignore_rule': [{ id: 'rule-1', pattern: 'newsletter', match_type: 'CONTAINS', rule_type: 'SUBJECT' }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'RE: Monthly newsletter',
       bodyText: '',
       addresses: ['buyer@customer-a.example'],
@@ -123,8 +126,8 @@ describe('routeEmail decision table', () => {
 
   it('skips mail with no customer domain at all as not customer-related', async () => {
     const fake = createFakeSupabase({})
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'Cold outreach',
       bodyText: '',
       addresses: ['stranger@unknown.example'],
@@ -143,9 +146,9 @@ describe('subject ignore rules agree on arrival and in the sweep (#112)', () => 
         'crm.email_message': [{ id: 'email-1', subject, routing_status: 'UNROUTED' }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({ subject, bodyText: '', addresses: ['buyer@customer-a.example'] })
-    await applyIgnoreRules()
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, { subject, bodyText: '', addresses: ['buyer@customer-a.example'] })
+    await applyIgnoreRules(ctx)
     return { arrival: route.routing_status, sweep: fake.rows.get('crm.email_message')[0].routing_status }
   }
 
@@ -181,8 +184,8 @@ describe('a customer is matched only by its real domain (#99)', () => {
         'crm.ingested_domain': [{ id: 'dom-1', domain: 'classified.example', status: 'ACTIVE_CUSTOMER' }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    return routeEmail({ subject: 'Hello', bodyText: '', addresses: [address, 'x@classified.example'], ...extra })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    return routeEmail(ctx, { subject: 'Hello', bodyText: '', addresses: [address, 'x@classified.example'], ...extra })
   }
   const UNROUTED = { routing_status: 'UNROUTED', routing_method: null }
 
@@ -226,8 +229,8 @@ describe('a customer is matched only by its real domain (#99)', () => {
 
   it('counts a subdomain of a classified domain as customer mail, not a look-alike', async () => {
     const fake = createFakeSupabase({ tables: { 'crm.ingested_domain': [{ id: 'd', domain: 'smart.example', status: 'ACTIVE_CUSTOMER' }] } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const status = async (address) => (await routeEmail({ subject: 'Hello', bodyText: '', addresses: [address] })).routing_status
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const status = async (address) => (await routeEmail(ctx, { subject: 'Hello', bodyText: '', addresses: [address] })).routing_status
     expect(await status('a@eu.mail.smart.example')).toBe('UNROUTED')
     expect(await status('a@art.example')).toBe('SKIPPED')
   })
@@ -248,8 +251,8 @@ describe('matchOpportunity decision table', () => {
         }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const result = await matchOpportunity({ retailer: null, department: null, subject: 'Completely unrelated note', bodyText: '' })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const result = await matchOpportunity(ctx, { retailer: null, department: null, subject: 'Completely unrelated note', bodyText: '' })
     expect(result).toBeNull()
   })
 
@@ -267,8 +270,8 @@ describe('matchOpportunity decision table', () => {
         }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const result = await matchOpportunity({ retailer: null, department: null, subject: 'Shipping SO-987654 went out', bodyText: '' })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const result = await matchOpportunity(ctx, { retailer: null, department: null, subject: 'Shipping SO-987654 went out', bodyText: '' })
     expect(result).toEqual({
       method: 'SALES_ORDER_NUMBER',
       from: 'subject',
@@ -283,8 +286,8 @@ describe('matchOpportunity decision table', () => {
     sales_order_number: null, production_po_number: null, import_po_number: null, ...fields,
   })
   const match = (programs, message) => {
-    initializeRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: { 'crm.opportunity': programs } }) })
-    return matchOpportunity({ retailer: null, department: null, subject: '', bodyText: '', ...message })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: { 'crm.opportunity': programs } }) })
+    return matchOpportunity(ctx, { retailer: null, department: null, subject: '', bodyText: '', ...message })
   }
   const GARDEN = program('garden', { name: 'Spring Garden Lap Desks' })
 
@@ -336,11 +339,11 @@ describe('matchOpportunity decision table', () => {
 
   it('ignores a PO value that could change the filter', async () => {
     const unsafe = '1,ID.NOT.IS.NULL)'
-    initializeRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: {
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: {
       'core.customer': [{ ...CUSTOMER_A, so_patterns: 'ref=(\\S+)' }],
       'crm.opportunity': [program('unsafe', { production_po_number: unsafe }), program('safe', { production_po_number: 'AB-12' })],
     } }) })
-    const search = (subject) => matchOpportunity({ retailer: 'customer-a', department: null, subject, bodyText: '' })
+    const search = (subject) => matchOpportunity(ctx, { retailer: 'customer-a', department: null, subject, bodyText: '' })
     expect(await search(`ref=${unsafe}`)).toBeNull()
     expect(await search(`ref=${unsafe} ref=AB-12`)).toMatchObject({ method: 'PO_NUMBER', row: { id: 'safe' } })
   })

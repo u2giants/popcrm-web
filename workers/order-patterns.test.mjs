@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { initializeRuntime, matchOpportunity } from './crm-worker-supabase.mjs'
+import { createRuntime } from './runtime.mjs'
+import { matchOpportunity } from './routing/match.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 import {
   CUSTOM_SEARCH_BUDGET_MS,
@@ -24,7 +25,7 @@ const program = (id, fields) => ({
 })
 
 function useCustomer(so_patterns, programs) {
-  initializeRuntime(
+  return createRuntime(
     { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SECRET_KEY: 'test-only-service-key' },
     { supabaseClient: createFakeSupabase({ tables: {
       'core.customer': [{ id: 'acme', name: 'Acme', customer_status: 'ACTIVE_CUSTOMER', so_patterns }],
@@ -66,9 +67,9 @@ describe('customer order-number patterns', () => {
 
   it('unsafe order number never reaches the filter', async () => {
     const unsafe = '1,id.not.is.null'
-    useCustomer('ref=(\\S+)', [program('wrong', { production_po_number: unsafe.toUpperCase() })])
+    const ctx = useCustomer('ref=(\\S+)', [program('wrong', { production_po_number: unsafe.toUpperCase() })])
     expect(extractOrderNumbers(`ref=${unsafe} ref=AB-12`, 'ref=(\\S+)', 'acme').poNumbers).toEqual(['AB-12'])
-    expect(await matchOpportunity({ retailer: 'acme', department: null, subject: `ref=${unsafe}`, bodyText: '' })).toBeNull()
+    expect(await matchOpportunity(ctx, { retailer: 'acme', department: null, subject: `ref=${unsafe}`, bodyText: '' })).toBeNull()
     expect(lines).toContainEqual(expect.objectContaining({ event: 'order_pattern_value_rejected', customerId: 'acme', rejected: 1 }))
   })
 
@@ -83,8 +84,8 @@ describe('customer order-number patterns', () => {
   })
 
   it('valid custom pattern still routes a message', async () => {
-    useCustomer('REF-(\\d{4})', [program('spring', { production_po_number: '7788' })])
-    expect(await matchOpportunity({ retailer: 'acme', department: null, subject: 'About ref-7788', bodyText: '' }))
+    const ctx = useCustomer('REF-(\\d{4})', [program('spring', { production_po_number: '7788' })])
+    expect(await matchOpportunity(ctx, { retailer: 'acme', department: null, subject: 'About ref-7788', bodyText: '' }))
       .toMatchObject({ method: 'PO_NUMBER', row: { id: 'spring' } })
     expect(lines).toEqual([])
   })

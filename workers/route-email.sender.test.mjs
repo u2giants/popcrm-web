@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { initializeRuntime, main, routeEmail } from './crm-worker-supabase.mjs'
+import { createRuntime } from './runtime.mjs'
+import { main } from './crm-worker-supabase.mjs'
+import { routeEmail } from './routing/route-email.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 import { MAX_ROUTING_TEXT, messageText } from './lib/message-text.mjs'
 
@@ -31,9 +33,9 @@ const STRANGER = 'someone@stranger.example'
 const STAFF = 'sales@popcre.com'
 
 function route(message, tables = {}) {
-  initializeRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: { ...TABLES, ...tables } }) })
+  const ctx = createRuntime(BASE_ENV, { supabaseClient: createFakeSupabase({ tables: { ...TABLES, ...tables } }) })
   const { sender = STRANGER, ...rest } = message
-  return routeEmail({ subject: 'Hello', bodyText: '', sender, addresses: [sender, STAFF], allowAi: false, ...rest })
+  return routeEmail(ctx, { subject: 'Hello', bodyText: '', sender, addresses: [sender, STAFF], allowAi: false, ...rest })
 }
 const notFiled = (result) => {
   expect(result.retailer ?? null).toBeNull()
@@ -100,7 +102,7 @@ describe('a message is filed only on evidence from a known sender', () => {
 
   it('a shared domain follows an order number only from a known sender', async () => {
     const shared = 'shared.example'
-    initializeRuntime(BASE_ENV, {
+    const ctx = createRuntime(BASE_ENV, {
       supabaseClient: createFakeSupabase({ tables: {
         ...TABLES,
         'core.customer': [{ ...customer('a'), domain: shared }, { ...customer('b'), routing_aliases: shared }],
@@ -108,10 +110,10 @@ describe('a message is filed only on evidence from a known sender', () => {
       routingSharedDomains: [shared],
     })
     const message = { subject: 'Hello', bodyText: 'PO-123456', allowAi: false }
-    const outside = await routeEmail({ ...message, sender: STRANGER, addresses: [STRANGER, `buyer@${shared}`] })
+    const outside = await routeEmail(ctx, { ...message, sender: STRANGER, addresses: [STRANGER, `buyer@${shared}`] })
     notFiled(outside)
     expect(outside.suggestion).toMatchObject({ opportunity: 'program-b' })
-    expect(await routeEmail({ ...message, sender: `buyer@${shared}`, addresses: [`buyer@${shared}`] }))
+    expect(await routeEmail(ctx, { ...message, sender: `buyer@${shared}`, addresses: [`buyer@${shared}`] }))
       .toMatchObject({ routing_status: 'ROUTED', opportunity: 'program-b' })
   })
 })
