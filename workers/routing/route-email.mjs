@@ -4,8 +4,7 @@ import { errorFields, log } from '../lib/log.mjs'
 import { extractOrderNumbers } from '../lib/order-patterns.mjs'
 import { SCALEDOWN_URL, buildScaledownRoutingRequest, pickScaledownRetailer, retailerOptions } from '../lib/scaledown-router.mjs'
 import { resolveSharedDomainCustomer } from '../lib/shared-domain-routing.mjs'
-import { extractAddresses } from '../lib/worker-foundation.mjs'
-import { upstreamFetch } from '../runtime.mjs'
+import { extractAddresses, upstreamFetch } from '../lib/worker-foundation.mjs'
 import {
   activeCustomers, allPrograms, cachedSharedTable, customerLinksByAddress, customersOwningDomain,
   departmentCompanies, fetchIgnoreRules, findDepartment, hasClassifiedCustomerDomain, matchingRetailersByDomain,

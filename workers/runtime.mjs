@@ -3,11 +3,11 @@ import { createWorkerBoundaries, resolveSupabaseKeys, resolveUpstreamSettings } 
 import { resolveScaledownMinConfidence } from './lib/scaledown-router.mjs'
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 import { createProviderRegistry } from './lib/provider-registry.mjs'
+import { createGraphCursorStore } from './jobs/outlook.mjs'
 
 // This identifies domains needing extra evidence. Customer identities come
 // from Customer Master Data, never from a name fragment in source code.
 const SHARED_ROUTING_DOMAINS = ['ros.com']
-const OUTLOOK_CURSOR_PURPOSE = 'microsoft-graph-mail-delta'
 
 // The entry point reuses one state object to retain the process-wide AI cache,
 // warning flag and refresh lifecycle. Standalone runtimes get their own state.
@@ -88,31 +88,5 @@ export function createRuntime(env = process.env, overrides = {}, ctx = createRun
   return ctx
 }
 
-function cursorRpcResult(result, operation) {
-  if (!result?.error) return result?.data
-  /** @type {Error & { code?: string }} */
-  const error = new Error(`Outlook cursor ${operation} failed`)
-  error.code = result.error.code
-  throw error
-}
-
-export function createGraphCursorStore(client) {
-  return {
-    load: async (cursorKey) => cursorRpcResult(
-      await client.schema('crm').rpc('load_worker_delta_cursor', { p_cursor_key: cursorKey }),
-      'load',
-    ),
-    save: async ({ cursorKey, mailbox, deltaLink, expectedVersion }) => cursorRpcResult(
-      await client.schema('crm').rpc('save_worker_delta_cursor', {
-        p_cursor_key: cursorKey,
-        p_purpose: OUTLOOK_CURSOR_PURPOSE,
-        p_owner_identity: mailbox,
-        p_delta_link: deltaLink,
-        p_expected_version: expectedVersion,
-      }),
-      'save',
-    ),
-  }
-}
-
 export { upstreamFetch } from './lib/worker-foundation.mjs'
+export { createGraphCursorStore } from './jobs/outlook.mjs'
