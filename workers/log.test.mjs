@@ -176,7 +176,41 @@ describe('no job writes anything private, and every line has the format', () => 
     expect(lines).toContainEqual(expect.objectContaining({
       event: 'summary_failed', opportunityId: 'opp-1', reason: expect.stringContaining('HTTP 503'),
     }))
-    expect(lines).toContainEqual(expect.objectContaining({ event: 'summarize_done', refreshed: 0, due: 1, failed: 1 }))
+    expect(lines).toContainEqual({
+      level: 'info', job: 'summarize', event: 'summarize_done', refreshed: 0, due: 1, failed: 1,
+      message: 'summarize: 0/1 opportunities refreshed, 1 failed',
+    })
+  })
+
+  it('writes the batch summary counters when no opportunities are due', async () => {
+    const fake = createFakeSupabase({
+      tables: { 'crm.ai_model_config': [{ id: 'config', opportunity_summary_model: 'GPT_6_LUNA' }] },
+    })
+    const fetch = vi.fn(async () => Response.json({ data: [], has_more: false }))
+    const { error, lines } = await run('summarize', fake, {
+      env: { OPENAI_API_KEY: 'test-only-key', OPENROUTER_API_KEY: 'test-only-key' }, fetch,
+    })
+    expect(error).toBeNull()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(lines.at(-1)).toEqual({
+      level: 'info', job: 'summarize', event: 'summarize-batch', provider: 'openai-direct',
+      model: 'gpt-6-luna', due: 0, applied: 0, failed: 0, submitted: 0, batchId: null, waitingOn: [],
+    })
+  })
+
+  it('searches for missing meetings before rerouting', async () => {
+    const fake = createFakeSupabase({
+      tables: { 'public.admin_config': [{ key: 'CRM_MEETING_IMPORT', value: {
+        people: [['test', ['example', 'invalid'].join('.')].join('@')], countAttended: false,
+        importFrom: '2026-01-01T00:00:00Z', olderMeetings: 'none',
+      } }] },
+    })
+    const fetch = vi.fn(async () => Response.json({ data: { transcripts: [] } }))
+    const { error, lines } = await run('reroute', fake, { env: { FIREFLIES_API_KEY: 'test-only-key' }, fetch })
+    expect(error).toBeNull()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(lines.slice(1).map((line) => line.event)).toEqual(['fireflies_meeting_search', 'reroute_done'])
+    expect(lines[1]).toMatchObject({ listed: 0, saved: 0, notListed: 0, ownerUnknown: 0 })
   })
 
   it('apply-ignore-rules, and the Fireflies meetings it retries first', async () => {
