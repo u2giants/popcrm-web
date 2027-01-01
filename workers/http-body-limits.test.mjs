@@ -240,12 +240,12 @@ describe('public worker routes', () => {
     }
   })
 
-  it('validates the exact raw Fireflies bytes before parsing and accepts the request', async () => {
+  it.each(['/s/fireflies-webhook', '/webhooks/fireflies'])('accepts %s after validating the exact raw Fireflies bytes', async (path) => {
     const body = '{"event":"meeting.transcribed","meeting_id":"meeting-1"}\n'
     const deps = dependencies({ bodyLimits: { opportunityChat: 256, fireflies: Buffer.byteLength(body) } })
     const local = await listen(createWorkerHttpHandler(deps))
     try {
-      const response = await fetch(`${local.url}/s/fireflies-webhook`, {
+      const response = await fetch(`${local.url}${path}`, {
         method: 'POST',
         headers: { 'x-hub-signature': 'test' },
         body,
