@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initializeRuntime, main, routeEmail } from './crm-worker-supabase.mjs'
+import { createRuntime } from './runtime.mjs'
+import { main } from './crm-worker-supabase.mjs'
+import { routeEmail } from './routing/route-email.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #69 step 1: contact sync checks for the company link, not just the contact;
@@ -302,8 +304,8 @@ describe('route results always carry a routing method (#69)', () => {
         'crm.ingested_domain': [{ id: 'dom-1', domain: 'classified.example', status: 'ACTIVE_CUSTOMER' }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, {
       subject: 'Spring line review',
       bodyText: '',
       addresses: ['buyer@classified.example'],

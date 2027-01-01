@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { initializeRuntime, main, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
+import { createRuntime } from './runtime.mjs'
+import { main } from './crm-worker-supabase.mjs'
+import { matchOpportunity } from './routing/match.mjs'
+import { routeEmail } from './routing/route-email.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #118: routing results, pinned before the per-message lookups (customer order
@@ -300,10 +303,10 @@ afterEach(() => {
 
 describe('routing lookups (#118)', () => {
   it('gives the same route as the per-message lookups', async () => {
-    initializeRuntime(BASE_ENV, { supabaseClient: withCitextEmail(fakeWith()) })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: withCitextEmail(fakeWith()) })
     const decided = []
     for (const [, subject, sender, bodyText = ''] of MESSAGES) {
-      decided.push(showRoute(await routeEmail({ subject, bodyText, sender: STAFF, addresses: sender.toLowerCase().split(' '), allowAi: false })))
+      decided.push(showRoute(await routeEmail(ctx, { subject, bodyText, sender: STAFF, addresses: sender.toLowerCase().split(' '), allowAi: false })))
     }
     const stored = await storedRoutes(MESSAGES)
 
@@ -519,12 +522,12 @@ describe('routing lookups (#118)', () => {
       offered.push(Object.keys(JSON.parse(init.body).questions.retailer.criteria))
       return new Response(JSON.stringify({ answers: { retailer: { type: 'choice', choice: 'Zqacme', confidence: 0.99 } } }))
     }
-    initializeRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-scaledown-key' }, {
+    const ctx = createRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-scaledown-key' }, {
       supabaseClient: withCitextEmail(fakeWith()),
       fetch: fetchImpl,
     })
     const ask = async (subject, address) =>
-      showRoute(await routeEmail({ subject, bodyText: '', sender: STAFF, addresses: [WAITING, address] }))
+      showRoute(await routeEmail(ctx, { subject, bodyText: '', sender: STAFF, addresses: [WAITING, address] }))
     expect(await ask('Case eins', 'x@gmail.com')).toBe('COMPANY_ONLY AI_ROUTER acme - -')
     expect(await ask('Case zwei', 'agent@agency.example')).toBe('COMPANY_DEPT AI_ROUTER acme acme-toys -')
     // Only the customer's own order pattern finds this PO.
@@ -569,8 +572,8 @@ describe('routing lookups (#118)', () => {
         'core.contact_company': extra.map((id) => link(id, 'acme', id === 'extra-249' ? 'acme-toys' : 'acme-bath')),
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const route = await routeEmail({ subject: 'Case late', bodyText: '', addresses: ['extra-249@acme.example'] })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const route = await routeEmail(ctx, { subject: 'Case late', bodyText: '', addresses: ['extra-249@acme.example'] })
     expect(showRoute(route)).toBe('COMPANY_DEPT EMAIL_DOMAIN acme acme-toys -')
     const batches = fake.calls.filter((call) => call.table === 'contact').map((call) => call.filters[0][2].length)
     expect(batches).toEqual([100, 100, 50])
@@ -580,8 +583,8 @@ describe('routing lookups (#118)', () => {
     const fake = createFakeSupabase({
       tables: { 'crm.opportunity': [program('no-stage', { stage: null, sales_order_number: '606060', production_po_number: '616161' })] },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
-    const match = (subject) => matchOpportunity({ retailer: null, department: null, subject, bodyText: '' })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
+    const match = (subject) => matchOpportunity(ctx, { retailer: null, department: null, subject, bodyText: '' })
     expect(await match('SO-606060')).toMatchObject({ method: 'SALES_ORDER_NUMBER', row: { id: 'no-stage' } })
     expect(await match('PO-616161')).toMatchObject({ method: 'PO_NUMBER', row: { id: 'no-stage' } })
   })

@@ -2,8 +2,10 @@
 // Every name, address and secret here is invented.
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createWorkerHttpHandler } from './crm-worker-supabase.mjs'
+import { createWorkerHttpHandler } from './server.mjs'
+import { createRuntime } from './runtime.mjs'
 import { CLIENT_ERROR_MAX_BODY_BYTES, createClientErrorReceiver } from './lib/client-error.mjs'
+import { createFakeSupabase } from './lib/fake-supabase.mjs'
 import { setLogJob } from './lib/log.mjs'
 
 const report = {
@@ -30,7 +32,8 @@ beforeEach(async () => {
   verifyToken = vi.fn(async (token) => (token === 'bad' ? null : { id: token }))
   loadProfile = vi.fn(async (token) => profile(token))
   processFireflies = vi.fn(async () => ({ finished: Promise.resolve() }))
-  server = createServer(createWorkerHttpHandler({
+  const ctx = createRuntime({}, { supabaseClient: createFakeSupabase() })
+  server = createServer(createWorkerHttpHandler(ctx, {
     bodyLimits: { opportunityChat: 100, fireflies: 1_000 },
     validateSignature: async () => true,
     verifyToken,

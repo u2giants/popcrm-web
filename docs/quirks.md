@@ -501,7 +501,7 @@ The contact card's Department row is no longer read-only: it is a
 customer-filtered combobox saving through `crm_update_contact` exactly like the
 Contacts grid, and a contact without a customer inherits the department's
 customer when a department is set. This is the manual counterpart to worker
-auto-routing: `findDepartment` in `workers/crm-worker-supabase.mjs` assigns a
+auto-routing: `findDepartment` in `workers/routing/match.mjs` assigns a
 department automatically only when the sender's contact has exactly one
 department link for that company, so setting it here is what moves that sender's
 other mail out of Needs department on the next `reroute` sweep.
@@ -582,8 +582,8 @@ upserting into another table, copy that table's unique indexes from
 ### CRM host workers live in this repo
 
 What changed:
-On 2026-06-26, the active CRM host worker runtime moved into
-`workers/crm-worker-supabase.mjs` in this repo.
+On 2026-06-26, the active CRM host workers moved into this repo. The
+[worker guide](../workers/README.md#worker-modules) lists the CLI and modules.
 The [five scheduled jobs](deployment.md#host-workers) use the exact released
 `ghcr.io/u2giants/popcrm-worker` image running in the Coolify app `popcrm-worker`.
 Ansible's `popcrm_worker_jobs` role owns the service units and launcher.
@@ -602,11 +602,19 @@ After changing worker code, run `node --check workers/crm-worker-supabase.mjs`
 and relevant one-shot systemd smoke tests. Unknown domains must continue to go
 through `crm.record_ingested_domain(...)`, not direct `core.customer` inserts.
 
-The worker entry point keeps the existing CLI and routing exports. To test routing independently, create a runtime with an injected client and call workers/routing/route-email.mjs or workers/routing/match.mjs with that runtime. Reference data is cached per runtime for 60 seconds, and full-table reads use id-based paging from workers/lib/database.mjs.
+To test routing independently, create a runtime with an injected client and pass
+it to the routing functions in `workers/routing/route-email.mjs` or
+`workers/routing/match.mjs`. Reference data is cached per runtime for 60 seconds.
 
 Evidence: workers/routing/route-email.mjs
 
-<!-- kb-decision {"id":"popcrm-web.worker-runtime-routing-worker-runtime-and-routing-boundaries","kind":"incident","scope":"worker-runtime-routing","authority":"application","date":"2026-12-31","status":"settled","source":"docs/quirks.md#crm-host-workers-live-in-this-repo","terms":["worker runtime","routeEmail","matchOpportunity","cachedReference","fetchAllRows"],"bindings":[],"includes":["The worker entry point keeps the existing CLI and routing exports. To test routing independently, create a runtime with an injected client and call workers/routing/route-email.mjs or workers/routing/match.mjs with that runtime. Reference data is cached per runtime for 60 seconds, and full-table reads use id-based paging from workers/lib/database.mjs."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"popcrm-web.worker-runtime-routing-worker-runtime-and-routing-boundaries","kind":"incident","scope":"worker-runtime-routing","authority":"application","date":"2026-12-31","status":"superseded","source":"docs/quirks.md#crm-host-workers-live-in-this-repo","terms":["worker runtime","routeEmail","matchOpportunity","cachedReference","fetchAllRows"],"bindings":[],"includes":["The worker entry point keeps the existing CLI and routing exports. To test routing independently, create a runtime with an injected client and call workers/routing/route-email.mjs or workers/routing/match.mjs with that runtime. Reference data is cached per runtime for 60 seconds, and full-table reads use id-based paging from workers/lib/database.mjs."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+The CRM worker entry point only dispatches commands. Worker modules receive an explicit runtime with its own Supabase clients, settings, routing reference cache, and AI state. Reference reads are cached for 60 seconds per runtime and full-table reads use keyset paging.
+
+Evidence: workers/runtime.test.mjs
+
+<!-- kb-decision {"id":"popcrm-web.worker-runtime-routing-worker-runtime-isolation","kind":"incident","scope":"worker-runtime-routing","authority":"application","date":"2026-12-31","status":"settled","source":"docs/quirks.md#crm-host-workers-live-in-this-repo","terms":["worker runtime","routeEmail","matchOpportunity","cachedReference","fetchAllRows"],"bindings":[],"includes":["The CRM worker entry point only dispatches commands. Worker modules receive an explicit runtime with its own Supabase clients, settings, routing reference cache, and AI state. Reference reads are cached for 60 seconds per runtime and full-table reads use keyset paging."],"excludes":[],"exception_to":[],"supersedes":["popcrm-web.worker-runtime-routing-worker-runtime-and-routing-boundaries"]} -->
 
 ### Triage classification writes through an RPC, never the table
 
@@ -717,9 +725,8 @@ domains (including `lidl.us`, a real customer with 104 emails) never reached
 Triage. `reroute`, `summarize`, and `apply-ignore-rules` read the same way.
 
 Future sessions should:
-Use `fetchAllRows(() => crm('table').select(...))` in
-`workers/crm-worker-supabase.mjs` for every full-table read. It pages by
-**keyset** (`.order(id).gt(id, last).limit(n)`), not offset: `reroute` and
+Use `fetchAllRows` from `workers/lib/database.mjs` for every full-table worker
+read. It pages by **keyset** (`.order(id).gt(id, last).limit(n)`), not offset: `reroute` and
 `applyIgnoreRules` update the very rows their own filter selects, and under
 offset paging each committed update shifts later rows up one offset, so the job
 skips exactly as many rows as it just changed. `ROW_PAGE_SIZE` stays below the
@@ -926,6 +933,6 @@ on-conflict-ignore upsert (PR #26), so a re-run cannot fail on that key.
 
 Contact sync never writes a stored email domain that belongs to an active or potential customer, so its email total and "Last seen" stay old. The screens that show that date hide those domains (issue #217).
 
-Evidence: workers/crm-worker-supabase.mjs
+Evidence: workers/jobs/contact-sync.mjs
 
 <!-- kb-decision {"id":"popcrm-web.contact-sync-customer-domains-contact-sync-skips-customer-domains","kind":"incident","scope":"contact-sync-customer-domains","authority":"application","date":"2026-12-27","status":"settled","source":"docs/quirks.md#ingested-domain-email_count-is-pinned-by-contact-sync-2026-11-08","terms":["last seen","customer domain","contact sync"],"bindings":[],"includes":["Contact sync never writes a stored email domain that belongs to an active or potential customer, so its email total and \"Last seen\" stay old. The screens that show that date hide those domains (issue #217)."],"excludes":[],"exception_to":[],"supersedes":[]} -->

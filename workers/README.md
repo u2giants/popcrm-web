@@ -20,6 +20,12 @@ Runtime:
 - Secrets: mode-600 `/home/ai/.crm-worker.env`
 - 1Password item: `POP CRM Supabase Worker Env - hetz /home/ai/.crm-worker.env`
 
+## Worker modules
+
+- `crm-worker-supabase.mjs` validates configuration and dispatches the selected command. `runtime.mjs` creates its context with Supabase clients, settings, reference caches, and AI state.
+- `jobs/` contains Outlook ingest, reroute, contact sync, summaries, and ignore-rule application. `routing/` handles email routing and reference lookups.
+- `fireflies.mjs` handles meeting imports and saved deliveries. `server.mjs` owns HTTP routes and graceful shutdown. `chat.mjs` handles Opportunity Chat, and `ai/` handles model selection and completion.
+
 Commands:
 
 - `npm run crm:outlook-ingest`
@@ -31,8 +37,8 @@ Commands:
 
 The CLI module is import-safe: importing it for tests or reuse does not read the
 worker environment file, validate runtime secrets, create a Supabase service
-client, dispatch a command, or bind a port. Runtime initialization happens only
-when the file is executed through the commands above. The current no-command
+client, dispatch a command, or bind a port. The CLI initializes the runtime when it runs a command. Module tests create a
+runtime explicitly and supply their own clients. The current no-command
 smoke result remains the required Supabase configuration error because runtime
 configuration is intentionally validated before command dispatch.
 

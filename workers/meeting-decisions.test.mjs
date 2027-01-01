@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createWorkerHttpHandler, initializeRuntime } from './crm-worker-supabase.mjs'
+import { createWorkerHttpHandler } from './server.mjs'
+import { createRuntime } from './runtime.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // A person decides about the meetings the filter was unsure of (#178). Runs the
@@ -47,10 +48,10 @@ beforeEach(async () => {
     const known = variables.transcriptId !== 'gone'
     return new Response(JSON.stringify({ data: { transcript: known ? meeting(variables.transcriptId) : null } }), { status: 200 })
   }
-  initializeRuntime(ENV, { supabaseClient: fake, fetch: fetchFake })
+  const ctx = createRuntime(ENV, { supabaseClient: fake, fetch: fetchFake })
   work = []
   profile = { id: 'person-1', auth_user_id: 'user-1', status: 'active', crm_access: true, roles: ['sales'] }
-  server = createServer(createWorkerHttpHandler({
+  server = createServer(createWorkerHttpHandler(ctx, {
     bodyLimits: { opportunityChat: 65_536, fireflies: 1_048_576 },
     verifyToken: async (token) => (token === 'good' ? { id: 'user-1' } : null),
     loadProfile: async () => profile,

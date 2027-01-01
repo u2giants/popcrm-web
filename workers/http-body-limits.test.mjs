@@ -2,7 +2,9 @@ import { createServer } from 'node:http'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createWorkerHttpHandler, verifyDatabaseHealth, workerCommit } from './crm-worker-supabase.mjs'
+import { createWorkerHttpHandler, verifyDatabaseHealth } from './server.mjs'
+import { createFakeSupabase } from './lib/fake-supabase.mjs'
+import { createRuntime, workerCommit } from './runtime.mjs'
 import {
   readJsonBody,
   resolveHttpBodyLimits,
@@ -16,6 +18,8 @@ const completeEnv = {
   FIREFLIES_WEBHOOK_SECRET: 'test-webhook-secret',
   OPENROUTER_API_KEY: 'test-openrouter-key',
 }
+
+const testRuntime = () => createRuntime(completeEnv, { supabaseClient: createFakeSupabase() })
 
 function streamBody(chunks) {
   return Readable.from(chunks.map((chunk) => Buffer.from(chunk)))
@@ -139,7 +143,7 @@ describe('public worker routes', () => {
 
   it('reports healthy only after the database check succeeds', async () => {
     const deps = dependencies()
-    const local = await listen(createWorkerHttpHandler(deps))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), deps))
     try {
       const response = await fetch(`${local.url}/health`)
       expect(response.status).toBe(200)
@@ -151,7 +155,7 @@ describe('public worker routes', () => {
   })
 
   it('answers the release check, which adds a query string', async () => {
-    const local = await listen(createWorkerHttpHandler(dependencies()))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), dependencies()))
     try {
       const response = await fetch(`${local.url}/health?_v=abc1234-1`)
       expect(response.status).toBe(200)
@@ -163,7 +167,7 @@ describe('public worker routes', () => {
 
   it('returns 503 when the database check fails', async () => {
     const deps = dependencies({ checkHealth: vi.fn(async () => { throw new Error('database unavailable') }) })
-    const local = await listen(createWorkerHttpHandler(deps))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), deps))
     try {
       const response = await fetch(`${local.url}/health`)
       expect(response.status).toBe(503)
@@ -182,7 +186,7 @@ describe('public worker routes', () => {
     ['/s/fireflies-webhook', 'processFireflies'],
   ])('returns 413 and never reaches protected work for %s', async (path, paidCall) => {
     const deps = dependencies({ bodyLimits: { opportunityChat: 8, fireflies: 8 } })
-    const local = await listen(createWorkerHttpHandler(deps))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), deps))
     try {
       const response = await fetch(`${local.url}${path}`, {
         method: 'POST',
@@ -204,7 +208,7 @@ describe('public worker routes', () => {
     ['/s/fireflies-webhook', 'processFireflies'],
   ])('returns 400 and never reaches protected work for invalid JSON on %s', async (path, paidCall) => {
     const deps = dependencies()
-    const local = await listen(createWorkerHttpHandler(deps))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), deps))
     try {
       const response = await fetch(`${local.url}${path}`, {
         method: 'POST',
@@ -226,7 +230,7 @@ describe('public worker routes', () => {
       question: 'Status?',
     })
     const deps = dependencies({ bodyLimits: { opportunityChat: Buffer.byteLength(body), fireflies: 256 } })
-    const local = await listen(createWorkerHttpHandler(deps))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), deps))
     try {
       const response = await fetch(`${local.url}/s/opportunity-chat`, {
         method: 'POST',
@@ -243,7 +247,7 @@ describe('public worker routes', () => {
   it.each(['/s/fireflies-webhook', '/webhooks/fireflies'])('accepts %s after validating the exact raw Fireflies bytes', async (path) => {
     const body = '{"event":"meeting.transcribed","meeting_id":"meeting-1"}\n'
     const deps = dependencies({ bodyLimits: { opportunityChat: 256, fireflies: Buffer.byteLength(body) } })
-    const local = await listen(createWorkerHttpHandler(deps))
+    const local = await listen(createWorkerHttpHandler(testRuntime(), deps))
     try {
       const response = await fetch(`${local.url}${path}`, {
         method: 'POST',
@@ -261,14 +265,14 @@ describe('public worker routes', () => {
 
 describe('database health probe', () => {
   it('accepts a non-empty CRM email result', async () => {
-    await expect(verifyDatabaseHealth(async () => ({ data: [{ id: 'email-1' }], error: null })))
+    await expect(verifyDatabaseHealth(testRuntime(), async () => ({ data: [{ id: 'email-1' }], error: null })))
       .resolves.toBe(true)
   })
 
   it('rejects database errors and unexpectedly empty results', async () => {
-    await expect(verifyDatabaseHealth(async () => ({ data: null, error: { message: 'relation missing' } })))
+    await expect(verifyDatabaseHealth(testRuntime(), async () => ({ data: null, error: { message: 'relation missing' } })))
       .rejects.toThrow('relation missing')
-    await expect(verifyDatabaseHealth(async () => ({ data: [], error: null })))
+    await expect(verifyDatabaseHealth(testRuntime(), async () => ({ data: [], error: null })))
       .rejects.toThrow('database_health_empty')
   })
 })

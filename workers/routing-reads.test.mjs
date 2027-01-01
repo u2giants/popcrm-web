@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { applyIgnoreRules, initializeRuntime, main, matchOpportunity, routeEmail } from './crm-worker-supabase.mjs'
+import { applyIgnoreRules } from './jobs/ignore-rules.mjs'
+import { createRuntime } from './runtime.mjs'
+import { main } from './crm-worker-supabase.mjs'
+import { matchOpportunity } from './routing/match.mjs'
+import { routeEmail } from './routing/route-email.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 // #66: routing must consider every open program and every classified customer
@@ -26,9 +30,9 @@ describe('open-program read for routing (#66)', () => {
     }))
     programs[2400].sales_order_number = '998877'
     const fake = createFakeSupabase({ tables: { 'crm.opportunity': programs } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const result = await matchOpportunity({ retailer: null, department: null, subject: 'Re: spring order SO-998877 update', bodyText: '' })
+    const result = await matchOpportunity(ctx, { retailer: null, department: null, subject: 'Re: spring order SO-998877 update', bodyText: '' })
 
     // Row 2400 sits far past the old .limit(1000) subset; matching it proves
     // the whole set was read.
@@ -47,9 +51,9 @@ describe('classified-domain read for routing (#66)', () => {
       status: 'ACTIVE_CUSTOMER',
     }))
     const fake = createFakeSupabase({ tables: { 'crm.ingested_domain': domains } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const route = await routeEmail({
+    const route = await routeEmail(ctx, {
       subject: 'Spring line review',
       bodyText: '',
       addresses: ['buyer@customer-10499.example'],
@@ -95,9 +99,9 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
     const customers = manyCustomers()
     customers[LAST].name = 'Zephyr Outfitters'
     const fake = createFakeSupabase({ tables: { 'core.customer': customers, 'crm.ingested_domain': [CLASSIFIED] } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const route = await routeEmail({ subject: 'Zephyr Outfitters line review', bodyText: '', sender: 'staff@popcre.com', addresses: ['buyer@classified.example'] })
+    const route = await routeEmail(ctx, { subject: 'Zephyr Outfitters line review', bodyText: '', sender: 'staff@popcre.com', addresses: ['buyer@classified.example'] })
 
     expect(route).toEqual({ routing_status: 'COMPANY_ONLY', routing_method: 'COMPANY_NAME_FUZZY', retailer: customers[LAST].id })
   })
@@ -106,9 +110,9 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
     const customers = manyCustomers()
     customers[LAST].routing_aliases = 'zephyr'
     const fake = createFakeSupabase({ tables: { 'core.customer': customers } })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const route = await routeEmail({ subject: 'Zephyr line review', bodyText: '', sender: 'staff@popcre.com', addresses: ['someone@gmail.com'] })
+    const route = await routeEmail(ctx, { subject: 'Zephyr line review', bodyText: '', sender: 'staff@popcre.com', addresses: ['someone@gmail.com'] })
 
     expect(route).toEqual({ routing_status: 'COMPANY_ONLY', routing_method: 'SUBJECT_ALIAS', retailer: customers[LAST].id })
   })
@@ -127,10 +131,10 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
         'crm.email_message': [{ id: 'email-1', subject: 'Weekly digest', routing_status: 'UNROUTED' }],
       },
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake })
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake })
 
-    const route = await routeEmail({ subject: 'Weekly digest', bodyText: '', addresses: ['buyer@classified.example'] })
-    await applyIgnoreRules()
+    const route = await routeEmail(ctx, { subject: 'Weekly digest', bodyText: '', addresses: ['buyer@classified.example'] })
+    await applyIgnoreRules(ctx)
 
     expect(route).toEqual({ routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' })
     expect(fake.rows.get('crm.email_message')[0].routing_status).toBe('SKIPPED')
@@ -142,9 +146,9 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
     customers[LAST].name = 'Acorn Outfitters'
     const fake = createFakeSupabase({ tables: { 'core.customer': customers, 'crm.ingested_domain': [CLASSIFIED] } })
     const fetch = scaledownFetch()
-    initializeRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key' }, { supabaseClient: fake, fetch })
+    const ctx = createRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key' }, { supabaseClient: fake, fetch })
 
-    await routeEmail({ subject: 'Unrelated words', bodyText: '', addresses: ['buyer@classified.example'] })
+    await routeEmail(ctx, { subject: 'Unrelated words', bodyText: '', addresses: ['buyer@classified.example'] })
 
     const options = Object.keys(JSON.parse(fetch.mock.calls[0][1].body).questions.retailer.criteria)
     // Every customer, then the "none of these" option.
@@ -157,12 +161,12 @@ describe('customer and ignore-rule reads for routing (#112)', () => {
     const fake = createFakeSupabase({
       tables: { 'core.customer': manyCustomers().slice(0, 3), 'crm.ingested_domain': [CLASSIFIED] },
     })
-    initializeRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key' }, { supabaseClient: fake, fetch: scaledownFetch() })
+    const ctx = createRuntime({ ...BASE_ENV, SCALEDOWN_API_KEY: 'test-only-key' }, { supabaseClient: fake, fetch: scaledownFetch() })
     const message = { subject: 'Unrelated words', bodyText: '', addresses: ['buyer@classified.example'] }
 
-    await routeEmail(message)
+    await routeEmail(ctx, message)
     const afterFirst = selects(fake, 'customer').length
-    await routeEmail(message)
+    await routeEmail(ctx, message)
 
     expect(selects(fake, 'customer')).toHaveLength(afterFirst)
     expect(selects(fake, 'ignore_rule')).toHaveLength(1)

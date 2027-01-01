@@ -1,11 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  addressRuleMatches,
-  applyIgnoreRules,
-  initializeRuntime,
-  matchingAddressRule,
-  ruleTypeOf,
-} from './crm-worker-supabase.mjs'
+import { addressRuleMatches, matchingAddressRule, ruleTypeOf } from './routing/rules.mjs'
+import { applyIgnoreRules } from './jobs/ignore-rules.mjs'
+import { createRuntime } from './runtime.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 describe('not-customer address rules', () => {
@@ -55,9 +51,9 @@ describe('applyIgnoreRules skip counters (issue #69, fix_bugs item F)', () => {
         ],
       },
     })
-    initializeRuntime(ENV, { supabaseClient: fake })
+    const ctx = createRuntime(ENV, { supabaseClient: fake })
 
-    await applyIgnoreRules()
+    await applyIgnoreRules(ctx)
 
     const rpcCalls = fake.calls.filter((call) => call.op === 'rpc')
     expect(rpcCalls).toEqual([
@@ -114,10 +110,10 @@ describe('applyIgnoreRules writes only what is still unfiled (issue #136)', () =
         }
       },
     }
-    initializeRuntime(ENV, { supabaseClient: client })
+    const ctx = createRuntime(ENV, { supabaseClient: client })
     const lines = []
     vi.spyOn(console, 'log').mockImplementation((line) => { lines.push(JSON.parse(line)) })
-    await applyIgnoreRules()
+    await applyIgnoreRules(ctx)
     return {
       emails: fake.rows.get('crm.email_message'),
       counted: fake.calls.filter((call) => call.op === 'rpc').map((call) => call.params.p_n),

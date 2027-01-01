@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyIgnoreRules, initializeRuntime, main, routeEmail } from './crm-worker-supabase.mjs'
+import { applyIgnoreRules } from './jobs/ignore-rules.mjs'
+import { createRuntime } from './runtime.mjs'
+import { main } from './crm-worker-supabase.mjs'
+import { routeEmail } from './routing/route-email.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 const BASE_ENV = {
@@ -28,8 +31,8 @@ function fakeTables(tables = {}) {
 }
 
 function route(message = {}, tables = {}) {
-  initializeRuntime(BASE_ENV, { supabaseClient: fakeTables(tables), routingSharedDomains: [DOMAIN] })
-  return routeEmail({ subject: 'Samples', bodyText: '', sender: SENDER, addresses: [SENDER], allowAi: false, ...message })
+  const ctx = createRuntime(BASE_ENV, { supabaseClient: fakeTables(tables), routingSharedDomains: [DOMAIN] })
+  return routeEmail(ctx, { subject: 'Samples', bodyText: '', sender: SENDER, addresses: [SENDER], allowAi: false, ...message })
 }
 
 const program = (id, companyId, number, other = {}) => ({
@@ -134,8 +137,8 @@ describe('shared-domain email routing', () => {
       'crm.email_message': rows,
       'crm.ignore_rule': [{ id: 'ignore', rule_type: 'SUBJECT', pattern: 'Digest', match_type: 'EXACT' }],
     })
-    initializeRuntime(BASE_ENV, { supabaseClient: fake, routingSharedDomains: [DOMAIN] })
-    await applyIgnoreRules()
+    const ctx = createRuntime(BASE_ENV, { supabaseClient: fake, routingSharedDomains: [DOMAIN] })
+    await applyIgnoreRules(ctx)
     expect(fake.rows.get('crm.email_message')).toEqual([
       rows[0], rows[1], { ...rows[2], routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' },
     ])

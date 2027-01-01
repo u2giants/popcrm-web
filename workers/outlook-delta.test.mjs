@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createGraphCursorStore, createOutlookFailureStore, main, resolveOutlookDeltaSettings, resolveOutlookMailboxes, runOutlookDeltaSync, validateGraphDeltaLink } from './crm-worker-supabase.mjs'
+import { createGraphCursorStore, createOutlookFailureStore, resolveOutlookDeltaSettings, resolveOutlookMailboxes, runOutlookDeltaSync, validateGraphDeltaLink } from './jobs/outlook.mjs'
+import { main } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 const graph = (path) => `https://graph.microsoft.com/v1.0/${path}`
