@@ -33,7 +33,6 @@ import { createClient } from '@supabase/supabase-js'
 import {
   CONTACT_SYNC_NOISE_DOMAINS,
   INTERNAL_DOMAIN,
-  ROUTING_NOISE_DOMAINS,
   customerOwnsDomain,
   domainMatches,
   domainOf,
@@ -41,7 +40,7 @@ import {
   splitAliases,
 } from '../shared/crm-rules/domains.mjs'
 import { CLIENT_ERROR_MAX_BODY_BYTES, createClientErrorReceiver } from './lib/client-error.mjs'
-import { senderTrust, suggestionChange, suggestionColumns } from './lib/email-suggestion.mjs'
+import { senderTrust, suggestionChange } from './lib/email-suggestion.mjs'
 import { messageText } from './lib/message-text.mjs'
 import { resolveSharedDomainCustomer } from './lib/shared-domain-routing.mjs'
 import {
@@ -71,8 +70,15 @@ import { extractOrderNumbers } from './lib/order-patterns.mjs'
 import { isStoredOutlookMessage, outlookIdentity } from './lib/outlook-identity.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
+import {
+  aliasMatchesSubject, companyNameScore, departmentLinksOf, displayNameMap, domainToCompanyName,
+  isArchivedProgram, isExactDomain, isNoiseDomain, isNoiseSender, isOpenProgram, matchingAddressRule,
+  matchingSubjectRule, participantAddresses, personNameFromEmail, pickUniqueBest, routeColumns,
+  ruleTypeOf, sharedDomainsIn, soleOwner, storedSharedDomain, subjectNamesProgram,
+} from './routing/rules.mjs'
 import { createRuntime, createRuntimeState } from './runtime.mjs'
 
+export { addressRuleMatches, matchingAddressRule, ruleTypeOf } from './routing/rules.mjs'
 export { createGraphCursorStore } from './runtime.mjs'
 
 const activeRuntime = createRuntimeState()
@@ -222,8 +228,6 @@ const OUTLOOK_QUARANTINE_ERROR_MAX = 500
 const FIREFLIES_BASE = 'https://api.fireflies.ai/graphql'
 const CUSTOMERS = ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER']
 
-const NOISE_PREFIXES = ['notification.', 'news.', 'nl.']
-const NOISE_SENDER_PATTERNS = ['no-reply@', 'noreply@', 'donotreply@', 'notifications@', 'support@', 'billing@']
 const NO_CUSTOMER_DOMAIN = 'NO_CUSTOMER_DOMAIN'
 const ROUTABLE_STATUSES = ['UNROUTED', 'COMPANY_ONLY', 'COMPANY_DEPT', 'CUSTOMER_EMAIL_NO_COMPANY']
 // CRM default: Luna-6 at medium reasoning (owner request 2026-11-24).
@@ -235,72 +239,7 @@ const MODEL_VALUE_MAP = {
   GEMINI_3_1_FLASH_LITE: 'google/gemini-3.1-flash-lite-preview', GEMINI_3_1_FLASH_IMAGE: 'google/gemini-3.1-flash-image-preview',
   GEMINI_2_FLASH: 'google/gemini-2.0-flash-001', CLAUDE_SONNET_4_6: 'anthropic/claude-sonnet-4-6', CLAUDE_HAIKU_4_5: 'anthropic/claude-haiku-4-5',
 }
-const COMPANY_NAME_STOPWORDS = new Set([
-  'corp', 'inc', 'llc', 'ltd', 'company', 'group', 'holdings', 'enterprises', 'international',
-  'global', 'national', 'american', 'retail', 'wholesale', 'trading', 'stores', 'store', 'brands',
-  'outlet', 'outlets', 'factory',
-])
-
-// --- Pure helpers retained from the legacy worker; no backend coupling --------
-function isNoiseDomain(domain) { return ROUTING_NOISE_DOMAINS.has(domain) || NOISE_PREFIXES.some((p) => domain.startsWith(p)) }
-function isNoiseSender(address, isCustomerDomain = false) {
-  const lower = String(address || '').toLowerCase()
-  if (lower.startsWith('info@') && !isCustomerDomain) return true
-  return NOISE_SENDER_PATTERNS.some((p) => lower.startsWith(p))
-}
-const nameWords = (text) => String(text || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
-// True when the subject holds the full program name as whole words in order,
-// ignoring case, punctuation and spacing. A name with fewer than two words of
-// three or more letters is too common to identify a program.
-function subjectNamesProgram(subject, name) {
-  const words = nameWords(name)
-  if (words.filter((word) => (word.match(/\p{L}/gu) || []).length >= 3).length < 2) return false
-  return ` ${nameWords(subject).join(' ')} `.includes(` ${words.join(' ')} `)
-}
-function companyNameScore(subject, companyName) {
-  const tokens = String(companyName || '').toLowerCase().split(/\W+/).filter((t) => t.length >= 4 && !COMPANY_NAME_STOPWORDS.has(t))
-  const subjectLower = String(subject || '').toLowerCase()
-  if (!tokens.length) return 0
-  return tokens.filter((t) => subjectLower.includes(t)).length / tokens.length
-}
 function resolveModel(stored) { return MODEL_VALUE_MAP[stored] || stored }
-function participantAddresses(message) {
-  return [
-    message.from?.emailAddress?.address,
-    ...(message.toRecipients || []).map((r) => r.emailAddress?.address),
-    ...(message.ccRecipients || []).map((r) => r.emailAddress?.address),
-  ].filter(Boolean).map((x) => x.toLowerCase())
-}
-function displayNameMap(message) {
-  const map = {}
-  const add = (e) => { if (e?.address && e?.name) map[e.address.toLowerCase()] = e.name }
-  add(message.from?.emailAddress)
-  for (const r of message.toRecipients || []) add(r.emailAddress)
-  for (const r of message.ccRecipients || []) add(r.emailAddress)
-  return map
-}
-function aliasMatchesSubject(alias, normalizedSubject) {
-  const a = String(alias || '').trim().toLowerCase()
-  if (!a || a.includes('@') || a.includes('.')) return false
-  return new RegExp(`(^|[^a-z0-9])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i').test(normalizedSubject)
-}
-function domainToCompanyName(domain) {
-  const stem = String(domain || '').split('.')[0] || domain
-  return stem.split(/[-_]/).map((p) => p[0]?.toUpperCase() + p.slice(1)).join(' ')
-}
-function personNameFromEmail(email) {
-  return String(email || '').split('@')[0].split(/[._-]/).filter(Boolean).map((p) => p[0]?.toUpperCase() + p.slice(1)).join(' ') || email
-}
-function sharedDomainsIn(domains) {
-  return sharedRoutingDomains.filter((shared) => domains.some((domain) => domainMatches(domain, shared)))
-}
-function pickUniqueBest(scoredRows, threshold) {
-  const sorted = scoredRows.filter((r) => r.score >= threshold).sort((a, b) => b.score - a.score)
-  if (!sorted.length) return null
-  if (sorted.length > 1 && sorted[0].score === sorted[1].score) return null
-  return sorted[0].row
-}
-
 // --- Supabase query helpers ---------------------------------------------------
 
 // Every Active/Potential customer, read in full once and shared by the domain
@@ -331,13 +270,6 @@ async function matchingRetailersByDomain(domain) {
   const ownDomain = (r) => [r.domain]
   return soleOwner(domain, owners, aliases, isExactDomain) || soleOwner(domain, owners, ownDomain, isExactDomain) ||
     soleOwner(domain, owners, aliases) || soleOwner(domain, owners, ownDomain)
-}
-
-function isExactDomain(domain, own) { return domain === String(own || '').trim().toLowerCase() }
-
-function soleOwner(domain, owners, domainsOf, matches = domainMatches) {
-  const found = owners.filter((r) => domainsOf(r).some((own) => matches(domain, own)))
-  return found.length === 1 ? found[0] : null
 }
 
 async function matchRetailerByAlias(normalizedSubject) {
@@ -391,17 +323,6 @@ function allPrograms() {
     .select('id,name,stage,status,company_id,department_id,sales_order_number,production_po_number,import_po_number')))
 }
 
-// A program without a stage is open: the Pipeline shows it in the first stage.
-function isOpenProgram(program) {
-  return !['CLOSED', 'SHIPPED'].includes(program.stage)
-}
-
-// Removing a program archives it and leaves its stage alone. It must never
-// collect new mail.
-function isArchivedProgram(program) {
-  return program.status === 'archived'
-}
-
 // Department id -> the customer it belongs to.
 function departmentCompanies() {
   return cachedSharedTable('departments:company', async () => new Map(
@@ -430,10 +351,6 @@ function customerLinksByAddress() {
     }
     return byAddress
   })
-}
-
-function departmentLinksOf(linksByAddress, address) {
-  return (linksByAddress.get(address.toLowerCase()) || []).filter((link) => link.scope === 'DEPARTMENT' && link.crm_department_id)
 }
 
 // Answers whether this sender may file mail under a customer by its text. The
@@ -554,18 +471,6 @@ async function routingModel(task = 'email_routing_model') {
   if (sharedModel) return resolveModel(sharedModel)
   const rows = must(await crm('ai_model_config').select(`id,${task}`).limit(1))
   return resolveModel(rows[0]?.[task] || DEFAULT_AI_MODEL)
-}
-
-// Convert a route result's relation keys to crm.* column names.
-function routeColumns(route) {
-  const out = {}
-  if ('routing_status' in route) out.routing_status = route.routing_status
-  if ('routing_method' in route) out.routing_method = route.routing_method
-  if ('retailer' in route) out.company_id = route.retailer || null
-  if ('department' in route) out.department_id = route.department || null
-  if ('opportunity' in route) out.opportunity_id = route.opportunity || null
-  if (route.suggestion) Object.assign(out, suggestionColumns(route.suggestion))
-  return out
 }
 
 async function normalizeRoute(route) {
@@ -872,7 +777,7 @@ export async function routeEmail({ subject, bodyText, addresses, sender = '', di
   // message. Do not use it to establish a Customer or department.
   const quotedAddresses = extractAddresses(bodyText)
   const bodyAddresses = quotedAddresses.filter((address) =>
-    task !== 'email_routing_model' || !sharedDomainsIn([domainOf(address)]).length)
+    task !== 'email_routing_model' || !sharedDomainsIn(sharedRoutingDomains, [domainOf(address)]).length)
   const hasSharedQuote = quotedAddresses.length !== bodyAddresses.length
   const bodyDomains = [...new Set(bodyAddresses.map(domainOf).filter((d) => d && d !== INTERNAL_DOMAIN && !isNoiseDomain(d)))]
   const allAddresses = [...new Set([...addresses, ...bodyAddresses])].map((x) => x.toLowerCase())
@@ -881,7 +786,7 @@ export async function routeEmail({ subject, bodyText, addresses, sender = '', di
   if (matchingSubjectRule(ignoreRules, subject)) return { routing_status: 'SKIPPED', routing_method: 'AUTO_SKIP' }
 
   if (task === 'email_routing_model') {
-    const shared = sharedDomainsIn(nonNoiseDomains)
+    const shared = sharedDomainsIn(sharedRoutingDomains, nonNoiseDomains)
     if (shared.length === 1) {
       return routeSharedDomainEmail({ sharedDomain: shared[0], domains: nonNoiseDomains, addresses, displayNames, searchText, ignoreRules, trusts })
     }
@@ -1422,7 +1327,7 @@ async function reroute() {
       // The replay lacks original participant display names. Preserve the
       // entire stored row when its addresses or existing assignment identify
       // this routing case, even if the original address was not retained.
-      if (storedSharedDomain(row) || sharedOwners.has(row.company_id)) return null
+      if (storedSharedDomain(sharedRoutingDomains, row) || sharedOwners.has(row.company_id)) return null
       return normalizeRoute(await routeEmail({ subject: row.subject || '', bodyText: row.body_preview || '', addresses, sender: row.sender, allowAi: runtimeEnv.CRM_REROUTE_AI === 'true' }))
     },
     updateRow: async (row, route) =>
@@ -1433,12 +1338,6 @@ async function reroute() {
     suggestRow: async (row, change) => must(await buildRerouteWrite(crm('email_message').update(change), row)).length,
     refreshSummary: updateOpportunitySummary,
   })
-}
-
-function storedSharedDomain(row) {
-  if (row.routing_method === 'SHARED_DOMAIN_REVIEW' || row.routing_method === 'SHARED_DOMAIN_EVIDENCE') return true
-  const storedAddresses = extractAddresses(`${row.sender || ''} ${row.recipients || ''} ${row.body_preview || ''}`)
-  return sharedDomainsIn(storedAddresses.map(domainOf)).length > 0
 }
 
 // Domains classified Active/Potential Customer on the Customers page.
@@ -1687,44 +1586,6 @@ function fetchIgnoreRules() {
   return fetchAllRows(() => crm('ignore_rule').select('id,pattern,match_type,rule_type'))
 }
 
-// The only subject-rule matcher: routeEmail (on arrival) and applyIgnoreRules
-// (the sweep) must always give the same email the same answer.
-function matchingSubjectRule(rules, subject) {
-  return rules.find((rule) => ruleTypeOf(rule) === 'SUBJECT' && subjectMatchesRule(subject, rule)) || null
-}
-
-function subjectMatchesRule(subject, rule) {
-  const pattern = String(rule.pattern || '').trim().toLowerCase()
-  if (!pattern) return false
-  const normalized = normalizeSubject(subject).toLowerCase()
-  const matchType = rule.match_type || 'CONTAINS'
-  return (
-    (matchType === 'EXACT' && normalized === pattern) ||
-    (matchType === 'STARTS_WITH' && normalized.startsWith(pattern)) ||
-    (matchType === 'CONTAINS' && normalized.includes(pattern))
-  )
-}
-
-export function ruleTypeOf(rule) {
-  const value = String(rule?.rule_type || '').trim().toUpperCase()
-  return value === 'DOMAIN' || value === 'EMAIL_ADDRESS' || value === 'SUBJECT' ? value : 'SUBJECT'
-}
-
-export function addressRuleMatches(rule, addresses) {
-  const type = ruleTypeOf(rule)
-  if (type === 'SUBJECT') return false
-  const pattern = String(rule?.pattern || '').trim().toLowerCase().replace(/^@/, '')
-  if (!pattern) return false
-  const normalized = addresses.map((address) => String(address || '').trim().toLowerCase())
-  if (type === 'EMAIL_ADDRESS') return normalized.includes(pattern)
-  return normalized.some((address) => domainOf(address) === pattern)
-}
-
-export function matchingAddressRule(rules, addresses, customerDomainPresent) {
-  if (customerDomainPresent) return null
-  return rules.find((rule) => addressRuleMatches(rule, addresses)) || null
-}
-
 export async function applyIgnoreRules() {
   // Read the rules first: with no SUBJECT rules nothing can match, so the
   // unrouted-email scan is skipped instead of competing for database time
@@ -1743,7 +1604,7 @@ export async function applyIgnoreRules() {
   let failed = 0
   const counts = new Map()
   for (const email of emails) {
-    if (email.routing_method === 'MANUAL' || storedSharedDomain(email)) continue
+    if (email.routing_method === 'MANUAL' || storedSharedDomain(sharedRoutingDomains, email)) continue
     const rule = matchingSubjectRule(rules, email.subject)
     if (!rule) continue
     try {
