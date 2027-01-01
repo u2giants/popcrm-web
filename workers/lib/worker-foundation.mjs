@@ -486,12 +486,10 @@ export function createUserScopedSupabaseClient({
   url,
   publishableKey,
   token,
-  realtimeTransport,
 }) {
   return createClient(url, publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
-    realtime: { transport: realtimeTransport },
   })
 }
 

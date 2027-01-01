@@ -28,8 +28,8 @@
 //   SCALEDOWN_API_KEY, SCALEDOWN_ROUTING_MIN_CONFIDENCE (email routing fallback)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { parseEnv } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
-import WebSocket from 'ws'
 import {
   CONTACT_SYNC_NOISE_DOMAINS,
   INTERNAL_DOMAIN,
@@ -102,16 +102,11 @@ export function workerCommit(env = process.env) {
   return env.CRM_WORKER_COMMIT?.trim() || 'unknown'
 }
 
-function loadEnvironmentFile(env = process.env) {
-  if (!env.POPPIM_ENV_FILE) return
-  for (const line of readFileSync(env.POPPIM_ENV_FILE, 'utf8').split('\n')) {
-    const s = line.trim()
-    if (!s || s.startsWith('#') || !s.includes('=')) continue
-    const i = s.indexOf('=')
-    const k = s.slice(0, i).trim()
-    let v = s.slice(i + 1).trim()
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1)
-    if (env[k] === undefined) env[k] = v
+export function loadEnvironmentFile(env = process.env) {
+  const file = env.CRM_WORKER_ENV_FILE || env.POPPIM_ENV_FILE
+  if (!file) return
+  for (const [key, value] of Object.entries(parseEnv(readFileSync(file, 'utf8')))) {
+    env[key] ??= value
   }
 }
 
@@ -127,8 +122,6 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   boundaries = createWorkerBoundaries(boundaryOverrides)
   sb = supabaseClient || createClient(SUPABASE_URL, supabaseKeys.serverKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    // The library asks for the browser's socket type; `ws` works but is typed differently.
-    realtime: { transport: /** @type {any} */ (WebSocket) },
   })
   crm = (table) => sb.schema('crm').from(table)
   core = (table) => sb.schema('core').from(table)
@@ -2206,7 +2199,6 @@ async function resolveCrmProfile(token) {
     url: SUPABASE_URL,
     publishableKey: supabaseKeys.publishableKey,
     token,
-    realtimeTransport: WebSocket,
   })
   return boundaries.resolveCrmProfile(userClient)
 }

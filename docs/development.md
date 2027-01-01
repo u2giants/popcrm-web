@@ -53,8 +53,8 @@ failed while measuring; the release carries on.
 - Coverage leaves out tests, generated types and `src/components/ui`. Files no
   test loads count as 0%.
 - `knip.json` sets what the unused-code check reads. It leaves out `shared-db/`.
-  Never remove `tailwindcss`, `tw-animate-css`, `@fontsource-variable/geist` or
-  `shadcn` as unused: the stylesheet loads them, so they are listed there as in
+  Keep `tailwindcss`, `tw-animate-css`, and `@fontsource-variable/geist`: the
+  stylesheet loads them, so they are listed there as in
   use. An unused export may still be used inside its own file.
 - `@vitest/coverage-v8` must stay at exactly the installed `vitest` version;
   upgrade the two together.
@@ -154,12 +154,6 @@ both at the start of any dependency session; advisories are time-sensitive.
 
 What the pass of 2026-08-13 changed, and why it matters if you touch these again:
 
-- **`shadcn` is a devDependency, not a runtime one, but it is NOT unused.**
-  `src/index.css` line 3 does `@import "shadcn/tailwind.css"`, so removing the
-  package breaks `npm run build` even though nothing imports it from TypeScript.
-  Grepping only for JS/TS imports will tell you it is dead code. It is not.
-  The Docker image runs a plain `npm ci` (dev dependencies included), so
-  devDependencies is the correct home for it.
 - **Recharts is on v3.** `src/components/ui/chart.tsx` was the shadcn chart
   primitive; nothing in the app imported it, and its types no longer compile
   against Recharts v3, so it was deleted rather than migrated. The charts the
@@ -167,6 +161,12 @@ What the pass of 2026-08-13 changed, and why it matters if you touch these again
   `src/components/app/`.
 - **React Router is on 7.18.8** and **Vitest on 4.x**, both of which closed
   advisories rated high and critical respectively.
+
+The app imports a local copy of the shadcn Tailwind stylesheet. Its source version and MIT license are in src/styles/shadcn.css.
+
+Evidence: src/styles/shadcn.css
+
+<!-- kb-decision {"id":"popcrm-web.shadcn-stylesheet-dependency-shadcn-stylesheet","kind":"incident","scope":"shadcn-stylesheet-dependency","authority":"application","date":"2026-12-31","status":"settled","source":"docs/development.md#dependencies-and-advisories","terms":["shadcn","Tailwind stylesheet"],"bindings":[],"includes":["The app imports a local copy of the shadcn Tailwind stylesheet. Its source version and MIT license are in src/styles/shadcn.css."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Verifying a charting-library upgrade
 
