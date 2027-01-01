@@ -602,6 +602,12 @@ After changing worker code, run `node --check workers/crm-worker-supabase.mjs`
 and relevant one-shot systemd smoke tests. Unknown domains must continue to go
 through `crm.record_ingested_domain(...)`, not direct `core.customer` inserts.
 
+The worker entry point keeps the existing CLI and routing exports. To test routing independently, create a runtime with an injected client and call workers/routing/route-email.mjs or workers/routing/match.mjs with that runtime. Reference data is cached per runtime for 60 seconds, and full-table reads use id-based paging from workers/lib/database.mjs.
+
+Evidence: workers/routing/route-email.mjs
+
+<!-- kb-decision {"id":"popcrm-web.worker-runtime-routing-worker-runtime-and-routing-boundaries","kind":"incident","scope":"worker-runtime-routing","authority":"application","date":"2026-12-31","status":"settled","source":"docs/quirks.md#crm-host-workers-live-in-this-repo","terms":["worker runtime","routeEmail","matchOpportunity","cachedReference","fetchAllRows"],"bindings":[],"includes":["The worker entry point keeps the existing CLI and routing exports. To test routing independently, create a runtime with an injected client and call workers/routing/route-email.mjs or workers/routing/match.mjs with that runtime. Reference data is cached per runtime for 60 seconds, and full-table reads use id-based paging from workers/lib/database.mjs."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Triage classification writes through an RPC, never the table
 
 Looks like:
