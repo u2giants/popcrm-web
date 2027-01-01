@@ -97,8 +97,9 @@ export function CustomersPage() {
 
   // Inline edit / drag-copy for the Status and Chain columns.
   async function editCell(row: Retailer, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'customer_status' && key !== 'chain_type') return
     try {
-      await updateCustomerMutation.mutateAsync({ id: row.id, values: { [key]: value } as Partial<Retailer> })
+      await updateCustomerMutation.mutateAsync({ id: row.id, values: { [key]: value } })
     } catch (error) {
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error

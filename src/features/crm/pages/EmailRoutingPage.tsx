@@ -160,8 +160,10 @@ export function EmailRoutingPage() {
       const change = manualRouteChange(routeOf(row), { [level]: v })
       if (!change) return
       values = routeFields(change, { retailerById, departmentById, opportunityById })
+    } else if (key === 'routing_status') {
+      values = { routing_status: v }
     } else {
-      values = { [key]: v } as Partial<CrmEmailMessage>
+      return
     }
     try {
       // One person's mail for one customer belongs to one department: a manual

@@ -5,9 +5,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const rpc = vi.fn()
+const from = vi.fn()
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: { schema: () => ({ rpc }) },
+  supabase: { schema: () => ({ rpc, from }) },
 }))
 
 const api = await import('./api')
@@ -41,6 +42,7 @@ function resolveRpc(page: unknown[], total: unknown) {
 
 beforeEach(() => {
   rpc.mockReset()
+  from.mockReset()
 })
 
 describe('fetchEmailsFor filter contract (#40)', () => {
@@ -147,4 +149,18 @@ describe('fetchEmailsFor filter contract (#40)', () => {
 
     await expect(api.fetchEmailsFor({ companyId: 'c1' }, 50)).rejects.toMatchObject({ code: '42501' })
   })
+})
+
+it('clears the customer on an email', async () => {
+  const select = vi.fn().mockResolvedValue({ data: [{ id: 'e1' }], error: null })
+  const eq = vi.fn().mockReturnValue({ select })
+  const update = vi.fn().mockReturnValue({ eq })
+  from.mockReturnValue({ update })
+
+  await api.updateEmailMessage('e1', { retailer: null })
+
+  expect(from).toHaveBeenCalledExactlyOnceWith('email_message')
+  expect(update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ company_id: null }))
+  expect(eq).toHaveBeenCalledExactlyOnceWith('id', 'e1')
+  expect(select).toHaveBeenCalledExactlyOnceWith('id')
 })

@@ -71,6 +71,19 @@ describe('updateContact clear flags (#39)', () => {
     expect('p_clear_phone' in args).toBe(false)
   })
 
+  it('clears the customer', async () => {
+    rpc.mockResolvedValue({ data: null, error: null })
+
+    await api.updateContact('c1', { retailer: null })
+
+    expect(rpc).toHaveBeenCalledTimes(1)
+    const [name, args] = itemAt(rpc.mock.calls, 0)
+    expect(name).toBe('crm_update_contact')
+    expect(args.p_contact_id).toBe('c1')
+    expect(args.p_company_id).toBeUndefined()
+    expect(args.p_clear_company).toBe(true)
+  })
+
   it('keeps the clear flag off for a replacement value', async () => {
     rpc.mockResolvedValue({ data: null, error: null })
 

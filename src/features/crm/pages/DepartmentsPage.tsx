@@ -61,6 +61,7 @@ export function DepartmentsPage() {
   }
 
   async function editCell(row: CrmDepartment, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'retailer' && key !== 'primary_buyer' && key !== 'category' && key !== 'division') return
     const values: Partial<CrmDepartment> = { [key]: value || null }
     if (key === 'retailer') {
       const currentContact = contacts.find((buyer) => buyer.id === idOf(row.primary_buyer))

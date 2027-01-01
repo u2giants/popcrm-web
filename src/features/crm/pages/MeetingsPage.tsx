@@ -100,6 +100,7 @@ export function MeetingsPage() {
   )
 
   async function editCell(row: CrmMeetingNote, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'retailer' && key !== 'department' && key !== 'contact' && key !== 'source') return
     let values: Partial<CrmMeetingNote> = { [key]: value || null }
     let display = values
     if (key === 'retailer' || key === 'department') {

@@ -106,6 +106,7 @@ export function ContactsPage() {
   )
 
   async function editCell(row: CrmContact, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'retailer' && key !== 'department' && key !== 'job_title') return
     let values: Partial<CrmContact> = { [key]: value || null }
     let display = values
     if (key === 'retailer') {
