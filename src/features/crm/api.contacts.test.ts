@@ -74,7 +74,7 @@ describe('updateContact clear flags (#39)', () => {
   it('clears the customer', async () => {
     rpc.mockResolvedValue({ data: null, error: null })
 
-    await api.updateContact('c1', { retailer: null })
+    await api.updateContact('c1', { customer: null })
 
     expect(rpc).toHaveBeenCalledTimes(1)
     const [name, args] = itemAt(rpc.mock.calls, 0)

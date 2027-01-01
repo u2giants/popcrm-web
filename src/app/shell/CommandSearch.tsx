@@ -61,13 +61,13 @@ export function CommandSearch({ open, onClose }: { open: boolean; onClose: () =>
       out.push({ id: `r-${r.id}`, group: 'Customers', label: customerLabel(r), hint: r.domain ?? undefined, icon: Building2, to: `/customers?retailer=${r.id}` })
     }
     for (const b of data.contacts) {
-      out.push({ id: `b-${b.id}`, group: 'Contacts', label: b.name, hint: b.email ?? relatedName(b.retailer), icon: Contact, to: `/contacts?contact=${b.id}` })
+      out.push({ id: `b-${b.id}`, group: 'Contacts', label: b.name, hint: b.email ?? relatedName(b.customer), icon: Contact, to: `/contacts?contact=${b.id}` })
     }
     for (const o of data.opportunities) {
-      out.push({ id: `o-${o.id}`, group: 'Pipeline', label: o.name || 'Untitled program', hint: relatedName(o.retailer), icon: Route, to: `/pipeline?opportunity=${o.id}` })
+      out.push({ id: `o-${o.id}`, group: 'Pipeline', label: o.name || 'Untitled program', hint: relatedName(o.customer), icon: Route, to: `/pipeline?opportunity=${o.id}` })
     }
     for (const e of data.emails) {
-      out.push({ id: `e-${e.id}`, group: 'Email', label: e.subject || '(no subject)', hint: e.sender ?? relatedName(e.retailer), icon: MailWarning, to: `/email?message=${e.id}` })
+      out.push({ id: `e-${e.id}`, group: 'Email', label: e.subject || '(no subject)', hint: e.sender ?? relatedName(e.customer), icon: MailWarning, to: `/email?message=${e.id}` })
     }
     return out.slice(0, 40)
   }, [searchQ.data])

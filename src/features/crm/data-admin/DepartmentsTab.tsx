@@ -29,7 +29,7 @@ import type { CrmDepartment } from '@/lib/types'
 interface DepartmentForm {
   id: string
   name: string
-  retailer: string
+  customer: string
   primary_contact: string
   category: string
   division: string
@@ -39,7 +39,7 @@ function departmentForm(row?: CrmDepartment): DepartmentForm {
   return {
     id: row?.id ?? '',
     name: row?.name ?? '',
-    retailer: idOf(row?.retailer),
+    customer: idOf(row?.customer),
     primary_contact: idOf(row?.primary_contact),
     category: row?.category ?? '',
     division: row?.division ?? '',
@@ -66,11 +66,11 @@ export function DepartmentsTab({ active }: { active: boolean }) {
   const selectedDepartment = departments.find((d) => d.id === departmentDraft.id)
 
   const customerOptions = useMemo<ComboOption[]>(
-    () => customerPickerOptions(customers, departmentDraft.retailer, (r) => (r.customer_status ? label(r.customer_status) : undefined)),
-    [customers, departmentDraft.retailer],
+    () => customerPickerOptions(customers, departmentDraft.customer, (r) => (r.customer_status ? label(r.customer_status) : undefined)),
+    [customers, departmentDraft.customer],
   )
   const customerById = useMemo(() => buildCustomerById(customers), [customers])
-  const customerName = useMemo(() => (value: CrmDepartment['retailer']) =>
+  const customerName = useMemo(() => (value: CrmDepartment['customer']) =>
     relatedName(customerById.get(idOf(value)) ?? value), [customerById])
 
   // A department's primary contact must belong to its customer: once the form
@@ -79,9 +79,9 @@ export function DepartmentsTab({ active }: { active: boolean }) {
   const contactOptions = useMemo<ComboOption[]>(
     () =>
       contacts
-        .filter((b) => !departmentDraft.retailer || idOf(b.retailer) === departmentDraft.retailer)
-        .map((b) => ({ value: b.id, label: b.name, hint: customerName(b.retailer) })),
-    [contacts, customerName, departmentDraft.retailer],
+        .filter((b) => !departmentDraft.customer || idOf(b.customer) === departmentDraft.customer)
+        .map((b) => ({ value: b.id, label: b.name, hint: customerName(b.customer) })),
+    [contacts, customerName, departmentDraft.customer],
   )
   const departmentColumns = useMemo<Column<CrmDepartment>[]>(() => [
     {
@@ -93,11 +93,11 @@ export function DepartmentsTab({ active }: { active: boolean }) {
       cell: (d) => <span className="font-medium text-foreground">{d.name || 'Untitled department'}</span>,
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
-      sortValue: (d) => customerName(d.retailer),
-      filterValue: (d) => customerName(d.retailer),
-      cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={customerById} size={24} variant="token-name" />,
+      sortValue: (d) => customerName(d.customer),
+      filterValue: (d) => customerName(d.customer),
+      cell: (d) => <CustomerRelationLogo value={d.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'primary_contact',
@@ -129,7 +129,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
     }
     const values = {
       name,
-      retailer: departmentDraft.retailer || null,
+      customer: departmentDraft.customer || null,
       primary_contact: departmentDraft.primary_contact || null,
       category: departmentDraft.category.trim() || null,
       division: departmentDraft.division.trim() || null,
@@ -138,7 +138,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
     try {
       if (departmentDraft.id) {
         const display = {
-          retailer: customerById.get(departmentDraft.retailer) ?? values.retailer,
+          customer: customerById.get(departmentDraft.customer) ?? values.customer,
           primary_contact: contacts.find((contact) => contact.id === departmentDraft.primary_contact) ?? values.primary_contact,
         }
         await updateDepartment.mutateAsync({ id: departmentDraft.id, values, display })
@@ -195,7 +195,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
           emptyIcon={<Database className="size-5" />}
           emptyTitle="No departments yet"
           emptyDescription="Add departments here and they will appear in customer-dependent dropdowns."
-          initialSort={{ key: 'retailer', dir: 'asc' }}
+          initialSort={{ key: 'customer', dir: 'asc' }}
         />
       </section>
 
@@ -217,14 +217,14 @@ export function DepartmentsTab({ active }: { active: boolean }) {
             <Label>Customer</Label>
             <Combobox
               options={customerOptions}
-              value={departmentDraft.retailer}
+              value={departmentDraft.customer}
               onChange={(v) =>
                 setDepartmentDraft((d) => {
                   // Changing the customer drops a primary contact that
                   // no longer belongs to it (DepartmentsPage pattern).
                   const currentContact = contacts.find((b) => b.id === d.primary_contact)
-                  const contactBelongs = !v || idOf(currentContact?.retailer) === v
-                  return contactBelongs ? { ...d, retailer: v } : { ...d, retailer: v, primary_contact: '' }
+                  const contactBelongs = !v || idOf(currentContact?.customer) === v
+                  return contactBelongs ? { ...d, customer: v } : { ...d, customer: v, primary_contact: '' }
                 })
               }
               placeholder="Select customer"

@@ -163,7 +163,7 @@ describe('ContactDrawer customer list while editing (#186)', () => {
   })
 
   it('lists Unassigned once for a contact with a customer, and choosing it clears the customer', () => {
-    const trigger = openCustomerList({ ...contact, retailer: customer } as unknown as CrmContact, 'Acme')
+    const trigger = openCustomerList({ ...contact, customer: customer } as unknown as CrmContact, 'Acme')
     const rows = unassignedRows(trigger)
     expect(rows).toHaveLength(1)
     fireEvent.click(itemAt(rows, 0))

@@ -44,7 +44,7 @@ export function statusForRoute(company: string | null, department: string | null
 
 export function routeOf(row: CrmEmailMessage): EmailRoute & { status: string } {
   return {
-    company: idOf(row.retailer) || null,
+    company: idOf(row.customer) || null,
     department: idOf(row.department) || null,
     program: idOf(row.opportunity) || null,
     status: row.routing_status || 'UNROUTED',
@@ -112,7 +112,7 @@ export function routeFields(
   if (!('company' in change)) return change
   const { company, department, program, routing_status, routing_method } = change
   return {
-    retailer: company ? maps.customerById.get(company) ?? company : null,
+    customer: company ? maps.customerById.get(company) ?? company : null,
     department: department ? maps.departmentById.get(department) ?? department : null,
     opportunity: program ? maps.opportunityById.get(program) ?? program : null,
     routing_status,

@@ -10,7 +10,7 @@ const toDepartment = (r: ProjectedRow<ViewRow<'crm_department_list'>>): CrmDepar
   category: r.category ?? null,
   division: r.division ?? null,
   active: r.active ?? null,
-  retailer: rel(r.company_id, r.company_name, { display_name: null, domain: null }),
+  customer: rel(r.company_id, r.company_name, { display_name: null, domain: null }),
   primary_contact: rel(r.primary_contact_id, r.primary_contact_name, { email: r.primary_contact_email ?? null }),
 })
 
@@ -20,7 +20,7 @@ export async function fetchDepartments(limit = -1): Promise<CrmDepartment[]> {
 }
 
 function writeValues(values: Partial<CrmDepartment>): Database['crm']['Tables']['department']['Update'] {
-  const companyId = optionalRelId(values.retailer)
+  const companyId = optionalRelId(values.customer)
   if (companyId === null) throw new Error('A department needs a customer.')
   if (values.active === null) throw new Error('Set whether the department is active.')
   return {

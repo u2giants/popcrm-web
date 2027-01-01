@@ -55,7 +55,7 @@ export function ProgramsPage() {
           o.division,
           o.production_po_number,
           o.sales_order_number,
-          customerName(o.retailer),
+          customerName(o.customer),
           relatedName(o.department),
         ).includes(q),
     )
@@ -79,11 +79,11 @@ export function ProgramsPage() {
       ),
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
-      sortValue: (o) => customerName(o.retailer),
-      filterValue: (o) => customerName(o.retailer),
-      cell: (o) => <CustomerRelationLogo value={o.retailer} customerById={customerById} size={24} variant="token-name" />,
+      sortValue: (o) => customerName(o.customer),
+      filterValue: (o) => customerName(o.customer),
+      cell: (o) => <CustomerRelationLogo value={o.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'department',

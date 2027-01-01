@@ -4,7 +4,7 @@ import type { CrmContact } from '@/lib/types'
 export const SALES_CUSTOMER_STATUSES = ['ACTIVE_CUSTOMER', 'POTENTIAL_CUSTOMER']
 
 export function isBuyer(contact: CrmContact) {
-  const company = contact.retailer
+  const company = contact.customer
   return !!company && typeof company === 'object' && !!company.id &&
     SALES_CUSTOMER_STATUSES.includes(company.customer_status ?? '')
 }

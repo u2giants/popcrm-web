@@ -22,7 +22,7 @@ it.each([
   ['task', api.updateTask],
   ['opportunity', api.updateOpportunity],
 ] as const)('clears the customer on %s', async (table, save) => {
-  await save('record-1', { retailer: null })
+  await save('record-1', { customer: null })
 
   expect(from).toHaveBeenCalledExactlyOnceWith(table)
   expect(update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ company_id: null }))
@@ -31,7 +31,7 @@ it.each([
 })
 
 it('rejects clearing the customer on a department before writing', async () => {
-  await expect(api.updateDepartment('record-1', { retailer: null }))
+  await expect(api.updateDepartment('record-1', { customer: null }))
     .rejects.toThrow('A department needs a customer.')
   expect(update).not.toHaveBeenCalled()
 })

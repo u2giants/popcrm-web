@@ -12,7 +12,7 @@ const toMeeting = (r: ViewRow<'crm_meeting_list'>): CrmMeetingNote => ({
   action_items: r.action_items ?? null,
   source: r.source ?? null,
   fireflies_transcript_id: r.fireflies_transcript_id ?? null,
-  retailer: rel(r.company_id, r.company_name, { display_name: null, customer_status: r.company_customer_status ?? null, domain: null }),
+  customer: rel(r.company_id, r.company_name, { display_name: null, customer_status: r.company_customer_status ?? null, domain: null }),
   department: rel(r.department_id, r.department_name),
   contact: rel(r.contact_id, r.contact_name, { email: r.contact_email ?? null }),
 })
@@ -32,7 +32,7 @@ export async function updateMeetingNote(id: string, values: Partial<CrmMeetingNo
     title: values.name,
     meeting_at: values.date,
     body: values.summary,
-    company_id: optionalRelId(values.retailer),
+    company_id: optionalRelId(values.customer),
     department_id: optionalRelId(values.department),
     contact_id: optionalRelId(values.contact),
   }).eq('id', id).select('id')

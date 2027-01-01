@@ -68,7 +68,7 @@ const email = (id: string, subject: string): CrmEmailMessage => ({
   routing_status: 'UNROUTED',
   routing_method: null,
   body_preview: null,
-  retailer: null,
+  customer: null,
   department: null,
   opportunity: null,
 })

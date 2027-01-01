@@ -68,7 +68,7 @@ export function ContactsPage() {
     fetchById: fetchContactById,
   })
   const customerById = useMemo(
-    () => buildCustomerById(customers, contacts.map((b) => (typeof b.retailer === 'object' ? b.retailer : null))),
+    () => buildCustomerById(customers, contacts.map((b) => (typeof b.customer === 'object' ? b.customer : null))),
     [customers, contacts],
   )
   const customerOptions = useMemo<EditOption[]>(
@@ -96,7 +96,7 @@ export function ContactsPage() {
   )
   const departmentOptionsFor = useMemo(
     () => (b: CrmContact): EditOption[] => {
-      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(b.retailer), departments)]
+      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(b.customer), departments)]
     },
     [departments],
   )
@@ -106,10 +106,10 @@ export function ContactsPage() {
   )
 
   async function editCell(row: CrmContact, key: string, value: string, edit?: CellEditContext) {
-    if (key !== 'retailer' && key !== 'department' && key !== 'job_title') return
+    if (key !== 'customer' && key !== 'department' && key !== 'job_title') return
     let values: Partial<CrmContact> = { [key]: value || null }
     let display = values
-    if (key === 'retailer') {
+    if (key === 'customer') {
       const change = changeCustomer(row, value, departments)
       values = change
       display = changeForDisplay(change, customerById, departments)
@@ -117,7 +117,7 @@ export function ContactsPage() {
       const change = changeDepartment(row, value, departments)
       // A contact's department is stored per customer, so its customer is always
       // sent with it (docs/quirks.md, "Contact relationship edits").
-      values = { retailer: row.retailer, ...change }
+      values = { customer: row.customer, ...change }
       display = changeForDisplay(change, customerById, departments)
     }
     try {
@@ -140,7 +140,7 @@ export function ContactsPage() {
     const q = query.trim().toLowerCase()
     return contacts.filter((b) => {
       if (hideDefunct && defunct[b.id]) return false
-      if (q && !textOf(b.name, b.email, b.job_title, customerName(b.retailer), relatedName(b.department)).includes(q)) return false
+      if (q && !textOf(b.name, b.email, b.job_title, customerName(b.customer), relatedName(b.department)).includes(q)) return false
       return true
     })
   }, [contacts, query, customerName, hideDefunct, defunct])
@@ -196,13 +196,13 @@ export function ContactsPage() {
         cell: (b) => <span className="text-muted-foreground">{b.job_title || '—'}</span>,
       },
       {
-        key: 'retailer',
+        key: 'customer',
         header: 'Customer',
-        sortValue: (b) => customerName(b.retailer),
-        filterValue: (b) => customerName(b.retailer),
-        editOptions: (b) => withCurrentCustomer(isBuyer(b) ? customerOptions : triageCustomerOptions, idOf(b.retailer), customerById),
-        editValue: (b) => idOf(b.retailer),
-        cell: (b) => <CustomerRelationLogo value={b.retailer} customerById={customerById} size={24} variant="token-name" />,
+        sortValue: (b) => customerName(b.customer),
+        filterValue: (b) => customerName(b.customer),
+        editOptions: (b) => withCurrentCustomer(isBuyer(b) ? customerOptions : triageCustomerOptions, idOf(b.customer), customerById),
+        editValue: (b) => idOf(b.customer),
+        cell: (b) => <CustomerRelationLogo value={b.customer} customerById={customerById} size={24} variant="token-name" />,
       },
       {
         key: 'department',

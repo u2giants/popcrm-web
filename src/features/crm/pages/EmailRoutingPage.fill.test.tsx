@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/crm/api', () => ({ fetchEmailById: async () => null }))
 vi.mock('@/features/crm/queries', () => {
   const customers = [{ id: 'c1', name: 'Acme', domain: 'acme.example', routing_aliases: null }]
-  const departments = [{ id: 'd1', name: 'Toys', retailer: 'c1' }]
+  const departments = [{ id: 'd1', name: 'Toys', customer: 'c1' }]
   return {
     listData: (data: unknown) => data ?? [],
     useCustomerDisplayName: () => () => 'Acme',
@@ -77,7 +77,7 @@ const email = (n: number, department: string | null) =>
     routing_status: 'COMPANY_ONLY',
     routing_method: null,
     body_preview: null,
-    retailer: 'c1',
+    customer: 'c1',
     department,
     opportunity: null,
   }) as CrmEmailMessage

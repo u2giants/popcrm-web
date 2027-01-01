@@ -45,7 +45,7 @@ function ContactForm({ onClose }: { onClose: () => void }) {
         email: trimmedEmail || null,
         phone: phone.trim() || null,
         job_title: jobTitle.trim() || null,
-        retailer_id: customerId || null,
+        customer_id: customerId || null,
         department_id: departmentId || null,
       })
       toast.success(`${created.name || name.trim()} added`)

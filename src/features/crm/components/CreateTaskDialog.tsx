@@ -41,7 +41,7 @@ function TaskForm({ onClose }: { onClose: () => void }) {
   const contactOptions = useMemo<ComboOption[]>(
     () =>
       contacts
-        .filter((c) => !customerId || idOf(c.retailer) === customerId)
+        .filter((c) => !customerId || idOf(c.customer) === customerId)
         // Every match is offered; Combobox caps what it draws and searches the rest.
         .map((c) => ({ value: c.id, label: c.name || '—', hint: c.email ?? undefined })),
     [contacts, customerId],
@@ -57,7 +57,7 @@ function TaskForm({ onClose }: { onClose: () => void }) {
         body: body.trim() || null,
         status: 'TODO',
         due_at: dueAt ? new Date(`${dueAt}T12:00:00`).toISOString() : null,
-        retailer: customerId || null,
+        customer: customerId || null,
         contact: contactId || null,
       })
       toast.success('Task added')
@@ -90,7 +90,7 @@ function TaskForm({ onClose }: { onClose: () => void }) {
               onChange={(v) => {
                 setCustomerId(v)
                 const contact = contacts.find((c) => c.id === contactId)
-                if (contact && idOf(contact.retailer) !== v) setContactId('')
+                if (contact && idOf(contact.customer) !== v) setContactId('')
               }}
               placeholder="Select customer"
             />

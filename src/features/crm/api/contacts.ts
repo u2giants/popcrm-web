@@ -15,7 +15,7 @@ export const toContact = (r: ProjectedRow<ViewRow<'crm_contact_list'>>): CrmCont
   phone: r.phone ?? null,
   job_title: r.job_title ?? null,
   scope: r.scope ?? null,
-  retailer: rel(r.company_id, r.company_name, { display_name: null, customer_status: r.company_customer_status ?? null, domain: null }),
+  customer: rel(r.company_id, r.company_name, { display_name: null, customer_status: r.company_customer_status ?? null, domain: null }),
   department: rel(r.department_id, r.department_name),
 })
 
@@ -164,10 +164,10 @@ export async function updateContact(id: string, values: Partial<CrmContact>) {
     p_email: arg(v.email),
     p_phone: arg(v.phone),
     p_job_title: arg(v.job_title),
-    p_company_id: arg(relId(v.retailer)),
+    p_company_id: arg(relId(v.customer)),
     p_crm_department_id: arg(relId(v.department)),
     p_scope: arg(v.scope),
-    p_clear_company: 'retailer' in v && !relId(v.retailer),
+    p_clear_company: 'customer' in v && !relId(v.customer),
     p_clear_crm_department: 'department' in v && !relId(v.department),
     p_clear_scope: 'scope' in v && !v.scope,
     ...(clearEmail ? { p_clear_email: true } : {}),
@@ -213,7 +213,7 @@ export async function createContact(values: {
   email?: string | null
   phone?: string | null
   job_title?: string | null
-  retailer_id?: string | null
+  customer_id?: string | null
   department_id?: string | null
 }): Promise<CrmContact> {
   const { data, error } = await supabase.schema('api').rpc('crm_create_contact', {
@@ -221,7 +221,7 @@ export async function createContact(values: {
     p_email: arg(values.email),
     p_phone: arg(values.phone),
     p_job_title: arg(values.job_title),
-    p_company_id: arg(values.retailer_id),
+    p_company_id: arg(values.customer_id),
     p_crm_department_id: arg(values.department_id),
   })
   if (error) throw error

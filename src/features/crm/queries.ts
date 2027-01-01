@@ -765,7 +765,7 @@ export function useUpdateDepartmentMutation() {
     mutationFn: ({ id, values }: {
       id: string
       values: Partial<CrmDepartment>
-      display?: Pick<CrmDepartment, 'retailer' | 'primary_contact'>
+      display?: Pick<CrmDepartment, 'customer' | 'primary_contact'>
     }) => updateDepartment(id, values),
     onMutate: ({ id, values, display }) => display
       ? optimisticUpdate<CrmDepartment>(queryClient, [crmFamilies.departments], id, { ...values, ...display })

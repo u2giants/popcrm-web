@@ -51,7 +51,7 @@ export function NotesPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return notes.filter(
-      (n) => !q || textOf(n.title, n.body, n.action_items, customerName(n.retailer), relatedName(n.opportunity)).includes(q),
+      (n) => !q || textOf(n.title, n.body, n.action_items, customerName(n.customer), relatedName(n.opportunity)).includes(q),
     )
   }, [notes, query, customerName])
 
@@ -70,12 +70,12 @@ export function NotesPage() {
       ),
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
       hideBelow: 'md',
-      sortValue: (n) => customerName(n.retailer),
-      filterValue: (n) => customerName(n.retailer),
-      cell: (n) => <CustomerRelationLogo value={n.retailer} customerById={customerById} size={24} variant="token-name" />,
+      sortValue: (n) => customerName(n.customer),
+      filterValue: (n) => customerName(n.customer),
+      cell: (n) => <CustomerRelationLogo value={n.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'opportunity',
@@ -135,7 +135,7 @@ export function NotesPage() {
         open={creating}
         onClose={() => setCreating(false)}
         customerOptions={customerPickerOptions(customers)}
-        opportunityOptions={opportunities.map((o) => ({ value: o.id, label: o.name || 'Untitled program', hint: customerName(o.retailer) }))}
+        opportunityOptions={opportunities.map((o) => ({ value: o.id, label: o.name || 'Untitled program', hint: customerName(o.customer) }))}
       />
     </AppPage>
   )
@@ -177,7 +177,7 @@ function NewNoteDialog({
         title: title.trim() || 'CRM note',
         body,
         source: 'MANUAL',
-        retailer: customerId || null,
+        customer: customerId || null,
         opportunity: opportunity || null,
       })
       toast.success('Note created')

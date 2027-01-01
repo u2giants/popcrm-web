@@ -59,14 +59,14 @@ export function fakeContact(values: Partial<CrmContact> & { id: string; name: st
     phone: null,
     job_title: null,
     scope: null,
-    retailer: null,
+    customer: null,
     department: null,
     ...values,
   }
 }
 
 export function fakeDepartment(values: Partial<CrmDepartment> & { id: string; name: string }): CrmDepartment {
-  return { category: null, division: null, active: true, retailer: null, primary_contact: null, ...values }
+  return { category: null, division: null, active: true, customer: null, primary_contact: null, ...values }
 }
 
 export function fakeProgram(values: Partial<CrmOpportunity> & { id: string; name: string }): CrmOpportunity {
@@ -82,7 +82,7 @@ export function fakeProgram(values: Partial<CrmOpportunity> & { id: string; name
     hard_delivery_date: null,
     ai_summary: null,
     ai_state: null,
-    retailer: null,
+    customer: null,
     contact: null,
     department: null,
     factory: null,
@@ -98,7 +98,7 @@ export function fakeNote(values: Partial<CrmNote> & { id: string }): CrmNote {
     action_items: null,
     source: 'MANUAL',
     fireflies_transcript_id: null,
-    retailer: null,
+    customer: null,
     contact: null,
     opportunity: null,
     department: null,
@@ -134,9 +134,9 @@ export function mockCrmData({
     })),
   )
   const segments = {
-    customer: contacts.filter((c) => idOf(c.retailer)),
+    customer: contacts.filter((c) => idOf(c.customer)),
     department: contacts.filter((c) => idOf(c.department)),
-    triage: contacts.filter((c) => !idOf(c.retailer) && !idOf(c.department)),
+    triage: contacts.filter((c) => !idOf(c.customer) && !idOf(c.department)),
   }
   vi.mocked(api.fetchContactSegment).mockImplementation(async (segment) => segments[segment])
   vi.mocked(api.fetchContactSegmentCounts).mockResolvedValue({
@@ -148,7 +148,7 @@ export function mockCrmData({
   vi.mocked(api.fetchAllContacts).mockResolvedValue(contacts)
   vi.mocked(api.fetchIngestedContacts).mockResolvedValue(contacts)
   vi.mocked(api.fetchContactsForCustomer).mockImplementation(async (id) =>
-    contacts.filter((c) => idOf(c.retailer) === id),
+    contacts.filter((c) => idOf(c.customer) === id),
   )
   vi.mocked(api.fetchContactsForDepartment).mockImplementation(async (id) =>
     contacts.filter((c) => idOf(c.department) === id),

@@ -177,7 +177,7 @@ export async function runBatch<R>(job: () => Promise<R>): Promise<R> {
 
 // What a contact row holds of its customer and its department.
 const SHOWN_ON_CONTACTS = {
-  customer: { link: 'retailer', fields: ['name', 'display_name', 'customer_status', 'domain'] },
+  customer: { link: 'customer', fields: ['name', 'display_name', 'customer_status', 'domain'] },
   department: { link: 'department', fields: ['name'] },
 } as const
 

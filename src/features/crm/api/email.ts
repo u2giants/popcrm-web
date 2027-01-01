@@ -19,7 +19,7 @@ export const toEmail = (r: ProjectedRow<ViewRow<'crm_email_routing_queue'>>): Cr
   routing_status: r.routing_status ?? null,
   routing_method: r.routing_method ?? null,
   body_preview: r.body_preview ?? null,
-  retailer: rel(r.company_id, r.company_name, { display_name: null, domain: null }),
+  customer: rel(r.company_id, r.company_name, { display_name: null, domain: null }),
   department: rel(r.department_id, r.department_name),
   opportunity: rel(r.opportunity_id, r.opportunity_name, { stage: r.opportunity_stage ?? null }),
 })
@@ -72,7 +72,7 @@ export async function updateEmailMessage(id: string, values: Partial<CrmEmailMes
     routing_status: values.routing_status,
     routing_method: values.routing_method,
     body_preview: values.body_preview,
-    company_id: optionalRelId(values.retailer),
+    company_id: optionalRelId(values.customer),
     department_id: optionalRelId(values.department),
     opportunity_id: optionalRelId(values.opportunity),
   }).eq('id', id).select('id')

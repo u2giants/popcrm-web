@@ -110,7 +110,7 @@ export function ContactDrawer({
             <ContactEditForm
               draft={draft}
               customers={customers}
-              currentCustomer={contact.retailer}
+              currentCustomer={contact.customer}
               onChange={setDraft}
               onSave={saveEdit}
             />

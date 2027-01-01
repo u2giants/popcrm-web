@@ -27,7 +27,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
   // contacts for the primary-contact picker — no whole-table contact download.
   const contactsQuery = useContactsForDepartmentQuery(row?.id)
   const contacts = listData(contactsQuery.data)
-  const customerId = row ? idOf(row.retailer) : null
+  const customerId = row ? idOf(row.customer) : null
   const customerContactsQuery = useContactsForCustomerQuery(customerId)
   const customerContacts = listData(customerContactsQuery.data)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
@@ -78,7 +78,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
       open={!!row}
       onClose={onClose}
       title={row?.name || 'Department'}
-      subtitle={row ? relatedName(row.retailer) : undefined}
+      subtitle={row ? relatedName(row.customer) : undefined}
       footer={
         <>
           {canEdit ? (
@@ -113,7 +113,7 @@ export function DepartmentDrawer({ row, departments, onClose }: { row: CrmDepart
 
           <DrawerSection>
             <DescriptionList>
-              <DescriptionItem term="Customer">{relatedName(row.retailer)}</DescriptionItem>
+              <DescriptionItem term="Customer">{relatedName(row.customer)}</DescriptionItem>
               <DescriptionItem term="Primary contact">
                 <div className="space-y-[4px]">
                   <Combobox options={contactOptions} value={idOf(row.primary_contact)} onChange={(value) => void save({ primary_contact: value || null })} placeholder="Select contact" className="h-8" disabled={!canEdit} />

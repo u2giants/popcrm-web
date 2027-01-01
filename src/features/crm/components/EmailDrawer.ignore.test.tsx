@@ -65,7 +65,7 @@ function email(overrides: Partial<CrmEmailMessage> & { id: string }): CrmEmailMe
     routing_status: 'UNROUTED',
     routing_method: 'MANUAL',
     body_preview: 'Preview text',
-    retailer: null,
+    customer: null,
     department: null,
     opportunity: null,
     ...overrides,

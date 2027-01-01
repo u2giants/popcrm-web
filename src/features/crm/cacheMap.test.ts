@@ -223,7 +223,7 @@ describe('runBatch (issue #119)', () => {
 
 describe('names in an open contact list', () => {
   const contacts = [
-    fakeContact({ id: 'k1', name: 'Dana Reed', retailer: fakeCustomer({ id: 'c1', name: 'Harbor Goods' }), department: fakeDepartment({ id: 'd1', name: 'Bedding' }) }),
+    fakeContact({ id: 'k1', name: 'Dana Reed', customer: fakeCustomer({ id: 'c1', name: 'Harbor Goods' }), department: fakeDepartment({ id: 'd1', name: 'Bedding' }) }),
     fakeContact({ id: 'k2', name: 'Sam Fox' }),
   ]
 
@@ -240,7 +240,7 @@ describe('names in an open contact list', () => {
 
   it.each([
     { edit: 'department', id: 'd1', values: { name: 'Bed and Bath' }, shown: { department: { id: 'd1', name: 'Bed and Bath' } } },
-    { edit: 'customer', id: 'c1', values: { display_name: 'Harbor' }, shown: { retailer: { id: 'c1', name: 'Harbor Goods', display_name: 'Harbor' } } },
+    { edit: 'customer', id: 'c1', values: { display_name: 'Harbor' }, shown: { customer: { id: 'c1', name: 'Harbor Goods', display_name: 'Harbor' } } },
   ] as const)('a saved $edit name shows with no request, and the list stays marked old', async ({ edit, id, values, shown }) => {
     const { result } = openLists()
     await waitFor(() => expect(result.current.all.isSuccess && result.current.segment.isSuccess).toBe(true))

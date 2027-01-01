@@ -117,7 +117,7 @@ export function EmailRoutingPage() {
     fetchById: fetchEmailById,
   })
   const customerById = useMemo(
-    () => buildCustomerById(customers, emails.map((e) => (typeof e.retailer === 'object' ? e.retailer : null))),
+    () => buildCustomerById(customers, emails.map((e) => (typeof e.customer === 'object' ? e.customer : null))),
     [customers, emails],
   )
   const departmentById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
@@ -130,8 +130,8 @@ export function EmailRoutingPage() {
   // useCallback so the memoised `columns` below keeps a stable dependency.
   const departmentOptionsFor = useCallback(
     (e: CrmEmailMessage): EditOption[] => {
-      const company = idOf(e.retailer)
-      const pool = company ? departments.filter((d) => idOf(d.retailer) === company) : []
+      const company = idOf(e.customer)
+      const pool = company ? departments.filter((d) => idOf(d.customer) === company) : []
       return [{ value: '', label: company ? 'Unassigned' : 'Pick a company first' }, ...pool.map((d) => ({ value: d.id, label: d.name }))]
     },
     [departments],
@@ -155,8 +155,8 @@ export function EmailRoutingPage() {
   async function editCell(row: CrmEmailMessage, key: string, value: string, edit?: CellEditContext) {
     const v = value || null
     let values: Partial<CrmEmailMessage>
-    if (key === 'retailer' || key === 'department' || key === 'opportunity') {
-      const level = key === 'retailer' ? 'company' : key === 'department' ? 'department' : 'program'
+    if (key === 'customer' || key === 'department' || key === 'opportunity') {
+      const level = key === 'customer' ? 'company' : key === 'department' ? 'department' : 'program'
       const change = manualRouteChange(routeOf(row), { [level]: v })
       if (!change) return
       values = routeFields(change, { customerById, departmentById, opportunityById })
@@ -172,7 +172,7 @@ export function EmailRoutingPage() {
       // — so they move to Needs program without being set one by one. One
       // command files them all or none. A bulk edit already covers exactly the
       // rows the user picked, so it never sweeps.
-      if (key === 'department' && v && !edit?.bulk && idOf(row.retailer)) {
+      if (key === 'department' && v && !edit?.bulk && idOf(row.customer)) {
         const { others } = await routeSenderBacklogMutation.mutateAsync({ id: row.id, departmentId: v, values })
         if (others > 0) {
           toast.success(`Routed ${others.toLocaleString()} more ${others === 1 ? 'message' : 'messages'} from this sender`, {
@@ -208,7 +208,7 @@ export function EmailRoutingPage() {
           e.subject,
           e.sender,
           e.recipients,
-          customerName(e.retailer),
+          customerName(e.customer),
           relatedName(e.department),
           relatedName(e.opportunity),
         ).includes(q)
@@ -256,14 +256,14 @@ export function EmailRoutingPage() {
         ),
       },
       {
-        key: 'retailer',
+        key: 'customer',
         header: 'Customer',
         hideBelow: 'lg',
-        sortValue: (e) => customerName(e.retailer),
-        filterValue: (e) => customerName(e.retailer),
-        editOptions: (e) => withCurrentCustomer(customerOptions, idOf(e.retailer), customerById),
-        editValue: (e) => idOf(e.retailer),
-        cell: (e) => <CustomerRelationLogo value={e.retailer} customerById={customerById} size={24} variant="token-name" />,
+        sortValue: (e) => customerName(e.customer),
+        filterValue: (e) => customerName(e.customer),
+        editOptions: (e) => withCurrentCustomer(customerOptions, idOf(e.customer), customerById),
+        editValue: (e) => idOf(e.customer),
+        cell: (e) => <CustomerRelationLogo value={e.customer} customerById={customerById} size={24} variant="token-name" />,
       },
       {
         key: 'department',

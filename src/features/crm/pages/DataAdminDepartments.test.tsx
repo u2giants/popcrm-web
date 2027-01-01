@@ -18,8 +18,8 @@ vi.mock('sonner', () => ({ toast: toasts }))
 vi.mock('@/lib/supabase', () => ({ supabase: { schema: () => ({ rpc }) } }))
 
 const departments: CrmDepartment[] = [
-  { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: null, primary_contact: null },
-  { id: 'd2', name: 'Ecommerce', category: null, division: null, active: false, retailer: null, primary_contact: null },
+  { id: 'd1', name: 'Buying', category: null, division: null, active: true, customer: null, primary_contact: null },
+  { id: 'd2', name: 'Ecommerce', category: null, division: null, active: false, customer: null, primary_contact: null },
 ]
 
 // Per-test feeds for the customer-scoped contact picker (issue #56 step 2).
@@ -164,7 +164,7 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
     phone: null,
     job_title: null,
     scope: null,
-    retailer: customer,
+    customer: customer,
     department: null,
   })
 
@@ -214,7 +214,7 @@ describe('Data Admin department form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Department created'))
     expect(createDepartment).toHaveBeenCalledWith({
-      name: 'Seasonal', retailer: null, primary_contact: null, category: null, division: null, active: true,
+      name: 'Seasonal', customer: null, primary_contact: null, category: null, division: null, active: true,
     })
     expect(client.getQueryData<CrmDepartment[]>(crmKeys.departments(-1))).toContainEqual(
       expect.objectContaining({ id: 'd3', name: 'Seasonal', active: true }),

@@ -37,7 +37,7 @@ export function ContactRelationshipFields({
     // React re-invokes the ref (and re-scrolls) exactly once per contact.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactId])
-  const customerId = idOf(contact.retailer)
+  const customerId = idOf(contact.customer)
   const departmentChoices = useMemo(() => departmentOptions(customerId, departments), [customerId, departments])
 
   // While editing, only these two rows are left, and the list's narrow first
@@ -59,7 +59,7 @@ export function ContactRelationshipFields({
           <option value="IGNORED">{label('IGNORED')}</option>
         </select>
       </DescriptionItem>
-      {showCustomer ? <DescriptionItem term="Customer">{relatedName(contact.retailer)}</DescriptionItem> : null}
+      {showCustomer ? <DescriptionItem term="Customer">{relatedName(contact.customer)}</DescriptionItem> : null}
       <div
         ref={focusDepartment ? scrollDepartmentIntoView : undefined}
         className={cn(

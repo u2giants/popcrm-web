@@ -15,9 +15,9 @@ vi.mock('@/features/crm/api')
 const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods' })
 const northwind = fakeCustomer({ id: 'c2', name: 'Northwind Shops' })
 const programs = [
-  fakeProgram({ id: 'o1', name: 'Spring throws', retailer: harbor }),
-  fakeProgram({ id: 'o2', name: 'Spring clocks', retailer: northwind }),
-  fakeProgram({ id: 'o3', name: 'Fall lamps', retailer: harbor, stage: null }),
+  fakeProgram({ id: 'o1', name: 'Spring throws', customer: harbor }),
+  fakeProgram({ id: 'o2', name: 'Spring clocks', customer: northwind }),
+  fakeProgram({ id: 'o3', name: 'Fall lamps', customer: harbor, stage: null }),
 ]
 
 describe('ProgramsPage', () => {

@@ -16,7 +16,7 @@ const MAX_SHOWN = 25
 const contactName = (b: CrmContact | null) => b?.name || '—'
 
 // Customer label for a relation that may be an id string, object or null.
-const relationCustomerName = (rel: CrmContact['retailer']) =>
+const relationCustomerName = (rel: CrmContact['customer']) =>
   rel && typeof rel === 'object' ? customerLabel(rel) : ''
 
 // Which value survives a merge for one field: the kept contact's value wins,
@@ -54,7 +54,7 @@ export function MergeContactsDialog({
     const q = query.trim().toLowerCase()
     return allContacts
       .filter((c) => c.id !== keep?.id)
-      .filter((c) => !q || textOf(c.name, c.email, c.job_title, relationCustomerName(c.retailer)).includes(q))
+      .filter((c) => !q || textOf(c.name, c.email, c.job_title, relationCustomerName(c.customer)).includes(q))
   }, [allContacts, keep, query])
   const candidates = matches.slice(0, MAX_SHOWN)
 
@@ -127,7 +127,7 @@ export function MergeContactsDialog({
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-[12.5px] font-[500] text-foreground">{contactName(c)}</span>
-                    <span className="block truncate text-[11px] text-muted-foreground">{c.email || relationCustomerName(c.retailer) || '—'}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground">{c.email || relationCustomerName(c.customer) || '—'}</span>
                   </span>
                   {c.id === dropId ? <span className="shrink-0 text-[11px] font-medium text-primary">Merges away</span> : null}
                 </button>

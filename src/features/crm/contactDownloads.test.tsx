@@ -81,7 +81,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
 function openEmail(sender: string | null) {
   const row = {
     id: 'e1', subject: 'Samples', sender, recipients: null, received_at: null, routing_status: 'UNROUTED',
-    routing_method: 'MANUAL', body_preview: null, retailer: null, department: null, opportunity: null,
+    routing_method: 'MANUAL', body_preview: null, customer: null, department: null, opportunity: null,
   } as unknown as CrmEmailMessage
   render(<EmailDrawer row={row} onClose={vi.fn()} />, { wrapper: wrapper() })
 }

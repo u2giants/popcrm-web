@@ -79,7 +79,7 @@ export interface CrmContact {
   phone: string | null
   job_title: string | null
   scope: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   department: string | DepartmentRelation | null
 }
 
@@ -107,7 +107,7 @@ export interface CrmDepartment {
   category: string | null
   division: string | null
   active: boolean | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   primary_contact: string | ContactRelation | null
 }
 
@@ -125,7 +125,7 @@ export interface CrmOpportunity {
   hard_delivery_date: string | null
   ai_summary: string | null
   ai_state: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   contact: string | ContactRelation | null
   department: string | DepartmentRelation | null
   factory: string | FactoryRelation | null
@@ -141,7 +141,7 @@ export interface CrmEmailMessage {
   routing_status: string | null
   routing_method: string | null
   body_preview: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   department: string | DepartmentRelation | null
   opportunity: string | OpportunityRelation | null
 }
@@ -174,7 +174,7 @@ export interface CrmMeetingNote {
   action_items: string | null
   source: string | null
   fireflies_transcript_id: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   department: string | DepartmentRelation | null
   contact: string | ContactRelation | null
 }
@@ -204,7 +204,7 @@ export interface CrmNote {
   action_items: string | null
   source: string | null
   fireflies_transcript_id: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   contact: string | ContactRelation | null
   opportunity: string | OpportunityRelation | null
   department: string | DepartmentRelation | null
@@ -216,7 +216,7 @@ export interface CrmTask {
   body: string | null
   status: string | null
   due_at: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   contact: string | ContactRelation | null
   opportunity: string | OpportunityRelation | null
   department: string | DepartmentRelation | null

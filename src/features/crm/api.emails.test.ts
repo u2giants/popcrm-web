@@ -114,7 +114,7 @@ describe('fetchEmailsFor filter contract (#40)', () => {
       id: 'e1',
       subject: 'Spring order',
       sender: 'contact@acme.example',
-      retailer: { id: 'c1', name: 'Acme' },
+      customer: { id: 'c1', name: 'Acme' },
       opportunity: { id: 'o1', name: 'Program', stage: 'BUYER_REVIEW' },
     })
   })
@@ -157,7 +157,7 @@ it('clears the customer on an email', async () => {
   const update = vi.fn().mockReturnValue({ eq })
   from.mockReturnValue({ update })
 
-  await api.updateEmailMessage('e1', { retailer: null })
+  await api.updateEmailMessage('e1', { customer: null })
 
   expect(from).toHaveBeenCalledExactlyOnceWith('email_message')
   expect(update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ company_id: null }))

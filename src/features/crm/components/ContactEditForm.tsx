@@ -15,11 +15,11 @@ export interface ContactDraft {
   email: string
   phone: string
   job_title: string
-  retailer: string
+  customer: string
 }
 
 /** What a save sends: ids for the customer and department, and only the fields that change. */
-export type ContactChange = Omit<Partial<CrmContact>, 'retailer' | 'department'> & CustomerDepartmentChange
+export type ContactChange = Omit<Partial<CrmContact>, 'customer' | 'department'> & CustomerDepartmentChange
 
 const TEXT_FIELDS = [
   ['name', 'Name', 'text'],
@@ -39,7 +39,7 @@ export function useContactDraft(contact: CrmContact | null) {
       email: contact.email ?? '',
       phone: contact.phone ?? '',
       job_title: contact.job_title ?? '',
-      retailer: idOf(contact.retailer),
+      customer: idOf(contact.customer),
     })
   }
   return { draft: draft?.id === contact?.id ? draft : null, setDraft, start }
@@ -69,8 +69,8 @@ export function draftToValues(
     const text = draft[field].trim()
     if (text !== (contact[field] ?? '')) values[field] = text || null
   }
-  if (draft.retailer !== idOf(contact.retailer)) {
-    Object.assign(values, changeCustomer(contact, draft.retailer, departments))
+  if (draft.customer !== idOf(contact.customer)) {
+    Object.assign(values, changeCustomer(contact, draft.customer, departments))
   }
   return values
 }
@@ -84,7 +84,7 @@ export function ContactEditForm({
 }: {
   draft: ContactDraft
   customers: Customer[]
-  currentCustomer: CrmContact['retailer']
+  currentCustomer: CrmContact['customer']
   onChange: (draft: ContactDraft) => void
   onSave: () => Promise<void>
 }) {
@@ -117,8 +117,8 @@ export function ContactEditForm({
           <span className="text-[12px] text-muted-foreground">Customer</span>
           <Combobox
             options={customerOptions}
-            value={draft.retailer}
-            onChange={(v) => onChange({ ...draft, retailer: v })}
+            value={draft.customer}
+            onChange={(v) => onChange({ ...draft, customer: v })}
             // Combobox lists its own "Unassigned" row; this is the same word as the value.
             placeholder="Unassigned"
             className="h-8 max-w-[320px] text-[12.5px]"

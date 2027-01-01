@@ -7,9 +7,9 @@ const headers = ['Customer', 'Buyer', 'Email', 'Current department', 'Choose dep
 
 function catalog(departments: CrmDepartment[]) {
   const groups = new Map<string, Map<string, CrmDepartment>>()
-  const valid = departments.filter(d => d.active !== false && d.name && idOf(d.retailer))
+  const valid = departments.filter(d => d.active !== false && d.name && idOf(d.customer))
   for (const d of valid) {
-    const key = idOf(d.retailer)
+    const key = idOf(d.customer)
     const choices = groups.get(key) ?? new Map<string, CrmDepartment>()
     const label = d.name
     let value = label
@@ -21,7 +21,7 @@ function catalog(departments: CrmDepartment[]) {
 }
 
 function identity(b: CrmContact) {
-  return [relatedName(b.retailer), b.name || '', b.email || '', relatedName(b.department)]
+  return [relatedName(b.customer), b.name || '', b.email || '', relatedName(b.department)]
 }
 
 export function template(contacts: CrmContact[], departments: CrmDepartment[]) {
@@ -30,7 +30,7 @@ export function template(contacts: CrmContact[], departments: CrmDepartment[]) {
   const lists = book.addWorksheet('Choices', { state: 'hidden' })
   const ranges = new Map<string, string>()
   const buyers = contacts.filter(isBuyer)
-  const companies = new Set(buyers.map(b => idOf(b.retailer)))
+  const companies = new Set(buyers.map(b => idOf(b.customer)))
   for (const [key, options] of catalog(departments)) {
     if (!companies.has(key)) continue
     const start = lists.rowCount + 1
@@ -50,7 +50,7 @@ export function template(contacts: CrmContact[], departments: CrmDepartment[]) {
     col.hidden = i >= 5
   })
   for (const b of buyers) {
-    const company = idOf(b.retailer)
+    const company = idOf(b.customer)
     const range = ranges.get(company)
     const row = sheet.addRow([...identity(b), range ? '' : 'No available departments', b.id, company, idOf(b.department)])
     if (!range) continue
@@ -81,10 +81,10 @@ export function changes(book: Workbook, contacts: CrmContact[], departments: Crm
     const b = eligibleContactsById.get(String(value(6)))
     if (!b || seen.has(b.id)) throw Error('Row ' + row + ': ineligible or duplicate buyer. Export again.')
     seen.add(b.id)
-    const d = groups.get(idOf(b.retailer))?.get(String(choice))
+    const d = groups.get(idOf(b.customer))?.get(String(choice))
     if (!d || typeof choice !== 'string') throw Error('Row ' + row + ': choose a valid department for this customer.')
     if (idOf(b.department) === d.id) return
-    if (identity(b).some((v,i) => value(i+1) !== v) || value(7) !== idOf(b.retailer) || value(8) !== idOf(b.department))
+    if (identity(b).some((v,i) => value(i+1) !== v) || value(7) !== idOf(b.customer) || value(8) !== idOf(b.department))
       throw Error('Row ' + row + ': buyer details changed. Export again.')
     edits.push({ id: b.id, department: d, previousDepartmentId: idOf(b.department), row })
   })
@@ -121,7 +121,7 @@ export async function exchange(upload?: { file: File, confirmChanges: (count: nu
   let saved = 0
   for (const { id, department, previousDepartmentId, row } of edits) {
     try {
-      await importBuyerDepartment(id, idOf(department.retailer), department.id, previousDepartmentId || null)
+      await importBuyerDepartment(id, idOf(department.customer), department.id, previousDepartmentId || null)
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code ?? '') : ''
       if (staleCodes.has(code)) {

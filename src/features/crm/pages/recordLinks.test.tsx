@@ -35,7 +35,7 @@ it('Email Routing opens a filed email from the Domains tab', async () => {
     routing_status: 'ROUTED',
     routing_method: null,
     body_preview: null,
-    retailer: null,
+    customer: null,
     department: null,
     opportunity: null,
   }

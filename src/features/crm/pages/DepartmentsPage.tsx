@@ -50,22 +50,22 @@ export function DepartmentsPage() {
   const divisionOptions = useMemo<EditOption[]>(() => distinctEditOptions(departments.map((d) => d.division)), [departments])
 
   function contactOptionsFor(row: CrmDepartment): EditOption[] {
-    const customerId = idOf(row.retailer)
+    const customerId = idOf(row.customer)
     return [
       { value: '', label: 'Unassigned' },
       ...contacts
-        .filter((contact) => idOf(contact.retailer) === customerId)
+        .filter((contact) => idOf(contact.customer) === customerId)
         .map((contact) => ({ value: contact.id, label: contact.name || contact.email || 'Unnamed contact' }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     ]
   }
 
   async function editCell(row: CrmDepartment, key: string, value: string, edit?: CellEditContext) {
-    if (key !== 'retailer' && key !== 'primary_contact' && key !== 'category' && key !== 'division') return
+    if (key !== 'customer' && key !== 'primary_contact' && key !== 'category' && key !== 'division') return
     const values: Partial<CrmDepartment> = { [key]: value || null }
-    if (key === 'retailer') {
+    if (key === 'customer') {
       const currentContact = contacts.find((contact) => contact.id === idOf(row.primary_contact))
-      if (currentContact && idOf(currentContact.retailer) !== value) values.primary_contact = null
+      if (currentContact && idOf(currentContact.customer) !== value) values.primary_contact = null
     }
     try {
       await updateDepartment.mutateAsync({ id: row.id, values })
@@ -82,7 +82,7 @@ export function DepartmentsPage() {
       const plan = planDepartmentImport(
         await file.text(),
         customers.map((r) => ({ id: r.id, name: r.name, display_name: r.display_name })),
-        departments.map((d) => ({ customerId: idOf(d.retailer) || null, name: d.name })),
+        departments.map((d) => ({ customerId: idOf(d.customer) || null, name: d.name })),
       )
       // One bad row must not discard the rest: create every department
       // independently and report what actually happened (#58). Only a few are
@@ -90,7 +90,7 @@ export function DepartmentsPage() {
       const result = await runBatch(() => writeRows(
         plan.toCreate,
         async (item) => {
-          await createDepartment.mutateAsync({ name: item.name, retailer: item.customerId, active: true })
+          await createDepartment.mutateAsync({ name: item.name, customer: item.customerId, active: true })
         },
         { concurrency: IMPORT_CONCURRENCY },
       ))
@@ -129,10 +129,10 @@ export function DepartmentsPage() {
       .filter(
         (d) =>
           !q ||
-          textOf(d.name, d.category, d.division, customerName(d.retailer), relatedName(d.primary_contact)).includes(q),
+          textOf(d.name, d.category, d.division, customerName(d.customer), relatedName(d.primary_contact)).includes(q),
       )
       .sort((a, b) => {
-        const customer = customerName(a.retailer).localeCompare(customerName(b.retailer))
+        const customer = customerName(a.customer).localeCompare(customerName(b.customer))
         if (customer) return customer
         return (a.name || '').localeCompare(b.name || '')
       })
@@ -140,13 +140,13 @@ export function DepartmentsPage() {
 
   const columns: Column<CrmDepartment>[] = [
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
-      sortValue: (d) => customerName(d.retailer),
-      filterValue: (d) => customerName(d.retailer),
+      sortValue: (d) => customerName(d.customer),
+      filterValue: (d) => customerName(d.customer),
       editOptions: customerOptions,
-      editValue: (d) => idOf(d.retailer),
-      cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={customerById} size={24} variant="token-name" />,
+      editValue: (d) => idOf(d.customer),
+      cell: (d) => <CustomerRelationLogo value={d.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       // Not editable here: an editable cell opens its editor instead of the
@@ -230,11 +230,11 @@ export function DepartmentsPage() {
           runBulk={runBatch}
           selectable={canEdit}
           loading={departmentsQuery.isPending}
-          groupBy={(d) => customerName(d.retailer)}
+          groupBy={(d) => customerName(d.customer)}
           emptyIcon={<Building2 className="size-5" />}
           emptyTitle="No departments match"
           emptyDescription="Adjust your search or column filters."
-          initialSort={{ key: 'retailer', dir: 'asc' }}
+          initialSort={{ key: 'customer', dir: 'asc' }}
         />
       )}
       <DepartmentDrawer row={selected} departments={departments} onClose={() => select(null)} />

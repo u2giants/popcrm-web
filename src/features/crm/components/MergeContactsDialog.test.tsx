@@ -13,7 +13,7 @@ const keep = {
   email: null,
   phone: null,
   job_title: 'Buyer',
-  retailer: null,
+  customer: null,
 } as unknown as CrmContact
 
 const drop = {
@@ -22,7 +22,7 @@ const drop = {
   email: 'holly@acme.example',
   phone: '555-0100',
   job_title: null,
-  retailer: null,
+  customer: null,
 } as unknown as CrmContact
 
 const other = {
@@ -31,7 +31,7 @@ const other = {
   email: 'cara@acme.example',
   phone: null,
   job_title: 'Buyer',
-  retailer: null,
+  customer: null,
 } as unknown as CrmContact
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))

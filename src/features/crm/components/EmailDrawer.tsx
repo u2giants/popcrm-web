@@ -139,13 +139,13 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
         customers,
         customerId,
         (r) => r.domain ?? undefined,
-        typeof row.retailer === 'object' && row.retailer ? row.retailer : null,
+        typeof row.customer === 'object' && row.customer ? row.customer : null,
       ),
-    [customers, customerId, row.retailer],
+    [customers, customerId, row.customer],
   )
   const customerById = useMemo(
-    () => buildCustomerById(customers, [typeof row.retailer === 'object' ? row.retailer : null]),
-    [customers, row.retailer],
+    () => buildCustomerById(customers, [typeof row.customer === 'object' ? row.customer : null]),
+    [customers, row.customer],
   )
   // The row's own department and program stay resolvable even when the feeds
   // no longer list them, so an unchanged link survives the next save.
@@ -155,8 +155,8 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
     () =>
       withCurrentOption(
         departments
-          .filter((d) => !customerId || idOf(d.retailer) === customerId)
-          .map((d) => ({ value: d.id, label: d.name, hint: relatedName(d.retailer) })),
+          .filter((d) => !customerId || idOf(d.customer) === customerId)
+          .map((d) => ({ value: d.id, label: d.name, hint: relatedName(d.customer) })),
         department,
         departmentById,
         (d) => d.name ?? d.id,
@@ -174,12 +174,12 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
             const programDepartment = idOf(o.department)
             return programDepartment
               ? programDepartment === department
-              : Boolean(customerId) && idOf(o.retailer) === customerId
+              : Boolean(customerId) && idOf(o.customer) === customerId
           })
           .map((o) => ({
             value: o.id,
             label: o.name || 'Untitled program',
-            hint: relatedName(o.retailer),
+            hint: relatedName(o.customer),
           })),
         opportunity,
         opportunityById,
@@ -214,7 +214,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
     setDepartment(next)
     setOpportunity('')
     // The database files a department under its own customer; show that here too.
-    if (next && !customerId) setCustomerId(idOf(departmentById.get(next)?.retailer))
+    if (next && !customerId) setCustomerId(idOf(departmentById.get(next)?.customer))
   }
 
   function copySenderAddress() {
@@ -309,9 +309,9 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
                     <ContextMenuItem key={c.id} onSelect={() => onOpenContact(c)}>
                       <UserRound />
                       Open contact card{c.name ? ` — ${c.name}` : ''}
-                      {idOf(c.retailer) ? (
+                      {idOf(c.customer) ? (
                         <span className="ml-auto truncate text-xs text-muted-foreground">
-                          {relatedName(c.retailer)}
+                          {relatedName(c.customer)}
                         </span>
                       ) : null}
                     </ContextMenuItem>

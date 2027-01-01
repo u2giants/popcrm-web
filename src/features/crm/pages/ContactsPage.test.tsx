@@ -27,11 +27,11 @@ vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator
 
 const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods' })
 const northwind = fakeCustomer({ id: 'c2', name: 'Northwind Shops' })
-const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', retailer: harbor })
-const lighting = fakeDepartment({ id: 'd2', name: 'Lighting', retailer: northwind })
+const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', customer: harbor })
+const lighting = fakeDepartment({ id: 'd2', name: 'Lighting', customer: northwind })
 
-const dana = fakeContact({ id: 'k1', name: 'Dana Reed', job_title: 'BUYER', retailer: harbor, department: bedding })
-const lee = fakeContact({ id: 'k2', name: 'Lee Park', retailer: northwind })
+const dana = fakeContact({ id: 'k1', name: 'Dana Reed', job_title: 'BUYER', customer: harbor, department: bedding })
+const lee = fakeContact({ id: 'k2', name: 'Lee Park', customer: northwind })
 const sam = fakeContact({ id: 'k3', name: 'Sam Fox' })
 
 function mockContacts() {
@@ -47,7 +47,7 @@ function mockPaginatedContacts() {
     const name = i < 55
       ? `Alpha ${String(i + 1).padStart(2, '0')}`
       : `Beta ${String(i - 54).padStart(2, '0')}`
-    return fakeContact({ id: `paging-${i}`, name, retailer: harbor })
+    return fakeContact({ id: `paging-${i}`, name, customer: harbor })
   })
   mockCrmData({ customers: [harbor], contacts })
   return contacts
@@ -88,7 +88,7 @@ describe('ContactsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('2 / 2')).toBeTruthy()
 
-    const added = fakeContact({ id: 'paging-60', name: 'Beta 06', retailer: harbor })
+    const added = fakeContact({ id: 'paging-60', name: 'Beta 06', customer: harbor })
     vi.mocked(api.fetchContactSegment).mockResolvedValue([...contacts, added])
     refreshAfter(queryClient, 'contact')
 
@@ -112,7 +112,7 @@ describe('ContactsPage', () => {
 
   it('each tab loads its own list', async () => {
     mockContacts()
-    const inDepartment = fakeContact({ id: 'k4', name: 'Only In Departments', retailer: harbor, department: bedding })
+    const inDepartment = fakeContact({ id: 'k4', name: 'Only In Departments', customer: harbor, department: bedding })
     const everyone = fakeContact({ id: 'k5', name: 'Only In All' })
     vi.mocked(api.fetchContactSegment).mockImplementation(
       async (segment) => ({ customer: [dana], department: [inDepartment], triage: [sam] })[segment],
@@ -147,7 +147,7 @@ describe('ContactsPage', () => {
     editCell(row, 'Harbor Goods', 'Northwind Shops')
 
     await waitFor(() =>
-      expect(api.updateContact).toHaveBeenCalledWith('k1', { retailer: 'c2', department: null }),
+      expect(api.updateContact).toHaveBeenCalledWith('k1', { customer: 'c2', department: null }),
     )
     expect(within(row).getByText('Northwind Shops')).toBeTruthy()
     expect(within(row).queryByText('Bedding')).toBeNull()
@@ -161,7 +161,7 @@ describe('ContactsPage', () => {
 
     editCell(row, 'Bedding', 'Unassigned')
 
-    await waitFor(() => expect(api.updateContact).toHaveBeenCalledWith('k1', { department: null, retailer: harbor }))
+    await waitFor(() => expect(api.updateContact).toHaveBeenCalledWith('k1', { department: null, customer: harbor }))
   })
 
   it('the contact panel follows the same customer and department rule', async () => {
@@ -178,7 +178,7 @@ describe('ContactsPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Contact saved')).toBeTruthy()
-    expect(idOf(itemAt(vi.mocked(api.updateContact).mock.calls, 0)[1].retailer)).toBe('c2')
+    expect(idOf(itemAt(vi.mocked(api.updateContact).mock.calls, 0)[1].customer)).toBe('c2')
     expect(itemAt(vi.mocked(api.updateContact).mock.calls, 0)[1].department).toBeNull()
     expect(within(panel).getByText('Northwind Shops')).toBeTruthy()
     expect(within(panel).getByText('Select department')).toBeTruthy()

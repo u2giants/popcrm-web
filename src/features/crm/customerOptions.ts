@@ -46,7 +46,7 @@ export function withCurrentCustomer(
 }
 
 /**
- * Build a retailer id map from the picker-safe list, then fold in any
+ * Build a customer id map from the picker-safe list, then fold in any
  * already-assigned relations from page rows so historical/inactive labels
  * still resolve after the picker feed no longer includes them.
  */

@@ -47,8 +47,8 @@ export function PipelinePage() {
     const q = query.trim().toLowerCase()
     return opportunities.filter(
       (o) =>
-        (!q || textOf(o.name, customerName(o.retailer), relatedName(o.department), o.production_po_number, o.sales_order_number).includes(q)) &&
-        (!customerId || idOf(o.retailer) === customerId) &&
+        (!q || textOf(o.name, customerName(o.customer), relatedName(o.department), o.production_po_number, o.sales_order_number).includes(q)) &&
+        (!customerId || idOf(o.customer) === customerId) &&
         (!program || o.program_type === program) &&
         (!division || o.division === division),
     )
@@ -83,12 +83,12 @@ export function PipelinePage() {
       ),
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
       hideBelow: 'md',
-      sortValue: (o) => customerName(o.retailer),
-      filterValue: (o) => customerName(o.retailer),
-      cell: (o) => <CustomerRelationLogo value={o.retailer} customerById={customerById} size={24} variant="token-name" />,
+      sortValue: (o) => customerName(o.customer),
+      filterValue: (o) => customerName(o.customer),
+      cell: (o) => <CustomerRelationLogo value={o.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'stage',
@@ -278,7 +278,7 @@ function OppCard({ opp, onClick }: { opp: CrmOpportunity; onClick: () => void })
           ) : null}
         </div>
         <div className="mt-[7px] space-y-[3px] text-[11.5px] text-muted-foreground">
-          <div className="truncate">{customerName(opp.retailer)}</div>
+          <div className="truncate">{customerName(opp.customer)}</div>
           {relatedName(opp.department) !== '—' ? (
             <div className="truncate">{relatedName(opp.department)}</div>
           ) : null}

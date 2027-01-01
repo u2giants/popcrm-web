@@ -64,7 +64,7 @@ export function TasksPage() {
     const q = query.trim().toLowerCase()
     return tasks.filter((t) => {
       if (scope === 'open' && !isOpenTask(t.status)) return false
-      return !q || textOf(t.title, t.body, customerName(t.retailer), relatedName(t.opportunity), relatedName(t.assignee)).includes(q)
+      return !q || textOf(t.title, t.body, customerName(t.customer), relatedName(t.opportunity), relatedName(t.assignee)).includes(q)
     })
   }, [tasks, query, scope, customerName])
 

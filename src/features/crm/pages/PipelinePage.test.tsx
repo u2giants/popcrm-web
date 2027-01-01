@@ -15,11 +15,11 @@ vi.mock('@/features/crm/api')
 const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods' })
 const northwind = fakeCustomer({ id: 'c2', name: 'Northwind Shops' })
 const programs = [
-  fakeProgram({ id: 'o1', name: 'Harbor spring throws', retailer: harbor, division: 'HOME', program_type: 'SEASONAL' }),
-  fakeProgram({ id: 'o2', name: 'Harbor spring clocks', retailer: harbor, division: 'DECOR', program_type: 'SEASONAL' }),
-  fakeProgram({ id: 'o3', name: 'Harbor fall throws', retailer: harbor, division: 'HOME', program_type: 'SEASONAL' }),
-  fakeProgram({ id: 'o4', name: 'Harbor spring basics', retailer: harbor, division: 'HOME', program_type: 'EVERYDAY' }),
-  fakeProgram({ id: 'o5', name: 'Northwind spring throws', retailer: northwind, division: 'HOME', program_type: 'SEASONAL' }),
+  fakeProgram({ id: 'o1', name: 'Harbor spring throws', customer: harbor, division: 'HOME', program_type: 'SEASONAL' }),
+  fakeProgram({ id: 'o2', name: 'Harbor spring clocks', customer: harbor, division: 'DECOR', program_type: 'SEASONAL' }),
+  fakeProgram({ id: 'o3', name: 'Harbor fall throws', customer: harbor, division: 'HOME', program_type: 'SEASONAL' }),
+  fakeProgram({ id: 'o4', name: 'Harbor spring basics', customer: harbor, division: 'HOME', program_type: 'EVERYDAY' }),
+  fakeProgram({ id: 'o5', name: 'Northwind spring throws', customer: northwind, division: 'HOME', program_type: 'SEASONAL' }),
 ]
 
 async function pickFilter(placeholder: string, option: string) {

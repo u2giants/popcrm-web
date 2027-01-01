@@ -16,8 +16,8 @@ afterEach(() => {
 })
 
 it('round trips scoped dropdowns, validating pasted choices and stale or repeated contacts', async () => {
-  const contacts = [{ id: '1', name: 'Jo', retailer: { id: 'a', customer_status: 'ACTIVE_CUSTOMER' } }, { id: '2', name: 'Sam', retailer: { id: 'b', customer_status: 'POTENTIAL_CUSTOMER' } }, { id: '3', name: 'Unlinked' }, { id: '4', retailer: { id: 'c', customer_status: 'OTHER' } }, { id: '5', retailer: { id: 'a' } }] as CrmContact[]
-  const deps = [{ id: '3', name: 'Home', retailer: { id: 'a', name: 'Store' } }, { id: '4', name: 'Kids', retailer: 'b' }] as CrmDepartment[]
+  const contacts = [{ id: '1', name: 'Jo', customer: { id: 'a', customer_status: 'ACTIVE_CUSTOMER' } }, { id: '2', name: 'Sam', customer: { id: 'b', customer_status: 'POTENTIAL_CUSTOMER' } }, { id: '3', name: 'Unlinked' }, { id: '4', customer: { id: 'c', customer_status: 'OTHER' } }, { id: '5', customer: { id: 'a' } }] as CrmContact[]
+  const deps = [{ id: '3', name: 'Home', customer: { id: 'a', name: 'Store' } }, { id: '4', name: 'Kids', customer: 'b' }] as CrmDepartment[]
   const original = template(contacts, deps)
   await itemAt(original.worksheets, 0).protect('', { autoFilter: true })
   const book = new Workbook()
@@ -31,7 +31,7 @@ it('round trips scoped dropdowns, validating pasted choices and stale or repeate
   sheet.getCell('E2').value = 'Home'
   sheet.getCell('E3').value = 'Kids'
   expect(changes(book,contacts,deps)).toHaveLength(2)
-  expect(() => changes(book, [{ ...itemAt(contacts, 0), retailer: null }, itemAt(contacts, 1)], deps)).toThrow('ineligible')
+  expect(() => changes(book, [{ ...itemAt(contacts, 0), customer: null }, itemAt(contacts, 1)], deps)).toThrow('ineligible')
   sheet.getCell('F2').value = '4'
   expect(() => changes(book,contacts,deps)).toThrow('ineligible')
   sheet.getCell('F2').value = '1'
@@ -57,19 +57,19 @@ async function prepareImport() {
     job_title: null,
     scope: null,
     department: null,
-    retailer: customer('customer-one', 'Customer One', 'ACTIVE_CUSTOMER'),
+    customer: customer('customer-one', 'Customer One', 'ACTIVE_CUSTOMER'),
   }
   const secondContact = {
     ...contact,
     id: 'buyer-two',
     name: 'Buyer Two',
-    retailer: customer('customer-two', 'Customer Two', 'POTENTIAL_CUSTOMER'),
+    customer: customer('customer-two', 'Customer Two', 'POTENTIAL_CUSTOMER'),
   }
   const firstDepartment: CrmDepartment = {
-    id: 'department-one', name: 'Home', retailer: 'customer-one',
+    id: 'department-one', name: 'Home', customer: 'customer-one',
     active: true, category: null, division: null, primary_contact: null,
   }
-  const secondDepartment = { ...firstDepartment, id: 'department-two', name: 'Kids', retailer: 'customer-two' }
+  const secondDepartment = { ...firstDepartment, id: 'department-two', name: 'Kids', customer: 'customer-two' }
   const departments = [firstDepartment, secondDepartment]
   const current = new Map([[contact.id, contact], [secondContact.id, secondContact]])
   const book = template([...current.values()], departments)

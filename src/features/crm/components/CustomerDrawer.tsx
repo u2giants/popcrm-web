@@ -64,8 +64,8 @@ export function CustomerDrawer({ row, onClose }: { row: Customer | null; onClose
     return {
       // The scoped feed is already only this customer's contacts (#57).
       suggestedDomain: suggestDomainFromEmails(contacts.map((c) => c.email)),
-      depts: departments.filter((d) => idOf(d.retailer) === row.id),
-      opps: opportunities.filter((o) => idOf(o.retailer) === row.id),
+      depts: departments.filter((d) => idOf(d.customer) === row.id),
+      opps: opportunities.filter((o) => idOf(o.customer) === row.id),
     }
   }, [row, contacts, departments, opportunities])
 

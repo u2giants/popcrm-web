@@ -35,7 +35,7 @@ type Segment = 'customers' | 'triage' | 'dismissed' | 'all' | 'unsure'
 // Derive the linked customer's customer_status for segment filtering.
 // No linked customer → treat as triage (system unsure).
 function acctStatusOf(m: CrmMeetingNote): string {
-  const r = m.retailer
+  const r = m.customer
   if (!r || typeof r === 'string') return 'UNASSIGNED'
   return (r as Customer).customer_status || 'UNASSIGNED'
 }
@@ -59,7 +59,7 @@ export function MeetingsPage() {
     family: crmFamilies.meetings,
   })
   const customerById = useMemo(
-    () => buildCustomerById(customers, meetings.map((m) => (typeof m.retailer === 'object' ? m.retailer : null))),
+    () => buildCustomerById(customers, meetings.map((m) => (typeof m.customer === 'object' ? m.customer : null))),
     [customers, meetings],
   )
   const contactById = useMemo(() => new Map(contacts.map((b) => [b.id, b])), [contacts])
@@ -72,7 +72,7 @@ export function MeetingsPage() {
   // department so triage can still set one.
   const departmentOptionsFor = useMemo(
     () => (m: CrmMeetingNote): EditOption[] => {
-      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(m.retailer), departments)]
+      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(m.customer), departments)]
     },
     [departments],
   )
@@ -100,11 +100,11 @@ export function MeetingsPage() {
   )
 
   async function editCell(row: CrmMeetingNote, key: string, value: string, edit?: CellEditContext) {
-    if (key !== 'retailer' && key !== 'department' && key !== 'contact' && key !== 'source') return
+    if (key !== 'customer' && key !== 'department' && key !== 'contact' && key !== 'source') return
     let values: Partial<CrmMeetingNote> = { [key]: value || null }
     let display = values
-    if (key === 'retailer' || key === 'department') {
-      const change = key === 'retailer' ? changeCustomer(row, value, departments) : changeDepartment(row, value, departments)
+    if (key === 'customer' || key === 'department') {
+      const change = key === 'customer' ? changeCustomer(row, value, departments) : changeDepartment(row, value, departments)
       values = change
       display = changeForDisplay(change, customerById, departments)
     } else if (key === 'contact') {
@@ -139,7 +139,7 @@ export function MeetingsPage() {
       if (segment === 'customers' && (s === 'OTHER' || s === 'UNASSIGNED')) return false
       if (segment === 'triage' && s !== 'UNASSIGNED') return false
       if (segment === 'dismissed' && s !== 'OTHER') return false
-      if (q && !textOf(m.name, m.participants, m.summary, customerName(m.retailer), relatedName(m.contact)).includes(q)) return false
+      if (q && !textOf(m.name, m.participants, m.summary, customerName(m.customer), relatedName(m.contact)).includes(q)) return false
       return true
     })
   }, [meetings, query, segment, customerName])
@@ -169,14 +169,14 @@ export function MeetingsPage() {
       ),
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
       hideBelow: 'md',
-      sortValue: (m) => customerName(m.retailer),
-      filterValue: (m) => customerName(m.retailer),
-      editOptions: (m) => withCurrentCustomer(customerOptions, idOf(m.retailer), customerById),
-      editValue: (m) => idOf(m.retailer),
-      cell: (m) => <CustomerRelationLogo value={m.retailer} customerById={customerById} size={24} variant="token-name" />,
+      sortValue: (m) => customerName(m.customer),
+      filterValue: (m) => customerName(m.customer),
+      editOptions: (m) => withCurrentCustomer(customerOptions, idOf(m.customer), customerById),
+      editValue: (m) => idOf(m.customer),
+      cell: (m) => <CustomerRelationLogo value={m.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'contact',
