@@ -33,7 +33,7 @@ export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELED'] as cons
 
 // Imported legacy choices for retailer.customer_status / retailer.chain_type.
 // Order = display order.
-export const CUSTOMER_STATUSES = [
+export const CUSTOMER_STATUS_OPTIONS = [
   'ACTIVE_CUSTOMER',
   'POTENTIAL_CUSTOMER',
   'OTHER',

@@ -17,7 +17,7 @@ import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
 import { MergeCustomersDialog } from '@/features/crm/components/MergeCustomersDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { ChainBadge } from '@/features/crm/components/CrmStatusBadge'
-import { CHAIN_TYPES, CUSTOMER_STATUSES, customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
+import { CHAIN_TYPES, CUSTOMER_STATUS_OPTIONS, customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, formatDateTime, label, textOf } from '@/features/crm/format'
 import {
@@ -33,7 +33,7 @@ import { logError } from '@/lib/errors'
 import { cn } from '@/lib/utils'
 import type { CrmIngestedDomain, Retailer } from '@/lib/types'
 
-const STATUS_OPTIONS: EditOption[] = CUSTOMER_STATUSES.map((v) => ({ value: v, label: customerStatusLabel(v) }))
+const STATUS_OPTIONS: EditOption[] = CUSTOMER_STATUS_OPTIONS.map((v) => ({ value: v, label: customerStatusLabel(v) }))
 const CHAIN_OPTIONS: EditOption[] = CHAIN_TYPES.map((v) => ({ value: v, label: label(v) }))
 const DOMAIN_CLASSIFICATION_OPTIONS: EditOption[] = [
   { value: 'ACTIVE_CUSTOMER', label: 'Active Customer' },
