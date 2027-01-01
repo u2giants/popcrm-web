@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 import { createWorkerBoundaries, resolveSupabaseKeys, resolveUpstreamSettings } from './lib/worker-foundation.mjs'
 import { resolveScaledownMinConfidence } from './lib/scaledown-router.mjs'
@@ -86,6 +88,20 @@ export function createRuntime(env = process.env, overrides = {}, ctx = createRun
   // A fresh runtime must not serve a previous run's cached reference data.
   ctx.cache.reference.clear()
   return ctx
+}
+
+// The commit this code was built from. Dockerfile.worker bakes it into the
+// image; a run straight from a checkout has none and says so.
+export function workerCommit(env = process.env) {
+  return env.CRM_WORKER_COMMIT?.trim() || 'unknown'
+}
+
+export function loadEnvironmentFile(env = process.env) {
+  const file = env.CRM_WORKER_ENV_FILE || env.POPPIM_ENV_FILE
+  if (!file) return
+  for (const [key, value] of Object.entries(parseEnv(readFileSync(file, 'utf8')))) {
+    env[key] ??= value
+  }
 }
 
 export { upstreamFetch } from './lib/worker-foundation.mjs'
