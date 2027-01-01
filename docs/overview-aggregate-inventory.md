@@ -44,11 +44,11 @@ Baseline commit: `c379222`. Sources read:
 - `src/features/crm/api/overview.ts` (the seven fetchers)
 - `src/features/crm/constants.ts` (`needsRouting`, `isApprovalResolved`, `OPPORTUNITY_STAGES`)
 
-## 1. What happens today
+## 1. What ran at the baseline
 
-`useCrmStatsQuery` runs seven unbounded list fetches in parallel every 90 seconds,
-and both the sidebar and the Overview page compute every number in JavaScript from
-those full arrays.
+`useCrmStatsQuery` ran seven unbounded list fetches in parallel every 90 seconds.
+The sidebar and Overview page computed their numbers in JavaScript from those
+full arrays. The fetcher names below are from the baseline commit.
 
 | # | Fetcher | Contract called | Base table | Client-side row cap today |
 |---|---------|-----------------|------------|---------------------------|

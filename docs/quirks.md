@@ -100,7 +100,7 @@ You could load Customers → Triage from `api.crm_customer_list` rows where
 Actually:
 Email-domain noise lives in `crm.ingested_domain` and is exposed through
 `api.crm_ingested_domain_list`. Those rows are not customers and should
-use the `CrmIngestedDomain` frontend type, not `Retailer`. The Triage table shows
+use the `CrmIngestedDomain` frontend type, not `Customer`. The Triage table shows
 domain evidence and a promote action; it must not render customer-only inline
 status/chain edits or `CustomerDrawer`.
 
@@ -209,25 +209,41 @@ Evidence: docs/quirks.md
 <!-- kb-decision {"id":"popcrm-web.customer-tab-counts-match-rows-customer-tab-counts-must-equal-the-rows-the-tab-renders","kind":"incident","scope":"customer-tab-counts-match-rows","authority":"application","date":"2026-12-19","status":"settled","source":"docs/quirks.md#customer-tab-counts-must-equal-the-rows-the-tab-renders","terms":["customer tab counts match rows","Customer tab counts must equal the rows the tab renders"],"bindings":["docs/quirks.md"],"includes":["Compute Customers tab counts from the same dataset and filters rendered in the table; never infer customer_status from hub status."],"excludes":["Do not revert to all-or-nothing loading or conflate hub status with CRM customer_status."],"exception_to":[],"supersedes":[]} -->
 
 ### The legacy Buyer type covers all contacts
-<!-- kb-decision {"id":"popcrm-web.legacy-buyer-type","kind":"contract","scope":"crm-contact-type","authority":"application","date":"2026-12-17","status":"settled","source":"docs/quirks.md#the-legacy-buyer-type-covers-all-contacts","terms":["Buyer lists and department mapping","contact","Buyer","eligible buyer","buyer Excel","triage"],"bindings":["src/features/crm/contact.ts","src/features/crm/buyerEligibility.ts","src/features/crm/buyerExcel.ts","src/features/crm/buyerExcel.test.ts"],"includes":["Legacy Buyer describes every CRM contact, including triage","Buyer Excel uses the current company relationship at export and import"],"excludes":["A legacy type or job title as evidence of eligibility","A department choice that assigns a contact to another company"],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"popcrm-web.legacy-buyer-type","kind":"contract","scope":"crm-contact-type","authority":"application","date":"2026-12-17","status":"superseded","source":"docs/quirks.md#the-legacy-buyer-type-covers-all-contacts","terms":["Buyer lists and department mapping","contact","Buyer","eligible buyer","buyer Excel","triage"],"bindings":["src/features/crm/contact.ts","src/features/crm/buyerEligibility.ts","src/features/crm/buyerExcel.ts","src/features/crm/buyerExcel.test.ts"],"includes":["Legacy Buyer describes every CRM contact, including triage","Buyer Excel uses the current company relationship at export and import"],"excludes":["A legacy type or job title as evidence of eligibility","A department choice that assigns a contact to another company"],"exception_to":[],"supersedes":[]} -->
 
-Sales uses the Contacts worksheet to map eligible contacts to departments. The
-legacy [Buyer type](../src/features/crm/contact.ts) describes every CRM contact,
-including triage. Buyer Excel uses the [company rule for Contacts and departments](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#contacts-and-departments)
-on export and checks freshly loaded company relationships on import.
+The legacy type was replaced by [the current CRM record types](#crm-record-types-and-buyer-eligibility).
+
+### CRM record types and Buyer eligibility
+
+The [CRM model](../src/lib/types.ts) uses `Customer` for customer records and
+`CrmContact` for all contacts, including triage. Related records use the
+`customer` field, and departments use `primary_contact` for the primary contact.
+
+The [Buyer workbook](../src/features/crm/buyerExcel.ts) applies the
+[Contacts and departments rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/customers-contacts-and-organizations.md#contacts-and-departments)
+through [`isBuyer`](../src/features/crm/buyerEligibility.ts) on export and against
+freshly loaded relationships on import. `SALES_CUSTOMER_STATUSES` contains the
+two eligible statuses, `ACTIVE_CUSTOMER` and `POTENTIAL_CUSTOMER`.
+[`CUSTOMER_STATUS_OPTIONS`](../src/features/crm/constants.ts)
+supplies the full Customers page picker, including `OTHER` and `UNASSIGNED`.
 
 The [original workbook](https://github.com/u2giants/popcrm-web/commit/cb76889f) exported
 general contacts and could assign a company to an unlinked contact through
 the department choice. [The correction](https://github.com/u2giants/popcrm-web/commit/df745470)
 added the buyer-population checks at both workbook boundaries.
 
-The [buyer workbook test](../src/features/crm/buyerExcel.test.ts) checks the rows
-exported, an eligibility change between export and import, and a pasted
-department from another company. After confirmation, the importer checks each
+The [Buyer workbook test](../src/features/crm/buyerExcel.test.ts) includes contacts
+at both eligible statuses and excludes unlinked contacts and contacts with
+`OTHER` or missing status. It also checks an eligibility change between export
+and import and a pasted department from another company. After confirmation, the importer checks each
 contact's current eligibility, company and previous department before its
 write. The tests cover an eligibility change during confirmation and between
 row writes. The server write is a separate operation, so eligibility changes
 after the last read still need a server-side guard.
+
+Evidence: src/features/crm/buyerExcel.test.ts
+
+<!-- kb-decision {"id":"popcrm-web.crm-contact-type-crm-record-types-and-buyer-eligibility","kind":"incident","scope":"crm-contact-type","authority":"application","date":"2026-12-31","status":"settled","source":"docs/quirks.md#crm-record-types-and-buyer-eligibility","terms":["CrmContact","Customer","Buyer Excel","isBuyer","SALES_CUSTOMER_STATUSES","CUSTOMER_STATUS_OPTIONS"],"bindings":[],"includes":["Customer names customer records and CrmContact names all contacts, including triage. Buyer Excel uses isBuyer and SALES_CUSTOMER_STATUSES at export and import. CUSTOMER_STATUS_OPTIONS supplies all four statuses in the Customers page picker."],"excludes":[],"exception_to":[],"supersedes":["popcrm-web.legacy-buyer-type"]} -->
 
 ### Contacts page customer segmentation and customer edit choices
 
@@ -250,7 +266,7 @@ plus `OTHER` ("Not a Customer") customers so users can classify contacts without
 showing every customer in the system.
 
 Likewise the Department dropdown is row-aware (`departmentOptionsFor`): it filters
-`crm_department` by the row's selected customer (`idOf(d.retailer) === accountId`),
+`crm_department` by the row's selected customer (`idOf(d.customer) === accountId`),
 matching the pattern in `EmailDrawer`. With no customer selected it falls back to
 all departments. Changing a row's customer also clears any department that no
 longer belongs to the new customer. Choosing a department fills in a missing
@@ -263,7 +279,7 @@ chosen customer.
 
 What changed:
 On 2026-06-23, the Contacts page and Data Admin contact cleanup were updated to
-send the current customer (`retailer`) whenever editing relationship-owned fields
+send the current customer (`customer`) whenever editing relationship-owned fields
 such as `department`, `contact_type`, or `scope`. Migration
 `20260623024500_crm_update_contact_clear_relationship_fields.sql` updates
 `api.crm_update_contact` with explicit `p_clear_*` flags so the UI can clear

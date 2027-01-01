@@ -355,7 +355,7 @@ CRM pages live in `src/features/crm/pages/`. The router loads Settings from
 | `AppPage` | Page wrapper with scroll container; `listBar` slot for the top toolbar |
 | `ListBar` | One-row page header: title · count · optional inline segments · spacer · search · filters · actions; `extra` remains a deliberate second row |
 | `DataTable` | Sortable table with column visibility, resize (visible separator), reorder, and optional `groupBy` row group headers. Per-column tools in the header: a persistent filter icon → checkbox **value popover** (set filter), and a quick-**search box with value autocomplete**. Optional inline editing: columns with `editOptions` render click-to-edit dropdowns and a spreadsheet **drag-to-copy** fill handle; `editOptions` may be a static array or row-aware function. Edits persist via the `onCellEdit` prop. With `selectable`, the table renders its own checkbox column (shift-click selects a range in rendered order, header box selects every filtered row) plus a **bulk bar**: pick any editable column and one value, and Apply writes it to every selected row through `onCellEdit`, skipping rows already on that value. `selectionActions` adds caller-specific buttons to that bar (e.g. Customers' Merge). `onVisibleRowsChange` reports the rendered row order (post filter/sort, all pages). Columns with `opensDetail` are the only detail-drawer triggers once any column opts in. Popovers/autocomplete use fixed positioning to escape `overflow:hidden` |
-| `CustomerLogo` | Brand logo: compact tokens prefer the stored `logo_url` and fall back to logo.dev keyed on `retailer.domain` (token `VITE_LOGODEV_TOKEN`); full-width logos always use `logo_url`. `logo_url` can be a CRM manual override or the PLM-imported logo, falling back to `NameAvatar` initials when no usable image exists |
+| `CustomerLogo` | Brand logo: compact tokens prefer the stored `logo_url` and fall back to logo.dev keyed on `customer.domain` (token `VITE_LOGODEV_TOKEN`); full-width logos always use `logo_url`. `logo_url` can be a CRM manual override or the PLM-imported logo, falling back to `NameAvatar` initials when no usable image exists |
 | `DetailDrawer` | Side-sheet shell used by all record drawers |
 | `ConfirmDeleteDialog` | Deletion confirmation used by CRM and admin |
 | `MetricCard` | KPI tile with icon, value, label, optional tone/color, onClick |
@@ -458,7 +458,7 @@ Twenty's `company` table has **no logo/avatar/image column** — Twenty rendered
 logos live from each company's domain via its `twenty-favicon` service. There was
 nothing to migrate from Twenty. Compact token logos prefer the stored
 `logo_url` when one exists (an upload is an explicit human override) and
-otherwise come from `img.logo.dev` keyed on `retailer.domain` (token
+otherwise come from `img.logo.dev` keyed on `customer.domain` (token
 `VITE_LOGODEV_TOKEN`); a stored logo is `object-fit: contain` inside the round
 mark so wordmarks are not cropped. Until 2026-08-26 the round mark ignored
 `logo_url` entirely, so brands logo.dev does not know (Ross / `ros.com`) kept
