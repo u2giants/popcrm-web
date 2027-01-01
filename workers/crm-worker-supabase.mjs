@@ -46,13 +46,10 @@ import { messageText } from './lib/message-text.mjs'
 import { resolveSharedDomainCustomer } from './lib/shared-domain-routing.mjs'
 import {
   createUserScopedSupabaseClient,
-  createWorkerBoundaries,
   extractAddresses,
   normalizeFirefliesWebhookPayload,
   fetchWithPolicy,
   resolveHttpBodyLimits,
-  resolveSupabaseKeys,
-  resolveUpstreamSettings,
   respondToOpportunityChatRequest,
   PROVIDER_RULES_UNAVAILABLE,
   mayReroute,
@@ -62,38 +59,34 @@ import {
   SCALEDOWN_URL,
   buildScaledownRoutingRequest,
   pickScaledownRetailer,
-  resolveScaledownMinConfidence,
   retailerOptions,
 } from './lib/scaledown-router.mjs'
 import { decideMeeting, loadMeetingRule, saveMissingMeetings } from './lib/meeting-rule.mjs'
 import { createMeetingDecisions, MEETING_DECISION_MAX_BODY_BYTES, MEETING_DECISIONS_PATH } from './lib/meeting-decisions.mjs'
 import { judgeMeeting, rememberedJudgment } from './lib/meeting-relevance.mjs'
-import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
-import { createProviderRegistry, reportProviderFailure } from './lib/provider-registry.mjs'
+import { reportProviderFailure } from './lib/provider-registry.mjs'
 import { bareModelId, endpointChain, isCreditExhausted, routesFromRpc, targetFor } from './lib/ai-route.mjs'
 import { errorFields, log, logCrash, setLogJob } from './lib/log.mjs'
 import { extractOrderNumbers } from './lib/order-patterns.mjs'
 import { isStoredOutlookMessage, outlookIdentity } from './lib/outlook-identity.mjs'
 import { anthropicBatchClient, openAiBatchClient, runSummaryBatchCycle } from './lib/summary-batch.mjs'
 
+import { createRuntime, createRuntimeState } from './runtime.mjs'
+
+export { createGraphCursorStore } from './runtime.mjs'
+
+const activeRuntime = createRuntimeState()
 let SUPABASE_URL
-/** @type {ReturnType<typeof resolveSupabaseKeys>} */
-let supabaseKeys
+let supabaseKeys = activeRuntime.supabaseKeys
 let sb
 let crm
 let core
-/** @type {ReturnType<typeof createSharedAiConfigReader>} */
-let sharedAiConfig
-/** @type {ReturnType<typeof createProviderRegistry>} */
-let providerRegistry
-let sharedAiRefreshTimer
-/** @type {ReturnType<typeof resolveHttpBodyLimits>} */
-let httpBodyLimits
-/** @type {ReturnType<typeof resolveUpstreamSettings>} */
-let upstreamSettings
+let sharedAiConfig = activeRuntime.ai.config
+let providerRegistry = activeRuntime.ai.providerRegistry
+let upstreamSettings = activeRuntime.settings.upstream
 let scaledownMinConfidence
-let runtimeEnv = process.env
-let boundaries = createWorkerBoundaries()
+let runtimeEnv = activeRuntime.env
+let boundaries = activeRuntime.boundaries
 let sharedRoutingDomains
 
 // The commit this code was built from. Dockerfile.worker bakes it into the
@@ -112,47 +105,15 @@ export function loadEnvironmentFile(env = process.env) {
 
 /** @param {Record<string, any>} [overrides] test doubles for the client and the boundaries */
 export function initializeRuntime(env = process.env, overrides = {}) {
-  // `supabaseClient` swaps the real client for an injected one (tests); every
-  // other override feeds the boundaries object as before.
-  const { supabaseClient, routingSharedDomains = SHARED_ROUTING_DOMAINS, ...boundaryOverrides } = overrides
-  runtimeEnv = env
-  sharedRoutingDomains = routingSharedDomains
-  SUPABASE_URL = env.SUPABASE_URL
-  supabaseKeys = resolveSupabaseKeys(env)
-  boundaries = createWorkerBoundaries(boundaryOverrides)
-  sb = supabaseClient || createClient(SUPABASE_URL, supabaseKeys.serverKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
-  crm = (table) => sb.schema('crm').from(table)
-  core = (table) => sb.schema('core').from(table)
-  if (sharedAiRefreshTimer) {
-    clearInterval(sharedAiRefreshTimer)
-    sharedAiRefreshTimer = null
+  try {
+    createRuntime(env, overrides, activeRuntime)
+  } finally {
+    ({
+      env: runtimeEnv, supabaseUrl: SUPABASE_URL, supabaseKeys, sb, crm, core, boundaries, sharedRoutingDomains,
+      settings: { upstream: upstreamSettings, scaledownMinConfidence },
+      ai: { config: sharedAiConfig, providerRegistry },
+    } = activeRuntime)
   }
-  sharedAiConfig = createSharedAiConfigReader({
-    getSecret: () => runtimeEnv.AI_KEY_ENCRYPTION_SECRET || '',
-    loadRpc: async (slug) => {
-      const schemaApi = sb?.schema?.('core')
-      if (typeof schemaApi?.rpc !== 'function') return null
-      const { data, error } = await schemaApi.rpc('get_app_ai_runtime_config', { p_app_slug: slug })
-      if (error) throw new Error(error.message)
-      return data
-    },
-  })
-  let imageOrigin = null
-  try { imageOrigin = new URL(SUPABASE_URL).origin } catch { /* Image fetching stays disabled without a configured origin. */ }
-  providerRegistry = createProviderRegistry({ fetchImpl: boundaries.fetch, imageOrigin })
-  sharedAiRefreshTimer = setInterval(() => {
-    void sharedAiConfig.refresh()
-  }, SHARED_AI_REFRESH_MS)
-  sharedAiRefreshTimer.unref?.()
-  upstreamSettings = resolveUpstreamSettings(env)
-  scaledownMinConfidence = resolveScaledownMinConfidence(env.SCALEDOWN_ROUTING_MIN_CONFIDENCE)
-  if (!boundaryOverrides.graphCursorStore) {
-    boundaries.graphCursorStore = createGraphCursorStore(sb)
-  }
-  // A fresh runtime must not serve a previous run's cached reference data.
-  referenceCache.clear()
 }
 
 /**
@@ -217,7 +178,7 @@ async function fetchAllRows(buildQuery, { keyColumn = 'id', pageSize = ROW_PAGE_
 // dominate its runtime. Cache them briefly: long enough to make a batch run
 // cheap, short enough that live ingest still picks up an edit made minutes ago.
 const REFERENCE_TTL_MS = 60_000
-const referenceCache = new Map()
+const referenceCache = activeRuntime.cache.reference
 
 // A shared lookup table could not be read. Every message is matched against
 // these tables, so this is never one message's own failure: a batch run stops.
@@ -252,7 +213,6 @@ const GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
 const LOGIN_BASE = 'https://login.microsoftonline.com'
 const OUTLOOK_PAGE_SIZE = 50
 const GRAPH_HOST = 'graph.microsoft.com'
-const OUTLOOK_CURSOR_PURPOSE = 'microsoft-graph-mail-delta'
 const OUTLOOK_CURSOR_CONCURRENCY_RETRY_MAX = 2
 // A message is retried on later ingest runs up to this many attempts before it
 // is quarantined (recorded and skipped) so the cursor can advance.
@@ -275,9 +235,6 @@ const MODEL_VALUE_MAP = {
   GEMINI_3_1_FLASH_LITE: 'google/gemini-3.1-flash-lite-preview', GEMINI_3_1_FLASH_IMAGE: 'google/gemini-3.1-flash-image-preview',
   GEMINI_2_FLASH: 'google/gemini-2.0-flash-001', CLAUDE_SONNET_4_6: 'anthropic/claude-sonnet-4-6', CLAUDE_HAIKU_4_5: 'anthropic/claude-haiku-4-5',
 }
-// This identifies domains needing extra evidence. Customer identities come
-// from Customer Master Data, never from a name fragment in source code.
-const SHARED_ROUTING_DOMAINS = ['ros.com']
 const COMPANY_NAME_STOPWORDS = new Set([
   'corp', 'inc', 'llc', 'ltd', 'company', 'group', 'holdings', 'enterprises', 'international',
   'global', 'national', 'american', 'retail', 'wholesale', 'trading', 'stores', 'store', 'brands',
@@ -643,15 +600,13 @@ async function normalizeRoute(route) {
   return out
 }
 
-let scaledownKeyMissingLogged = false
-
 // Picks a retailer with ScaleDown when the deterministic rules found none.
 // Returns a retailer id or null; below-cutoff answers are discarded.
 async function scaledownRetailerFallback({ subject, bodyText, addresses }) {
   const scaledownKey = (sharedAiConfig ? await sharedAiConfig.getKey('scaledown').catch(() => null) : null) || runtimeEnv.SCALEDOWN_API_KEY?.trim()
   if (!scaledownKey) {
-    if (!scaledownKeyMissingLogged) log('warn', 'email_ai_routing_disabled', { reason: 'SCALEDOWN_API_KEY is not set' })
-    scaledownKeyMissingLogged = true
+    if (!activeRuntime.ai.scaledownKeyMissingLogged) log('warn', 'email_ai_routing_disabled', { reason: 'SCALEDOWN_API_KEY is not set' })
+    activeRuntime.ai.scaledownKeyMissingLogged = true
     return null
   }
   const retailers = [...await activeCustomers()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
@@ -696,21 +651,20 @@ export function chatCompletionTarget(model, env = runtimeEnv, routes = new Map()
 }
 
 const MODEL_ROUTES_TTL_MS = 10 * 60 * 1000
-let modelRoutesCache = { at: 0, routes: new Map() }
 
 async function centralModelRoutes() {
-  if (Date.now() - modelRoutesCache.at < MODEL_ROUTES_TTL_MS) return modelRoutesCache.routes
+  if (Date.now() - activeRuntime.ai.modelRoutes.at < MODEL_ROUTES_TTL_MS) return activeRuntime.ai.modelRoutes.routes
   try {
     const schemaApi = sb?.schema?.('core')
-    if (typeof schemaApi?.rpc !== 'function') return modelRoutesCache.routes
+    if (typeof schemaApi?.rpc !== 'function') return activeRuntime.ai.modelRoutes.routes
     const { data, error } = await schemaApi.rpc('get_ai_model_routes', { p_app_slug: 'popcrm' })
     if (error) throw new Error(error.message)
-    modelRoutesCache = { at: Date.now(), routes: routesFromRpc(data) }
+    activeRuntime.ai.modelRoutes = { at: Date.now(), routes: routesFromRpc(data) }
   } catch (error) {
     log('warn', 'ai_routes_unavailable', { ...errorFields(error), kept: 'last routes' })
-    modelRoutesCache = { ...modelRoutesCache, at: Date.now() - MODEL_ROUTES_TTL_MS + 60_000 }
+    activeRuntime.ai.modelRoutes = { ...activeRuntime.ai.modelRoutes, at: Date.now() - MODEL_ROUTES_TTL_MS + 60_000 }
   }
-  return modelRoutesCache.routes
+  return activeRuntime.ai.modelRoutes.routes
 }
 
 /**
@@ -1058,33 +1012,6 @@ export function resolveOutlookDeltaSettings(env) {
     throw new Error('OUTLOOK_DELTA_EXPIRED_RESYNC_MAX must be an integer from 0 through 3')
   }
   return { maxExpiredTokenResyncs: value === undefined ? 1 : Number(value) }
-}
-
-function cursorRpcResult(result, operation) {
-  if (!result?.error) return result?.data
-  /** @type {Error & { code?: string }} */
-  const error = new Error(`Outlook cursor ${operation} failed`)
-  error.code = result.error.code
-  throw error
-}
-
-export function createGraphCursorStore(client) {
-  return {
-    load: async (cursorKey) => cursorRpcResult(
-      await client.schema('crm').rpc('load_worker_delta_cursor', { p_cursor_key: cursorKey }),
-      'load',
-    ),
-    save: async ({ cursorKey, mailbox, deltaLink, expectedVersion }) => cursorRpcResult(
-      await client.schema('crm').rpc('save_worker_delta_cursor', {
-        p_cursor_key: cursorKey,
-        p_purpose: OUTLOOK_CURSOR_PURPOSE,
-        p_owner_identity: mailbox,
-        p_delta_link: deltaLink,
-        p_expected_version: expectedVersion,
-      }),
-      'save',
-    ),
-  }
 }
 
 export function validateGraphDeltaLink(value) {
@@ -2217,7 +2144,7 @@ export async function verifyDatabaseHealth(query = () => (
 }
 
 export function createWorkerHttpHandler({
-  bodyLimits = /** @type {ReturnType<typeof resolveHttpBodyLimits>} */ (httpBodyLimits),
+  bodyLimits = /** @type {ReturnType<typeof resolveHttpBodyLimits>} */ (activeRuntime.settings.httpBodyLimits),
   readBody = boundaries.readJsonBody,
   validateSignature = isValidFirefliesSignature,
   verifyToken = verifySupabaseUser,
@@ -2417,7 +2344,7 @@ export function installShutdownHandlers({ server, inFlight, proc = process, dead
 async function firefliesServer() {
   const { createServer } = await import('node:http')
   const port = Number(runtimeEnv.PORT || 8787)
-  httpBodyLimits = resolveHttpBodyLimits(runtimeEnv)
+  activeRuntime.settings.httpBodyLimits = resolveHttpBodyLimits(runtimeEnv)
   const inFlight = new Set()
   const trackWork = (work) => {
     inFlight.add(work)
