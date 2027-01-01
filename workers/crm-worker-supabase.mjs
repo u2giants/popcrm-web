@@ -30,7 +30,6 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { parseEnv } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
-import WebSocket from 'ws'
 import {
   CONTACT_SYNC_NOISE_DOMAINS,
   INTERNAL_DOMAIN,
@@ -123,8 +122,6 @@ export function initializeRuntime(env = process.env, overrides = {}) {
   boundaries = createWorkerBoundaries(boundaryOverrides)
   sb = supabaseClient || createClient(SUPABASE_URL, supabaseKeys.serverKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    // The library asks for the browser's socket type; `ws` works but is typed differently.
-    realtime: { transport: /** @type {any} */ (WebSocket) },
   })
   crm = (table) => sb.schema('crm').from(table)
   core = (table) => sb.schema('core').from(table)
@@ -2202,7 +2199,6 @@ async function resolveCrmProfile(token) {
     url: SUPABASE_URL,
     publishableKey: supabaseKeys.publishableKey,
     token,
-    realtimeTransport: WebSocket,
   })
   return boundaries.resolveCrmProfile(userClient)
 }

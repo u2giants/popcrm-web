@@ -1,3 +1,4 @@
+import { createClient } from '@supabase/supabase-js'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createUserScopedSupabaseClient,
@@ -8,24 +9,21 @@ import {
 const opportunityId = '11111111-1111-4111-8111-111111111111'
 
 describe('user-scoped Supabase client', () => {
-  it('uses the publishable key for user requests, with injected WebSocket transport and caller authorization', () => {
-    const createClient = vi.fn(() => ({ client: true }))
-    class TestWebSocket {}
+  it('uses the publishable key, caller authorization, and the built-in WebSocket', () => {
+    const createSupabaseClient = vi.fn(createClient)
     const client = createUserScopedSupabaseClient({
-      createClient,
+      createClient: createSupabaseClient,
       url: 'https://example.supabase.co',
       publishableKey: 'sb_publishable_test-only',
       token: 'caller-jwt',
-      realtimeTransport: TestWebSocket,
     })
-    expect(client).toEqual({ client: true })
-    expect(createClient).toHaveBeenCalledWith(
+    expect(client.realtime.transport).toBe(globalThis.WebSocket)
+    expect(createSupabaseClient).toHaveBeenCalledWith(
       'https://example.supabase.co',
       'sb_publishable_test-only',
       {
         auth: { persistSession: false, autoRefreshToken: false },
         global: { headers: { Authorization: 'Bearer caller-jwt' } },
-        realtime: { transport: TestWebSocket },
       },
     )
   })
