@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { createWorkerBoundaries, fetchWithPolicy, resolveSupabaseKeys, resolveUpstreamSettings } from './lib/worker-foundation.mjs'
+import { createWorkerBoundaries, resolveSupabaseKeys, resolveUpstreamSettings } from './lib/worker-foundation.mjs'
 import { resolveScaledownMinConfidence } from './lib/scaledown-router.mjs'
 import { createSharedAiConfigReader, SHARED_AI_REFRESH_MS } from './lib/shared-ai-config.mjs'
 import { createProviderRegistry } from './lib/provider-registry.mjs'
@@ -115,21 +115,4 @@ export function createGraphCursorStore(client) {
   }
 }
 
-/**
- * @param {WorkerRuntime} ctx
- * @param {string} operation
- * @param {string} url
- * @param {RequestInit} init
- * @param {{ timeoutMs?: number, retryTransient?: boolean }} [options]
- */
-export function upstreamFetch(ctx, operation, url, init, { timeoutMs, retryTransient = false } = {}) {
-  return fetchWithPolicy(ctx.fetch, url, init, {
-    operation,
-    timeoutMs,
-    retryTransient,
-    maxAttempts: retryTransient ? ctx.settings.upstream.UPSTREAM_MAX_ATTEMPTS : 1,
-    baseDelayMs: ctx.settings.upstream.UPSTREAM_RETRY_BASE_DELAY_MS,
-    maxDelayMs: ctx.settings.upstream.UPSTREAM_RETRY_MAX_DELAY_MS,
-    retryWaitBudgetMs: ctx.settings.upstream.UPSTREAM_RETRY_WAIT_BUDGET_MS,
-  })
-}
+export { upstreamFetch } from './lib/worker-foundation.mjs'
