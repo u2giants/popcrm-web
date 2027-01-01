@@ -3,7 +3,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 import type { CustomerMergePreview } from '@/features/crm/api'
 
 const previews = [
@@ -42,7 +42,7 @@ const record = (id: string, name: string, domain: string | null = null) => ({
   display_name: name,
   domain,
   customer_status: null,
-}) as Retailer
+}) as Customer
 
 const selection = [
   record('customer-a', 'Alpha', 'alpha.example'),

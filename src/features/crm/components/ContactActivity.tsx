@@ -30,7 +30,7 @@ export function ContactActivity({ email, meetings }: { email: string | null; mee
                   {e.subject || '(no subject)'}
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {relatedName(e.retailer)}
+                  {relatedName(e.customer)}
                 </div>
               </li>
             ))}

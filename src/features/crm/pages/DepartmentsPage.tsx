@@ -20,7 +20,7 @@ import { StatusBadge } from '@/components/app/StatusBadge'
 import { listData, useCustomerPickerQuery, useDepartmentsQuery, useAllContactsQuery, useUpdateDepartmentMutation, useCreateDepartmentMutation,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
-import { buildRetailerById, customerEditOptions } from '@/features/crm/customerOptions'
+import { buildCustomerById, customerEditOptions } from '@/features/crm/customerOptions'
 import { logError } from '@/lib/errors'
 import type { CrmDepartment } from '@/lib/types'
 
@@ -30,9 +30,9 @@ const IMPORT_CONCURRENCY = 6
 export function DepartmentsPage() {
   const customerName = useCustomerDisplayName()
   const departmentsQuery = useDepartmentsQuery(-1)
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const departments = listData(departmentsQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const contacts = listData(useAllContactsQuery(-1).data)
   const updateDepartment = useUpdateDepartmentMutation()
   const createDepartment = useCreateDepartmentMutation()
@@ -44,27 +44,28 @@ export function DepartmentsPage() {
     list: departmentsQuery,
     family: crmFamilies.departments,
   })
-  const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
-  const customerOptions = useMemo<EditOption[]>(() => customerEditOptions(retailers), [retailers])
+  const customerById = useMemo(() => buildCustomerById(customers), [customers])
+  const customerOptions = useMemo<EditOption[]>(() => customerEditOptions(customers), [customers])
   const categoryOptions = useMemo<EditOption[]>(() => distinctEditOptions(departments.map((d) => d.category)), [departments])
   const divisionOptions = useMemo<EditOption[]>(() => distinctEditOptions(departments.map((d) => d.division)), [departments])
 
   function contactOptionsFor(row: CrmDepartment): EditOption[] {
-    const customerId = idOf(row.retailer)
+    const customerId = idOf(row.customer)
     return [
       { value: '', label: 'Unassigned' },
       ...contacts
-        .filter((buyer) => idOf(buyer.retailer) === customerId)
-        .map((buyer) => ({ value: buyer.id, label: buyer.name || buyer.email || 'Unnamed contact' }))
+        .filter((contact) => idOf(contact.customer) === customerId)
+        .map((contact) => ({ value: contact.id, label: contact.name || contact.email || 'Unnamed contact' }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     ]
   }
 
   async function editCell(row: CrmDepartment, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'customer' && key !== 'primary_contact' && key !== 'category' && key !== 'division') return
     const values: Partial<CrmDepartment> = { [key]: value || null }
-    if (key === 'retailer') {
-      const currentContact = contacts.find((buyer) => buyer.id === idOf(row.primary_buyer))
-      if (currentContact && idOf(currentContact.retailer) !== value) values.primary_buyer = null
+    if (key === 'customer') {
+      const currentContact = contacts.find((contact) => contact.id === idOf(row.primary_contact))
+      if (currentContact && idOf(currentContact.customer) !== value) values.primary_contact = null
     }
     try {
       await updateDepartment.mutateAsync({ id: row.id, values })
@@ -80,8 +81,8 @@ export function DepartmentsPage() {
     try {
       const plan = planDepartmentImport(
         await file.text(),
-        retailers.map((r) => ({ id: r.id, name: r.name, display_name: r.display_name })),
-        departments.map((d) => ({ customerId: idOf(d.retailer) || null, name: d.name })),
+        customers.map((r) => ({ id: r.id, name: r.name, display_name: r.display_name })),
+        departments.map((d) => ({ customerId: idOf(d.customer) || null, name: d.name })),
       )
       // One bad row must not discard the rest: create every department
       // independently and report what actually happened (#58). Only a few are
@@ -89,7 +90,7 @@ export function DepartmentsPage() {
       const result = await runBatch(() => writeRows(
         plan.toCreate,
         async (item) => {
-          await createDepartment.mutateAsync({ name: item.name, retailer: item.customerId, active: true })
+          await createDepartment.mutateAsync({ name: item.name, customer: item.customerId, active: true })
         },
         { concurrency: IMPORT_CONCURRENCY },
       ))
@@ -128,10 +129,10 @@ export function DepartmentsPage() {
       .filter(
         (d) =>
           !q ||
-          textOf(d.name, d.category, d.division, customerName(d.retailer), relatedName(d.primary_buyer)).includes(q),
+          textOf(d.name, d.category, d.division, customerName(d.customer), relatedName(d.primary_contact)).includes(q),
       )
       .sort((a, b) => {
-        const customer = customerName(a.retailer).localeCompare(customerName(b.retailer))
+        const customer = customerName(a.customer).localeCompare(customerName(b.customer))
         if (customer) return customer
         return (a.name || '').localeCompare(b.name || '')
       })
@@ -139,13 +140,13 @@ export function DepartmentsPage() {
 
   const columns: Column<CrmDepartment>[] = [
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
-      sortValue: (d) => customerName(d.retailer),
-      filterValue: (d) => customerName(d.retailer),
+      sortValue: (d) => customerName(d.customer),
+      filterValue: (d) => customerName(d.customer),
       editOptions: customerOptions,
-      editValue: (d) => idOf(d.retailer),
-      cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      editValue: (d) => idOf(d.customer),
+      cell: (d) => <CustomerRelationLogo value={d.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       // Not editable here: an editable cell opens its editor instead of the
@@ -159,14 +160,14 @@ export function DepartmentsPage() {
       cell: (d) => <span className="font-[500] text-foreground">{d.name || 'Untitled department'}</span>,
     },
     {
-      key: 'primary_buyer',
+      key: 'primary_contact',
       header: 'Primary contact',
       hideBelow: 'lg',
-      sortValue: (d) => relatedName(d.primary_buyer),
-      filterValue: (d) => relatedName(d.primary_buyer),
+      sortValue: (d) => relatedName(d.primary_contact),
+      filterValue: (d) => relatedName(d.primary_contact),
       editOptions: contactOptionsFor,
-      editValue: (d) => idOf(d.primary_buyer),
-      cell: (d) => <RelationLabel value={d.primary_buyer} />,
+      editValue: (d) => idOf(d.primary_contact),
+      cell: (d) => <RelationLabel value={d.primary_contact} />,
     },
     {
       key: 'category',
@@ -207,7 +208,7 @@ export function DepartmentsPage() {
           actions={canEdit ? (
             <>
               <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f) }} />
-              <Button variant="outline" size="sm" disabled={importing || departmentsQuery.isPending || retailersQuery.isPending} onClick={() => fileInput.current?.click()}>
+              <Button variant="outline" size="sm" disabled={importing || departmentsQuery.isPending || customersQuery.isPending} onClick={() => fileInput.current?.click()}>
                 <Upload className="size-4" /> {importing ? 'Importing…' : 'Import CSV'}
               </Button>
             </>
@@ -229,11 +230,11 @@ export function DepartmentsPage() {
           runBulk={runBatch}
           selectable={canEdit}
           loading={departmentsQuery.isPending}
-          groupBy={(d) => customerName(d.retailer)}
+          groupBy={(d) => customerName(d.customer)}
           emptyIcon={<Building2 className="size-5" />}
           emptyTitle="No departments match"
           emptyDescription="Adjust your search or column filters."
-          initialSort={{ key: 'retailer', dir: 'asc' }}
+          initialSort={{ key: 'customer', dir: 'asc' }}
         />
       )}
       <DepartmentDrawer row={selected} departments={departments} onClose={() => select(null)} />

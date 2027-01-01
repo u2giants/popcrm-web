@@ -9,8 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CrmContact } from '@/features/crm/contact'
-import type { CrmEmailMessage } from '@/lib/types'
+import type { CrmContact, CrmEmailMessage } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
 type Row = Record<string, unknown>
@@ -82,7 +81,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
 function openEmail(sender: string | null) {
   const row = {
     id: 'e1', subject: 'Samples', sender, recipients: null, received_at: null, routing_status: 'UNROUTED',
-    routing_method: 'MANUAL', body_preview: null, retailer: null, department: null, opportunity: null,
+    routing_method: 'MANUAL', body_preview: null, customer: null, department: null, opportunity: null,
   } as unknown as CrmEmailMessage
   render(<EmailDrawer row={row} onClose={vi.fn()} />, { wrapper: wrapper() })
 }

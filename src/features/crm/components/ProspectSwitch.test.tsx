@@ -6,7 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
 const { mutateAsync, toast } = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
@@ -38,7 +38,7 @@ const prospect = {
   domain: 'walgreens.com',
   status: 'inactive',
   customer_status: 'POTENTIAL_CUSTOMER',
-} as unknown as Retailer
+} as unknown as Customer
 
 afterEach(() => {
   cleanup()
@@ -68,7 +68,7 @@ describe('ProspectSwitch', () => {
   })
 
   it.each(['active', 'archived', 'deleted'])('offers no switch while the status is %s', (status) => {
-    render(<CustomerDrawer row={{ ...prospect, status } as unknown as Retailer} onClose={() => {}} />)
+    render(<CustomerDrawer row={{ ...prospect, status } as unknown as Customer} onClose={() => {}} />)
     expect(screen.queryByRole('button', { name: /^Switch o/ })).toBeNull()
   })
 })

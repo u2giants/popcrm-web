@@ -11,7 +11,7 @@ const CRM = ['crm'] as const
 
 export const crmFamilies = {
   opportunities: [...CRM, 'opportunities'],
-  retailers: [...CRM, 'retailers'],
+  customers: [...CRM, 'customers'],
   customerSegment: [...CRM, 'customerSegment'],
   customerSegmentCounts: [...CRM, 'customerSegmentCounts'],
   customerCounts: [...CRM, 'customerCounts'],
@@ -62,7 +62,7 @@ export const crmKeys = {
   overviewPendingApprovals: (limit = 6) => [...crmFamilies.overviewPendingApprovals, { limit }] as const,
   fireflies: () => crmFamilies.fireflies,
   opportunities: (limit = -1) => [...crmFamilies.opportunities, { limit }] as const,
-  retailers: (limit = -1) => [...crmFamilies.retailers, { limit }] as const,
+  customers: (limit = -1) => [...crmFamilies.customers, { limit }] as const,
   customerSegment: (segment: CustomerSegment, limit = -1) => [...crmFamilies.customerSegment, segment, { limit }] as const,
   customerSegmentCounts: () => crmFamilies.customerSegmentCounts,
   // One aggregate call for the CustomersPage count columns (#57).

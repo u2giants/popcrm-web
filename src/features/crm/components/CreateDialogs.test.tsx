@@ -21,7 +21,7 @@ vi.mock('@/features/crm/queries', () => ({
     ],
   })),
   useDepartmentsQuery: vi.fn(() => ({
-    data: [{ id: 'dept-1', name: 'Boys', retailer: { id: 'cust-1', name: 'Acme' } }],
+    data: [{ id: 'dept-1', name: 'Boys', customer: { id: 'cust-1', name: 'Acme' } }],
   })),
   useAllContactsQuery: vi.fn(() => ({ data: [] })),
   useContactsForCustomerQuery: vi.fn(() => ({ data: undefined })),

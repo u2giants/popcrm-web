@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -31,14 +30,14 @@ import {
   useCustomerDisplayName,
 } from '@/features/crm/queries'
 import { describeError, errorCode, logError } from '@/lib/errors'
-import type { CrmDepartment } from '@/lib/types'
+import type { CrmContact, CrmDepartment } from '@/lib/types'
 
-function contactSearchText(contact: CrmContact, customerName: (value: CrmContact['retailer']) => string) {
+function contactSearchText(contact: CrmContact, customerName: (value: CrmContact['customer']) => string) {
   return [
     contact.name,
     contact.email,
     contact.job_title,
-    customerName(contact.retailer),
+    customerName(contact.customer),
     relatedName(contact.department),
   ].filter(Boolean).join(' ').toLowerCase()
 }
@@ -65,7 +64,7 @@ export function TriagePage() {
   const queue = useMemo(() => {
     const q = query.trim().toLowerCase()
     return contacts
-      .filter((contact) => idOf(contact.retailer) && !idOf(contact.department))
+      .filter((contact) => idOf(contact.customer) && !idOf(contact.department))
       .filter((contact) => !completed.has(contact.id))
       .filter((contact) => !q || contactSearchText(contact, customerName).includes(q))
       // CrmContact.name is typed string but the api view can return null for a
@@ -75,11 +74,11 @@ export function TriagePage() {
 
   const activeIndex = Math.min(currentIndex, Math.max(0, queue.length - 1))
   const current = queue[activeIndex] ?? null
-  const currentCustomerId = idOf(current?.retailer)
+  const currentCustomerId = idOf(current?.customer)
   const currentSkipped = current ? skipped.has(current.id) : false
 
   const scopedDepartments = useMemo(
-    () => departments.filter((department) => idOf(department.retailer) === currentCustomerId),
+    () => departments.filter((department) => idOf(department.customer) === currentCustomerId),
     [currentCustomerId, departments],
   )
 
@@ -103,7 +102,7 @@ export function TriagePage() {
     }
 
     const department = departments.find((item) => item.id === nextDepartmentId)
-    if (!department || idOf(department.retailer) !== currentCustomerId) {
+    if (!department || idOf(department.customer) !== currentCustomerId) {
       toast.error('Choose a department from this contact\'s company')
       return
     }
@@ -111,7 +110,7 @@ export function TriagePage() {
     try {
       await updateContact.mutateAsync({
         id: current.id,
-        values: { retailer: currentCustomerId, department: department.id },
+        values: { customer: currentCustomerId, department: department.id },
       })
       markCurrentDone(current.id)
       toast.success('Contact routed to department')
@@ -137,7 +136,7 @@ export function TriagePage() {
     // as an unexplained "Could not create department".
     const existing = departments.find(
       (item) =>
-        idOf(item.retailer) === currentCustomerId &&
+        idOf(item.customer) === currentCustomerId &&
         (item.name ?? '').trim().toLowerCase() === name.toLowerCase(),
     )
 
@@ -148,7 +147,7 @@ export function TriagePage() {
       } else {
         const department = await createDepartment.mutateAsync({
           name,
-          retailer: currentCustomerId,
+          customer: currentCustomerId,
           active: true,
         } as Partial<CrmDepartment>)
         departmentId = department.id
@@ -160,7 +159,7 @@ export function TriagePage() {
         logError('TriagePage.createDepartment', error)
         const refreshed = listData((await departmentsQuery.refetch()).data).find(
           (item) =>
-            idOf(item.retailer) === currentCustomerId &&
+            idOf(item.customer) === currentCustomerId &&
             (item.name ?? '').trim().toLowerCase() === name.toLowerCase(),
         )
         if (!refreshed) {
@@ -179,7 +178,7 @@ export function TriagePage() {
     try {
       await updateContact.mutateAsync({
         id: contactId,
-        values: { retailer: currentCustomerId, department: departmentId },
+        values: { customer: currentCustomerId, department: departmentId },
       })
     } catch (error) {
       toast.error('Department is ready, but the contact was not routed', {
@@ -298,7 +297,7 @@ export function TriagePage() {
                     <Building2 className="size-3.5" />
                     Company
                   </div>
-                  <CustomerRelationLogo value={current.retailer} size={24} variant="token-name" />
+                  <CustomerRelationLogo value={current.customer} size={24} variant="token-name" />
                 </div>
 
                 <div className="mt-4 space-y-2">

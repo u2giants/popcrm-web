@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 import { useMemo } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
@@ -53,10 +52,10 @@ import {
   fetchOverviewRecentMeetings,
   fetchOverviewRecentUnrouted,
   fetchCustomerPickerList,
-  fetchRetailers,
+  fetchCustomers,
   fetchTasks,
   setOpportunityStage,
-  setRetailerLogo,
+  setCustomerLogo,
   updateApprovalThread,
   updateContact,
   fetchDefunctContacts,
@@ -68,7 +67,7 @@ import {
   updateMeetingNote,
   updateNote,
   setProspectEnabled,
-  updateRetailer,
+  updateCustomer,
   createCustomer,
   fetchContactsByDomain,
   fetchContactsByEmail,
@@ -92,6 +91,7 @@ import { optimisticUpdate } from './optimisticUpdate'
 import { refreshAfter, refreshAfterContacts, refreshEverything, showInContactLists } from './cacheMap'
 import { crmFamilies, crmKeys } from './queryKeys'
 import type {
+  CrmContact,
   CrmDepartment,
   CrmEmailMessage,
   CrmEmailSuggestion,
@@ -102,7 +102,7 @@ import type {
   CrmNote,
   CrmOpportunity,
   CrmTask,
-  Retailer,
+  Customer,
 } from '@/lib/types'
 
 export { crmKeys }
@@ -150,8 +150,8 @@ export function useOpportunitiesQuery(limit = -1) {
   return useQuery({ queryKey: crmKeys.opportunities(limit), queryFn: () => fetchOpportunities(limit), ...crmQueryDefaults })
 }
 
-export function useRetailersQuery(limit = -1) {
-  return useQuery({ queryKey: crmKeys.retailers(limit), queryFn: () => fetchRetailers(limit), ...crmQueryDefaults, staleTime: 2 * 60_000 })
+export function useCustomersQuery(limit = -1) {
+  return useQuery({ queryKey: crmKeys.customers(limit), queryFn: () => fetchCustomers(limit), ...crmQueryDefaults, staleTime: 2 * 60_000 })
 }
 
 /**
@@ -563,10 +563,10 @@ export function useSetProspectEnabledMutation() {
 export function useUpdateCustomerMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: Partial<Retailer> }) => updateRetailer(id, values),
+    mutationFn: ({ id, values }: { id: string; values: Partial<Customer> }) => updateCustomer(id, values),
     onMutate: async ({ id, values }) => {
-      const undoCustomer = await optimisticUpdate<Retailer>(
-        queryClient, [crmFamilies.retailers, crmFamilies.customerSegment], id, values,
+      const undoCustomer = await optimisticUpdate<Customer>(
+        queryClient, [crmFamilies.customers, crmFamilies.customerSegment], id, values,
       )
       if (typeof values.domain !== 'string') return undoCustomer
       const undoBrand = await optimisticUpdate<CustomerBrand>(
@@ -583,9 +583,9 @@ export function useUpdateCustomerMutation() {
 export function useSetCustomerLogoMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, logoUrl }: { id: string; logoUrl: string | null }) => setRetailerLogo(id, logoUrl),
-    onMutate: ({ id, logoUrl }) => optimisticUpdate<Retailer | CustomerBrand>(queryClient, [
-      crmFamilies.retailers, crmFamilies.customerSegment, crmFamilies.customerBrands,
+    mutationFn: ({ id, logoUrl }: { id: string; logoUrl: string | null }) => setCustomerLogo(id, logoUrl),
+    onMutate: ({ id, logoUrl }) => optimisticUpdate<Customer | CustomerBrand>(queryClient, [
+      crmFamilies.customers, crmFamilies.customerSegment, crmFamilies.customerBrands,
     ], id, { logo_url: logoUrl }),
     onError: (_error, _vars, undo) => undo?.(),
     onSettled: () => refreshAfter(queryClient, 'customer'),
@@ -765,7 +765,7 @@ export function useUpdateDepartmentMutation() {
     mutationFn: ({ id, values }: {
       id: string
       values: Partial<CrmDepartment>
-      display?: Pick<CrmDepartment, 'retailer' | 'primary_buyer'>
+      display?: Pick<CrmDepartment, 'customer' | 'primary_contact'>
     }) => updateDepartment(id, values),
     onMutate: ({ id, values, display }) => display
       ? optimisticUpdate<CrmDepartment>(queryClient, [crmFamilies.departments], id, { ...values, ...display })

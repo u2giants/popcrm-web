@@ -1,4 +1,4 @@
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { isBuyer } from '../buyerEligibility'
 import { BuyerExcelActions } from '../components/BuyerExcelActions'
 import { useMemo, useState } from 'react'
@@ -20,7 +20,7 @@ import { ContactDrawer } from '@/features/crm/components/ContactDrawer'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, idOf, relatedName, textOf } from '@/features/crm/format'
-import { buildRetailerById, withCurrentCustomer } from '@/features/crm/customerOptions'
+import { buildCustomerById, withCurrentCustomer } from '@/features/crm/customerOptions'
 import { contactTitleOptions } from '@/features/crm/contactTitles'
 import { isSelectableCustomer } from '@/features/crm/customerStatus'
 import { NameAvatar } from '@/components/app/NameAvatar'
@@ -55,48 +55,48 @@ export function ContactsPage() {
   const segmentQuery = useContactSegmentQuery(activeSegment, -1, segment !== 'all')
   const allContactsQuery = useAllContactsQuery(-1, segment === 'all')
   const countsQuery = useContactSegmentCountsQuery()
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const updateContactMutation = useUpdateContactMutation()
   const activeContactsQuery = segment === 'all' ? allContactsQuery : segmentQuery
   const contacts = listData(activeContactsQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const departments = listData(departmentsQuery.data)
   const [selected, select, link] = useRecordSelection<CrmContact>('contact', contacts, {
     list: activeContactsQuery,
     family: crmFamilies.ingestedContacts,
     fetchById: fetchContactById,
   })
-  const retailerById = useMemo(
-    () => buildRetailerById(retailers, contacts.map((b) => (typeof b.retailer === 'object' ? b.retailer : null))),
-    [retailers, contacts],
+  const customerById = useMemo(
+    () => buildCustomerById(customers, contacts.map((b) => (typeof b.customer === 'object' ? b.customer : null))),
+    [customers, contacts],
   )
   const customerOptions = useMemo<EditOption[]>(
     () => [
       { value: '', label: 'Unassigned' },
-      ...retailers
+      ...customers
         .filter((r) => isSelectableCustomer(r.status))
         .map((r) => ({ value: r.id, label: customerLabel(r) })),
     ],
-    [retailers],
+    [customers],
   )
   // Triage rows also offer reviewed not-a-customer companies (hub status is
   // inactive for those, so they need an explicit carve-out) for classification.
   const triageCustomerOptions = useMemo<EditOption[]>(
     () => [
       { value: '', label: 'Unassigned' },
-      ...retailers
+      ...customers
         .filter((r) => isSelectableCustomer(r.status) || r.customer_status === 'OTHER')
         .map((r) => ({
           value: r.id,
           label: r.customer_status === 'OTHER' ? `${customerLabel(r)} (Not a customer)` : customerLabel(r),
         })),
     ],
-    [retailers],
+    [customers],
   )
   const departmentOptionsFor = useMemo(
     () => (b: CrmContact): EditOption[] => {
-      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(b.retailer), departments)]
+      return [{ value: '', label: 'Unassigned' }, ...departmentOptions(idOf(b.customer), departments)]
     },
     [departments],
   )
@@ -106,18 +106,19 @@ export function ContactsPage() {
   )
 
   async function editCell(row: CrmContact, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'customer' && key !== 'department' && key !== 'job_title') return
     let values: Partial<CrmContact> = { [key]: value || null }
     let display = values
-    if (key === 'retailer') {
+    if (key === 'customer') {
       const change = changeCustomer(row, value, departments)
       values = change
-      display = changeForDisplay(change, retailerById, departments)
+      display = changeForDisplay(change, customerById, departments)
     } else if (key === 'department') {
       const change = changeDepartment(row, value, departments)
       // A contact's department is stored per customer, so its customer is always
       // sent with it (docs/quirks.md, "Contact relationship edits").
-      values = { retailer: row.retailer, ...change }
-      display = changeForDisplay(change, retailerById, departments)
+      values = { customer: row.customer, ...change }
+      display = changeForDisplay(change, customerById, departments)
     }
     try {
       await updateContactMutation.mutateAsync({ id: row.id, values, display })
@@ -139,7 +140,7 @@ export function ContactsPage() {
     const q = query.trim().toLowerCase()
     return contacts.filter((b) => {
       if (hideDefunct && defunct[b.id]) return false
-      if (q && !textOf(b.name, b.email, b.job_title, customerName(b.retailer), relatedName(b.department)).includes(q)) return false
+      if (q && !textOf(b.name, b.email, b.job_title, customerName(b.customer), relatedName(b.department)).includes(q)) return false
       return true
     })
   }, [contacts, query, customerName, hideDefunct, defunct])
@@ -195,13 +196,13 @@ export function ContactsPage() {
         cell: (b) => <span className="text-muted-foreground">{b.job_title || '—'}</span>,
       },
       {
-        key: 'retailer',
+        key: 'customer',
         header: 'Customer',
-        sortValue: (b) => customerName(b.retailer),
-        filterValue: (b) => customerName(b.retailer),
-        editOptions: (b) => withCurrentCustomer(isBuyer(b) ? customerOptions : triageCustomerOptions, idOf(b.retailer), retailerById),
-        editValue: (b) => idOf(b.retailer),
-        cell: (b) => <CustomerRelationLogo value={b.retailer} customerById={retailerById} size={24} variant="token-name" />,
+        sortValue: (b) => customerName(b.customer),
+        filterValue: (b) => customerName(b.customer),
+        editOptions: (b) => withCurrentCustomer(isBuyer(b) ? customerOptions : triageCustomerOptions, idOf(b.customer), customerById),
+        editValue: (b) => idOf(b.customer),
+        cell: (b) => <CustomerRelationLogo value={b.customer} customerById={customerById} size={24} variant="token-name" />,
       },
       {
         key: 'department',
@@ -214,7 +215,7 @@ export function ContactsPage() {
         cell: (b) => <span className="text-muted-foreground">{relatedName(b.department)}</span>,
       },
     ],
-    [defunct, customerName, titleOptions, customerOptions, triageCustomerOptions, departmentOptionsFor, retailerById],
+    [defunct, customerName, titleOptions, customerOptions, triageCustomerOptions, departmentOptionsFor, customerById],
   )
 
   return (
@@ -276,7 +277,7 @@ export function ContactsPage() {
           onCellEdit={canEdit ? editCell : undefined}
           runBulk={runBatch}
           selectable={canEdit}
-          loading={activeContactsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending}
+          loading={activeContactsQuery.isPending || customersQuery.isPending || departmentsQuery.isPending}
           emptyIcon={<Contact className="size-5" />}
           emptyTitle={segment === 'triage' ? 'Triage queue is clear' : 'No contacts match'}
           emptyDescription={

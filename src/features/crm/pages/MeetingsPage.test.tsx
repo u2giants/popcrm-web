@@ -1,4 +1,3 @@
-import type { CrmContact } from '@/features/crm/contact'
 /**
  * @vitest-environment happy-dom
  *
@@ -11,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import type { CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, CrmMeetingNote, Customer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
 import { itemAt } from '@/test/itemAt'
 
@@ -21,7 +20,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 // The drawer is not under test here; nulling it keeps the mock surface small.
 vi.mock('@/features/crm/components/MeetingDrawer', () => ({ MeetingDrawer: () => null }))
 
-const acme: Retailer = {
+const acme: Customer = {
   id: 'c1',
   name: 'Acme',
   display_name: null,
@@ -32,11 +31,11 @@ const acme: Retailer = {
   chain_type: null,
   routing_aliases: null,
 }
-const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
+const globex: Customer = { ...acme, id: 'c2', name: 'Globex' }
 
 const departments: CrmDepartment[] = [
-  { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: acme, primary_buyer: null },
-  { id: 'd2', name: 'Media', category: null, division: null, active: true, retailer: globex, primary_buyer: null },
+  { id: 'd1', name: 'Buying', category: null, division: null, active: true, customer: acme, primary_contact: null },
+  { id: 'd2', name: 'Media', category: null, division: null, active: true, customer: globex, primary_contact: null },
 ]
 
 const meetings: CrmMeetingNote[] = [
@@ -49,14 +48,14 @@ const meetings: CrmMeetingNote[] = [
     action_items: null,
     source: null,
     fireflies_transcript_id: null,
-    retailer: acme,
+    customer: acme,
     department: itemAt(departments, 0),
     contact: null,
   },
 ]
 
-const buyers: CrmContact[] = []
-let contactsQuery: { data?: CrmContact[]; isPending: boolean; isError?: boolean } = { data: buyers, isPending: false }
+const contacts: CrmContact[] = []
+let contactsQuery: { data?: CrmContact[]; isPending: boolean; isError?: boolean } = { data: contacts, isPending: false }
 
 // Only the save call is faked, so the real hook shows and undoes the edit (#113).
 const mutateAsync = vi.fn<(edit: { id: string; values: Partial<CrmMeetingNote> }) => Promise<void>>()
@@ -100,7 +99,7 @@ function openCellEditor(rowText: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  contactsQuery = { data: buyers, isPending: false }
+  contactsQuery = { data: contacts, isPending: false }
   itemAt(meetings, 0).contact = null
 })
 
@@ -122,11 +121,11 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
     openCellEditor('Acme') // the customer cell of the row
     fireEvent.click(screen.getByRole('button', { name: 'Globex' }))
     await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { retailer: 'c2', department: null } }),
+      expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { customer: 'c2', department: null } }),
     )
     const row = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
     expect(row?.department).toBeNull()
-    expect((row?.retailer as Retailer).id).toBe('c2')
+    expect((row?.customer as Customer).id).toBe('c2')
   })
 
   it('restores the department when the customer change fails to save', async () => {
@@ -136,14 +135,14 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Globex' }))
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Could not save change', expect.anything()))
     const row = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
-    expect((row?.retailer as Retailer).id).toBe('c1')
+    expect((row?.customer as Customer).id).toBe('c1')
     expect((row?.department as CrmDepartment).id).toBe('d1')
   })
 })
 
 describe('Meetings fill in a missing customer (issue #116)', () => {
   const original = { ...meetings[0] }
-  beforeEach(() => Object.assign(itemAt(meetings, 0), { retailer: null, department: null }))
+  beforeEach(() => Object.assign(itemAt(meetings, 0), { customer: null, department: null }))
   afterEach(() => Object.assign(itemAt(meetings, 0), original))
 
   it("choosing a department fills in the meeting's customer", async () => {
@@ -156,10 +155,10 @@ describe('Meetings fill in a missing customer (issue #116)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Media' }))
 
     await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { department: 'd2', retailer: 'c2' } }),
+      expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { department: 'd2', customer: 'c2' } }),
     )
     const shown = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
-    expect((shown?.retailer as Retailer).name).toBe('Globex')
+    expect((shown?.customer as Customer).name).toBe('Globex')
     expect((shown?.department as CrmDepartment).name).toBe('Media')
   })
 })

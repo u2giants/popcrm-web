@@ -13,7 +13,7 @@ import { DepartmentInUseError, departmentUseSummary } from '@/features/crm/api'
 import { ConfirmDeleteDialog } from '@/components/app/ConfirmDeleteDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { idOf, label, relatedName } from '@/features/crm/format'
-import { buildRetailerById, customerPickerOptions } from '@/features/crm/customerOptions'
+import { buildCustomerById, customerPickerOptions } from '@/features/crm/customerOptions'
 import {
   listData,
   useAllContactsQuery,
@@ -29,8 +29,8 @@ import type { CrmDepartment } from '@/lib/types'
 interface DepartmentForm {
   id: string
   name: string
-  retailer: string
-  primary_buyer: string
+  customer: string
+  primary_contact: string
   category: string
   division: string
 }
@@ -39,8 +39,8 @@ function departmentForm(row?: CrmDepartment): DepartmentForm {
   return {
     id: row?.id ?? '',
     name: row?.name ?? '',
-    retailer: idOf(row?.retailer),
-    primary_buyer: idOf(row?.primary_buyer),
+    customer: idOf(row?.customer),
+    primary_contact: idOf(row?.primary_contact),
     category: row?.category ?? '',
     division: row?.division ?? '',
   }
@@ -55,23 +55,23 @@ export function DepartmentsTab({ active }: { active: boolean }) {
   const deleteDepartmentMutation = useDeleteDepartmentMutation()
   const busy = createDepartment.isPending || updateDepartment.isPending || deleteDepartmentMutation.isPending
   const departmentsQuery = useDepartmentsQuery(-1)
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   // Loading the directory or switching straight to another tool needs no contact list.
-  const loadContacts = active && (contactPickerUsed || !!departmentDraft.primary_buyer)
+  const loadContacts = active && (contactPickerUsed || !!departmentDraft.primary_contact)
   const contactsQuery = useAllContactsQuery(-1, loadContacts)
   const contacts = listData(contactsQuery.data)
   const departments = listData(departmentsQuery.data)
-  const retailers = listData(retailersQuery.data)
-  const loading = departmentsQuery.isPending || retailersQuery.isPending
+  const customers = listData(customersQuery.data)
+  const loading = departmentsQuery.isPending || customersQuery.isPending
   const selectedDepartment = departments.find((d) => d.id === departmentDraft.id)
 
-  const retailerOptions = useMemo<ComboOption[]>(
-    () => customerPickerOptions(retailers, departmentDraft.retailer, (r) => (r.customer_status ? label(r.customer_status) : undefined)),
-    [retailers, departmentDraft.retailer],
+  const customerOptions = useMemo<ComboOption[]>(
+    () => customerPickerOptions(customers, departmentDraft.customer, (r) => (r.customer_status ? label(r.customer_status) : undefined)),
+    [customers, departmentDraft.customer],
   )
-  const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
-  const customerName = useMemo(() => (value: CrmDepartment['retailer']) =>
-    relatedName(retailerById.get(idOf(value)) ?? value), [retailerById])
+  const customerById = useMemo(() => buildCustomerById(customers), [customers])
+  const customerName = useMemo(() => (value: CrmDepartment['customer']) =>
+    relatedName(customerById.get(idOf(value)) ?? value), [customerById])
 
   // A department's primary contact must belong to its customer: once the form
   // names a customer, the contact picker only offers that customer's contacts
@@ -79,9 +79,9 @@ export function DepartmentsTab({ active }: { active: boolean }) {
   const contactOptions = useMemo<ComboOption[]>(
     () =>
       contacts
-        .filter((b) => !departmentDraft.retailer || idOf(b.retailer) === departmentDraft.retailer)
-        .map((b) => ({ value: b.id, label: b.name, hint: customerName(b.retailer) })),
-    [contacts, customerName, departmentDraft.retailer],
+        .filter((b) => !departmentDraft.customer || idOf(b.customer) === departmentDraft.customer)
+        .map((b) => ({ value: b.id, label: b.name, hint: customerName(b.customer) })),
+    [contacts, customerName, departmentDraft.customer],
   )
   const departmentColumns = useMemo<Column<CrmDepartment>[]>(() => [
     {
@@ -93,19 +93,19 @@ export function DepartmentsTab({ active }: { active: boolean }) {
       cell: (d) => <span className="font-medium text-foreground">{d.name || 'Untitled department'}</span>,
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
-      sortValue: (d) => customerName(d.retailer),
-      filterValue: (d) => customerName(d.retailer),
-      cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      sortValue: (d) => customerName(d.customer),
+      filterValue: (d) => customerName(d.customer),
+      cell: (d) => <CustomerRelationLogo value={d.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
-      key: 'primary_buyer',
+      key: 'primary_contact',
       header: 'Primary contact',
       hideBelow: 'lg',
-      sortValue: (d) => relatedName(d.primary_buyer),
-      filterValue: (d) => relatedName(d.primary_buyer),
-      cell: (d) => <span className="text-muted-foreground">{relatedName(d.primary_buyer)}</span>,
+      sortValue: (d) => relatedName(d.primary_contact),
+      filterValue: (d) => relatedName(d.primary_contact),
+      cell: (d) => <span className="text-muted-foreground">{relatedName(d.primary_contact)}</span>,
     },
     {
       key: 'division',
@@ -115,7 +115,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
       filterValue: (d) => label(d.division),
       cell: (d) => d.division ? <Badge variant="outline">{label(d.division)}</Badge> : '—',
     },
-  ], [customerName, retailerById])
+  ], [customerName, customerById])
 
   function editDepartment(row: CrmDepartment) {
     setDepartmentDraft(departmentForm(row))
@@ -129,8 +129,8 @@ export function DepartmentsTab({ active }: { active: boolean }) {
     }
     const values = {
       name,
-      retailer: departmentDraft.retailer || null,
-      primary_buyer: departmentDraft.primary_buyer || null,
+      customer: departmentDraft.customer || null,
+      primary_contact: departmentDraft.primary_contact || null,
       category: departmentDraft.category.trim() || null,
       division: departmentDraft.division.trim() || null,
       active: selectedDepartment?.active ?? true,
@@ -138,8 +138,8 @@ export function DepartmentsTab({ active }: { active: boolean }) {
     try {
       if (departmentDraft.id) {
         const display = {
-          retailer: retailerById.get(departmentDraft.retailer) ?? values.retailer,
-          primary_buyer: contacts.find((contact) => contact.id === departmentDraft.primary_buyer) ?? values.primary_buyer,
+          customer: customerById.get(departmentDraft.customer) ?? values.customer,
+          primary_contact: contacts.find((contact) => contact.id === departmentDraft.primary_contact) ?? values.primary_contact,
         }
         await updateDepartment.mutateAsync({ id: departmentDraft.id, values, display })
         toast.success('Department updated')
@@ -171,10 +171,10 @@ export function DepartmentsTab({ active }: { active: boolean }) {
     }
   }
 
-  if (departmentsQuery.isError || retailersQuery.isError || (loadContacts && contactsQuery.isError)) {
+  if (departmentsQuery.isError || customersQuery.isError || (loadContacts && contactsQuery.isError)) {
     return <ErrorState onRetry={() => {
       if (departmentsQuery.isError) void departmentsQuery.refetch()
-      if (retailersQuery.isError) void retailersQuery.refetch()
+      if (customersQuery.isError) void customersQuery.refetch()
       if (loadContacts && contactsQuery.isError) void contactsQuery.refetch()
     }} />
   }
@@ -195,7 +195,7 @@ export function DepartmentsTab({ active }: { active: boolean }) {
           emptyIcon={<Database className="size-5" />}
           emptyTitle="No departments yet"
           emptyDescription="Add departments here and they will appear in customer-dependent dropdowns."
-          initialSort={{ key: 'retailer', dir: 'asc' }}
+          initialSort={{ key: 'customer', dir: 'asc' }}
         />
       </section>
 
@@ -216,15 +216,15 @@ export function DepartmentsTab({ active }: { active: boolean }) {
           <div className="grid gap-1.5">
             <Label>Customer</Label>
             <Combobox
-              options={retailerOptions}
-              value={departmentDraft.retailer}
+              options={customerOptions}
+              value={departmentDraft.customer}
               onChange={(v) =>
                 setDepartmentDraft((d) => {
                   // Changing the customer drops a primary contact that
                   // no longer belongs to it (DepartmentsPage pattern).
-                  const currentContact = contacts.find((b) => b.id === d.primary_buyer)
-                  const buyerBelongs = !v || idOf(currentContact?.retailer) === v
-                  return buyerBelongs ? { ...d, retailer: v } : { ...d, retailer: v, primary_buyer: '' }
+                  const currentContact = contacts.find((b) => b.id === d.primary_contact)
+                  const contactBelongs = !v || idOf(currentContact?.customer) === v
+                  return contactBelongs ? { ...d, customer: v } : { ...d, customer: v, primary_contact: '' }
                 })
               }
               placeholder="Select customer"
@@ -238,8 +238,8 @@ export function DepartmentsTab({ active }: { active: boolean }) {
             <Label>Primary Contact</Label>
             <Combobox
               options={contactOptions}
-              value={departmentDraft.primary_buyer}
-              onChange={(v) => setDepartmentDraft((d) => ({ ...d, primary_buyer: v }))}
+              value={departmentDraft.primary_contact}
+              onChange={(v) => setDepartmentDraft((d) => ({ ...d, primary_contact: v }))}
               placeholder="Select contact"
               emptyText={loadContacts && contactsQuery.isPending ? "Loading…" : undefined}
             />

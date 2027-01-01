@@ -5,9 +5,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const rpc = vi.fn()
+const from = vi.fn()
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: { schema: () => ({ rpc }) },
+  supabase: { schema: () => ({ rpc, from }) },
 }))
 
 const api = await import('./api')
@@ -15,7 +16,7 @@ const api = await import('./api')
 const PAGE_ROW = {
   id: 'e1',
   subject: 'Spring order',
-  sender: 'buyer@acme.example',
+  sender: 'contact@acme.example',
   recipients: 'sales@pop.example',
   received_at: '2026-01-02T03:04:05Z',
   routing_status: 'ROUTED',
@@ -41,6 +42,7 @@ function resolveRpc(page: unknown[], total: unknown) {
 
 beforeEach(() => {
   rpc.mockReset()
+  from.mockReset()
 })
 
 describe('fetchEmailsFor filter contract (#40)', () => {
@@ -67,18 +69,18 @@ describe('fetchEmailsFor filter contract (#40)', () => {
   it('requests by bare sender address', async () => {
     resolveRpc([], 0)
 
-    await api.fetchEmailsFor({ sender: 'buyer@acme.example' }, 6)
+    await api.fetchEmailsFor({ sender: 'contact@acme.example' }, 6)
 
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_page', {
       p_company_id: undefined,
-      p_sender: 'buyer@acme.example',
+      p_sender: 'contact@acme.example',
       p_opportunity_id: undefined,
       p_limit: 6,
       p_offset: 0,
     })
     expect(rpc).toHaveBeenCalledWith('crm_emails_for_count', {
       p_company_id: undefined,
-      p_sender: 'buyer@acme.example',
+      p_sender: 'contact@acme.example',
       p_opportunity_id: undefined,
     })
   })
@@ -111,8 +113,8 @@ describe('fetchEmailsFor filter contract (#40)', () => {
     expect(rows[0]).toMatchObject({
       id: 'e1',
       subject: 'Spring order',
-      sender: 'buyer@acme.example',
-      retailer: { id: 'c1', name: 'Acme' },
+      sender: 'contact@acme.example',
+      customer: { id: 'c1', name: 'Acme' },
       opportunity: { id: 'o1', name: 'Program', stage: 'BUYER_REVIEW' },
     })
   })
@@ -133,7 +135,7 @@ describe('fetchEmailsFor filter contract (#40)', () => {
 
   it('throws when more than one filter is given', async () => {
     await expect(
-      api.fetchEmailsFor({ companyId: 'c1', sender: 'buyer@acme.example' }, 50),
+      api.fetchEmailsFor({ companyId: 'c1', sender: 'contact@acme.example' }, 50),
     ).rejects.toThrow('exactly one of companyId, sender, opportunityId')
     expect(rpc).not.toHaveBeenCalled()
   })
@@ -147,4 +149,18 @@ describe('fetchEmailsFor filter contract (#40)', () => {
 
     await expect(api.fetchEmailsFor({ companyId: 'c1' }, 50)).rejects.toMatchObject({ code: '42501' })
   })
+})
+
+it('clears the customer on an email', async () => {
+  const select = vi.fn().mockResolvedValue({ data: [{ id: 'e1' }], error: null })
+  const eq = vi.fn().mockReturnValue({ select })
+  const update = vi.fn().mockReturnValue({ eq })
+  from.mockReturnValue({ update })
+
+  await api.updateEmailMessage('e1', { customer: null })
+
+  expect(from).toHaveBeenCalledExactlyOnceWith('email_message')
+  expect(update).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ company_id: null }))
+  expect(eq).toHaveBeenCalledExactlyOnceWith('id', 'e1')
+  expect(select).toHaveBeenCalledExactlyOnceWith('id')
 })

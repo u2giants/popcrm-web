@@ -10,20 +10,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CustomerBrand } from '@/features/crm/api'
 import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE } from '@/features/crm/logoRules'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
 vi.mock('sonner', () => ({ toast: toasts }))
 
 const api = vi.hoisted(() => ({
-  setRetailerLogo: vi.fn(),
-  updateRetailer: vi.fn(),
-  uploadRetailerLogo: vi.fn(),
+  setCustomerLogo: vi.fn(),
+  updateCustomer: vi.fn(),
+  uploadCustomerLogo: vi.fn(),
 }))
 vi.mock('@/features/crm/api', () => api)
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
-let pickerRows: Retailer[] = []
+let pickerRows: Customer[] = []
 let brandRows: CustomerBrand[] = []
 
 function queryStub<T>(data: T) {
@@ -45,7 +45,7 @@ const { crmKeys } = await import('@/features/crm/queries')
 function renderPage() {
   const client = new QueryClient()
   client.setQueryData(crmKeys.customerBrands(), brandRows)
-  client.setQueryData(crmKeys.retailers(-1), pickerRows)
+  client.setQueryData(crmKeys.customers(-1), pickerRows)
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   return { ...render(<QueryClientProvider client={client}><DataAdminPage /></QueryClientProvider>), client, invalidate }
 }
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-function pickerCustomer(overrides: Partial<Retailer> & { id: string; name: string }): Retailer {
+function pickerCustomer(overrides: Partial<Customer> & { id: string; name: string }): Customer {
   return {
     display_name: null,
     status: 'active',
@@ -106,9 +106,9 @@ describe('Data Admin Logos tab', () => {
 
   it('invalidates customerBrands and customerPicker after every logo/domain save', async () => {
     seedCustomers()
-    api.updateRetailer.mockResolvedValue(undefined)
-    api.setRetailerLogo.mockResolvedValue(undefined)
-    api.uploadRetailerLogo.mockResolvedValue('https://cdn.example/logos/orchard-logo.png')
+    api.updateCustomer.mockResolvedValue(undefined)
+    api.setCustomerLogo.mockResolvedValue(undefined)
+    api.uploadCustomerLogo.mockResolvedValue('https://cdn.example/logos/orchard-logo.png')
     const { container, client, invalidate } = renderPage()
     const invalidationCount = (key: string) => invalidate.mock.calls.filter(([filters]) => filters?.queryKey?.[1] === key).length
     openLogosTab()
@@ -120,7 +120,7 @@ describe('Data Admin Logos tab', () => {
     const tokenSection = screen.getByText('Token logo.dev domain').parentElement!
     fireEvent.change(within(tokenSection).getByRole('textbox'), { target: { value: 'new.example' } })
     fireEvent.click(within(tokenSection).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(api.updateRetailer).toHaveBeenCalledWith('c-orchard', { domain: 'new.example' }))
+    await waitFor(() => expect(api.updateCustomer).toHaveBeenCalledWith('c-orchard', { domain: 'new.example' }))
     await waitFor(() => expect(invalidationCount('customerBrands')).toBe(1))
     expect(invalidationCount('customerPicker')).toBe(1)
     expect(client.getQueryData<CustomerBrand[]>(crmKeys.customerBrands())?.[0]?.domain).toBe('new.example')
@@ -131,18 +131,18 @@ describe('Data Admin Logos tab', () => {
     const urlSection = screen.getByText('Full logo URL').parentElement!
     fireEvent.change(within(urlSection).getByPlaceholderText('https://...'), { target: { value: 'https://cdn.example/logo.png' } })
     fireEvent.click(within(urlSection).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(api.setRetailerLogo).toHaveBeenCalledWith('c-orchard', 'https://cdn.example/logo.png'))
+    await waitFor(() => expect(api.setCustomerLogo).toHaveBeenCalledWith('c-orchard', 'https://cdn.example/logo.png'))
     await waitFor(() => expect(invalidationCount('customerBrands')).toBe(2))
     expect(invalidationCount('customerPicker')).toBe(2)
     expect(client.getQueryData<CustomerBrand[]>(crmKeys.customerBrands())?.[0]?.logo_url).toBe('https://cdn.example/logo.png')
-    expect(client.getQueryData<Retailer[]>(crmKeys.retailers(-1))?.[0]?.logo_url).toBe('https://cdn.example/logo.png')
+    expect(client.getQueryData<Customer[]>(crmKeys.customers(-1))?.[0]?.logo_url).toBe('https://cdn.example/logo.png')
 
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Full logo saved'))
 
     // Full-logo upload.
     const file = new File([new Uint8Array([137, 80])], 'logo.png', { type: 'image/png' })
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
-    await waitFor(() => expect(api.uploadRetailerLogo).toHaveBeenCalledWith('c-orchard', expect.any(File)))
+    await waitFor(() => expect(api.uploadCustomerLogo).toHaveBeenCalledWith('c-orchard', expect.any(File)))
     await waitFor(() => expect(invalidationCount('customerBrands')).toBe(3))
     expect(invalidationCount('customerPicker')).toBe(3)
   })
@@ -156,7 +156,7 @@ describe('Data Admin Logos tab', () => {
     fireEvent.change(picker, { target: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } })
 
     expect(toasts.error).toHaveBeenCalledWith(LOGO_FILE_TYPE_MESSAGE)
-    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+    expect(api.uploadCustomerLogo).not.toHaveBeenCalled()
   })
 
   it('checks a typed address before saving it', async () => {
@@ -166,7 +166,7 @@ describe('Data Admin Logos tab', () => {
     fireEvent.click(within(urlSection).getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Enter a full image address that starts with https://'))
-    expect(api.setRetailerLogo).not.toHaveBeenCalled()
+    expect(api.setCustomerLogo).not.toHaveBeenCalled()
   })
 
   it('clears the logo when the logo address is blank', async () => {
@@ -175,7 +175,7 @@ describe('Data Admin Logos tab', () => {
     fireEvent.change(within(section).getByPlaceholderText('https://...'), { target: { value: '   ' } })
     fireEvent.click(within(section).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Full logo override cleared'))
-    expect(api.setRetailerLogo).toHaveBeenCalledWith('c-orchard', null)
+    expect(api.setCustomerLogo).toHaveBeenCalledWith('c-orchard', null)
   })
 
   it('refuses the file when it exceeds 5 MB', () => {
@@ -183,8 +183,8 @@ describe('Data Admin Logos tab', () => {
     const file = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' })
     fireEvent.change(picker, { target: { files: [file] } })
     expect(toasts.error).toHaveBeenCalledWith('Logo files must be 5 MB or smaller')
-    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
-    expect(api.setRetailerLogo).not.toHaveBeenCalled()
+    expect(api.uploadCustomerLogo).not.toHaveBeenCalled()
+    expect(api.setCustomerLogo).not.toHaveBeenCalled()
   })
 
   it('asks for a domain when the domain text is invalid', () => {
@@ -193,7 +193,7 @@ describe('Data Admin Logos tab', () => {
     fireEvent.change(within(section).getByRole('textbox'), { target: { value: 'not a domain' } })
     fireEvent.click(within(section).getByRole('button', { name: 'Save' }))
     expect(toasts.error).toHaveBeenCalledWith('Enter a domain like example.com')
-    expect(api.updateRetailer).not.toHaveBeenCalled()
+    expect(api.updateCustomer).not.toHaveBeenCalled()
   })
 
   it('clears the token domain with an empty string', async () => {
@@ -202,7 +202,7 @@ describe('Data Admin Logos tab', () => {
     fireEvent.change(within(section).getByRole('textbox'), { target: { value: '   ' } })
     fireEvent.click(within(section).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Token logo domain saved'))
-    expect(api.updateRetailer).toHaveBeenCalledWith('c-orchard', { domain: '' })
+    expect(api.updateCustomer).toHaveBeenCalledWith('c-orchard', { domain: '' })
   })
 
 })

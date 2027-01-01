@@ -23,7 +23,7 @@ const task = (id: string, title: string, status: string | null): CrmTask => ({
   body: null,
   status,
   due_at: null,
-  retailer: null,
+  customer: null,
   contact: null,
   opportunity: null,
   department: null,

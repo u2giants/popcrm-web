@@ -12,7 +12,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CrmDepartment, CrmEmailMessage, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmDepartment, CrmEmailMessage, CrmOpportunity, Customer } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
 vi.mock('sonner', () => ({
@@ -25,7 +25,7 @@ vi.mock('@/features/crm/components/ContactDrawer', () => ({ ContactDrawer: () =>
 
 // Per-test feeds and mutation, read by the mocked query hooks below.
 const state = vi.hoisted(() => ({
-  retailers: [] as Retailer[],
+  customers: [] as Customer[],
   departments: [] as CrmDepartment[],
   opportunities: [] as CrmOpportunity[], // excludes archived programs, like the feed
   updateEmail: vi.fn(),
@@ -34,7 +34,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/features/crm/queries', () => ({
   listData: (data: unknown) => data ?? [],
   useDepartmentsQuery: () => ({ data: state.departments }),
-  useCustomerPickerQuery: () => ({ data: state.retailers }),
+  useCustomerPickerQuery: () => ({ data: state.customers }),
   useContactsByEmailQuery: () => ({ data: [] }),
   useOpportunitiesQuery: () => ({ data: state.opportunities }),
   useUpdateEmailMutation: () => ({ mutateAsync: state.updateEmail }),
@@ -43,7 +43,7 @@ vi.mock('@/features/crm/queries', () => ({
 
 const { EmailDrawer } = await import('./EmailDrawer')
 
-const acme: Retailer = {
+const acme: Customer = {
   id: 'c1',
   name: 'Acme',
   display_name: 'Acme',
@@ -60,14 +60,14 @@ const acme: Retailer = {
 const emailWithArchivedProgram: CrmEmailMessage = {
   id: 'e1',
   subject: 'Re: Spring PO',
-  sender: 'buyer@acme.example',
+  sender: 'contact@acme.example',
   recipients: null,
   received_at: null,
   routing_status: 'ROUTED',
   routing_method: 'MANUAL',
   body_preview: null,
-  retailer: { ...acme },
-  department: { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: { ...acme }, primary_buyer: null },
+  customer: { ...acme },
+  department: { id: 'd1', name: 'Buying', category: null, division: null, active: true, customer: { ...acme }, primary_contact: null },
   opportunity: {
     id: 'opp-old',
     name: 'Old Program',
@@ -82,7 +82,7 @@ const emailWithArchivedProgram: CrmEmailMessage = {
     hard_delivery_date: null,
     ai_summary: null,
     ai_state: null,
-    retailer: null,
+    customer: null,
     contact: null,
     department: null,
     factory: null,
@@ -94,14 +94,14 @@ const liveProgram: CrmOpportunity = {
   ...emailWithArchivedProgram.opportunity as CrmOpportunity,
   id: 'opp-live',
   name: 'Live Program',
-  retailer: { ...acme },
+  customer: { ...acme },
   department: emailWithArchivedProgram.department,
 }
 
-const bolt: Retailer = { ...acme, id: 'c2', name: 'Bolt', display_name: 'Bolt', domain: 'bolt.example' }
+const bolt: Customer = { ...acme, id: 'c2', name: 'Bolt', display_name: 'Bolt', domain: 'bolt.example' }
 const buying = emailWithArchivedProgram.department as CrmDepartment
-const boltHome: CrmDepartment = { ...buying, id: 'd2', name: 'Bolt Home', retailer: { ...bolt } }
-const boltProgram: CrmOpportunity = { ...liveProgram, id: 'opp-bolt', name: 'Bolt Program', retailer: { ...bolt }, department: boltHome }
+const boltHome: CrmDepartment = { ...buying, id: 'd2', name: 'Bolt Home', customer: { ...bolt } }
+const boltProgram: CrmOpportunity = { ...liveProgram, id: 'opp-bolt', name: 'Bolt Program', customer: { ...bolt }, department: boltHome }
 // A program can belong to a customer without having a department.
 const looseProgram: CrmOpportunity = { ...liveProgram, id: 'opp-loose', name: 'Loose Program', department: null }
 
@@ -129,7 +129,7 @@ function pick(shown: string, option: string) {
 }
 
 function feedTwoCustomers() {
-  state.retailers = [acme, bolt]
+  state.customers = [acme, bolt]
   state.departments = [buying, boltHome]
   state.opportunities = [liveProgram, boltProgram, looseProgram]
 }
@@ -147,13 +147,13 @@ describe('Email drawer routing save (issue #50)', () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
-    state.retailers = []
+    state.customers = []
     state.departments = []
     state.opportunities = []
   })
 
   it('keeps the archived program linked when only the status changes', async () => {
-    state.retailers = [acme]
+    state.customers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
     const onClose = renderDrawer()
@@ -173,7 +173,7 @@ describe('Email drawer routing save (issue #50)', () => {
   })
 
   it('changes the program and keeps the untouched levels linked', async () => {
-    state.retailers = [acme]
+    state.customers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
     renderDrawer()
@@ -185,13 +185,13 @@ describe('Email drawer routing save (issue #50)', () => {
     await waitFor(() => expect(state.updateEmail).toHaveBeenCalledTimes(1))
     const { values } = itemAt(state.updateEmail.mock.calls, 0)[0] as { id: string; values: Partial<CrmEmailMessage> }
     expect(values.opportunity).toMatchObject({ id: 'opp-live' })
-    expect(values.retailer).toMatchObject({ id: 'c1' })
+    expect(values.customer).toMatchObject({ id: 'c1' })
     expect(values.department).toMatchObject({ id: 'd1' })
     expect(values).toMatchObject({ routing_status: 'ROUTED', routing_method: 'MANUAL' })
   })
 
   it('sends nothing when nothing changed', async () => {
-    state.retailers = [acme]
+    state.customers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
     const onClose = renderDrawer()
@@ -220,7 +220,7 @@ describe('Email drawer saves a person’s choice as final (issue #100)', () => {
 
     const values = await savedValues()
     expect(values.routing_method).toBe('MANUAL')
-    expect(values.retailer).toMatchObject({ id: 'c2', name: 'Bolt' })
+    expect(values.customer).toMatchObject({ id: 'c2', name: 'Bolt' })
   })
 
   it('clears the program when the customer changes', async () => {
@@ -265,13 +265,13 @@ describe('Email drawer saves a person’s choice as final (issue #100)', () => {
 
   it('fills in the customer when a department is picked first', async () => {
     feedTwoCustomers()
-    renderDrawer({ ...ruleMatched, retailer: null, department: null, opportunity: null, routing_status: 'UNROUTED' })
+    renderDrawer({ ...ruleMatched, customer: null, department: null, opportunity: null, routing_status: 'UNROUTED' })
 
     pick('Select department', 'Bolt Home')
     apply()
 
     const values = await savedValues()
-    expect(values.retailer).toMatchObject({ id: 'c2' })
+    expect(values.customer).toMatchObject({ id: 'c2' })
     expect(values).toMatchObject({ routing_status: 'COMPANY_DEPT', routing_method: 'MANUAL' })
   })
 

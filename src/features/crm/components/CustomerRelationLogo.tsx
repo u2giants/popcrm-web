@@ -1,7 +1,7 @@
 import { CustomerLogo } from '@/components/app/CustomerLogo'
 import { relatedName } from '@/features/crm/format'
 import { useCustomerBrandMap } from '@/features/crm/queries'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 type RelationValue = Parameters<typeof relatedName>[0] | {
@@ -41,7 +41,7 @@ export function CustomerRelationLogo({
   className,
 }: {
   value: RelationValue
-  customerById?: Map<string, Retailer>
+  customerById?: Map<string, Customer>
   size?: number
   variant?: 'full' | 'token' | 'token-name'
   width?: number

@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/crm/api', () => ({ fetchEmailById: async () => null }))
 vi.mock('@/features/crm/queries', () => {
   const customers = [{ id: 'c1', name: 'Acme', domain: 'acme.example', routing_aliases: null }]
-  const departments = [{ id: 'd1', name: 'Toys', retailer: 'c1' }]
+  const departments = [{ id: 'd1', name: 'Toys', customer: 'c1' }]
   return {
     listData: (data: unknown) => data ?? [],
     useCustomerDisplayName: () => () => 'Acme',
@@ -41,7 +41,7 @@ vi.mock('@/features/crm/queries', () => {
     useDepartmentsQuery: () => ({ data: departments }),
     useCustomerPickerQuery: () => ({ data: customers }),
     useOpportunitiesQuery: () => ({ data: [] }),
-    useRetailersQuery: () => ({ data: customers }),
+    useCustomersQuery: () => ({ data: customers }),
     useFirefliesHealth: () => ({ data: true }),
     useRouteSenderBacklogMutation: () => ({
       mutateAsync: async ({ id, departmentId }: { id: string; departmentId: string }) => {
@@ -70,14 +70,14 @@ const email = (n: number, department: string | null) =>
   ({
     id: `e${n}`,
     subject: `Message ${n}`,
-    sender: `buyer${n}@acme.example`,
+    sender: `contact${n}@acme.example`,
     recipients: null,
     // Newest first, so the table shows them in number order.
     received_at: `2026-01-0${9 - n}T12:00:00Z`,
     routing_status: 'COMPANY_ONLY',
     routing_method: null,
     body_preview: null,
-    retailer: 'c1',
+    customer: 'c1',
     department,
     opportunity: null,
   }) as CrmEmailMessage

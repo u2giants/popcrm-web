@@ -5,14 +5,14 @@ import { DataTable, type Column, type EditOption, type CellEditContext } from '@
 import { runBatch } from '@/features/crm/cacheMap'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, formatDateTime, textOf } from '@/features/crm/format'
-import { customerEditOptions, buildRetailerById } from '@/features/crm/customerOptions'
+import { customerEditOptions, buildCustomerById } from '@/features/crm/customerOptions'
 import { splitAliases } from '../../../../shared/crm-rules/domains.mjs'
 import {
   listData,
   useCustomerPickerQuery,
   useCustomerSegmentQuery,
   useIngestedDomainsQuery,
-  useRetailersQuery,
+  useCustomersQuery,
   useUpdateCustomerMutation,
   useUpdateIngestedDomainMutation,
 } from '@/features/crm/queries'
@@ -20,13 +20,13 @@ import { logError } from '@/lib/errors'
 import { CreateCustomerDialog } from '@/features/crm/components/CreateCustomerDialog'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
-import type { CrmIngestedDomain, Retailer } from '@/lib/types'
+import type { CrmIngestedDomain, Customer } from '@/lib/types'
 
 // Routing a domain adds it to the chosen customer's routing aliases; the email
 // worker matches sender domains against those aliases, so new mail (and the
 // reroute pass over old mail) lands on that customer. Alias splitting comes
 // from the shared domain rules (#55), which the worker also uses.
-const hasDomain = (r: Retailer, domain: string) =>
+const hasDomain = (r: Customer, domain: string) =>
   splitAliases(r.routing_aliases).some((a) => a.toLowerCase() === domain)
 
 // Only domains classified as a customer (active or potential) are routed;
@@ -53,7 +53,7 @@ type RoutedDomain = CrmIngestedDomain & { routedTo: string | null }
 // is taken off it when re-routed instead of landing on a second customer.
 export function useUnroutedCustomerDomains(): RoutedDomain[] {
   const domains = listData(useIngestedDomainsQuery(-1).data)
-  const customers = listData(useRetailersQuery(-1).data)
+  const customers = listData(useCustomersQuery(-1).data)
   const allCustomers = listData(useCustomerSegmentQuery('all').data)
   return useMemo(
     () => domains
@@ -69,14 +69,14 @@ export function useUnroutedCustomerDomains(): RoutedDomain[] {
 export function DomainRoutingPanel({ query }: { query: string }) {
   const canEdit = useCanEditCustomers()
   const domainsQuery = useIngestedDomainsQuery(-1)
-  const customersQuery = useRetailersQuery(-1)
+  const customersQuery = useCustomersQuery(-1)
   const allCustomersQuery = useCustomerSegmentQuery('all')
   const pickerQuery = useCustomerPickerQuery(-1)
   const updateCustomer = useUpdateCustomerMutation()
   const customers = listData(customersQuery.data)
   const allCustomers = listData(allCustomersQuery.data)
   const picker = listData(pickerQuery.data)
-  const customerById = useMemo(() => buildRetailerById(picker, allCustomers), [picker, allCustomers])
+  const customerById = useMemo(() => buildCustomerById(picker, allCustomers), [picker, allCustomers])
   const options = useMemo<EditOption[]>(
     () => [
       ...customerEditOptions(picker.filter((c) => customers.some((x) => x.id === c.id)), 'Not routed'),
@@ -87,7 +87,7 @@ export function DomainRoutingPanel({ query }: { query: string }) {
   // Aliases as last written, so several routes in a row (bulk edit) build on
   // each other instead of on the list as first loaded.
   const written = useRef(new Map<string, string>())
-  const aliasesOf = (c: Retailer) => splitAliases(written.current.get(c.id) ?? c.routing_aliases)
+  const aliasesOf = (c: Customer) => splitAliases(written.current.get(c.id) ?? c.routing_aliases)
   // One queue per customer: a save rewrites the customer's whole alias string,
   // so concurrent routes that read the same snapshot would overwrite each
   // other (last write wins, the other domains silently dropped). Every

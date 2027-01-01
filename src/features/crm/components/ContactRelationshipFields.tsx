@@ -1,11 +1,10 @@
 import { useCallback, useMemo } from 'react'
 import { Combobox } from '@/components/app/Combobox'
 import { DescriptionItem } from '@/components/app/DetailDrawer'
-import type { CrmContact } from '@/features/crm/contact'
 import { departmentOptions } from '@/features/crm/customerDepartment'
 import { idOf, label, relatedName } from '@/features/crm/format'
 import { cn } from '@/lib/utils'
-import type { CrmDepartment } from '@/lib/types'
+import type { CrmContact, CrmDepartment } from '@/lib/types'
 
 /** Scope, customer and department: how this contact belongs to a company. */
 export function ContactRelationshipFields({
@@ -38,7 +37,7 @@ export function ContactRelationshipFields({
     // React re-invokes the ref (and re-scrolls) exactly once per contact.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contactId])
-  const customerId = idOf(contact.retailer)
+  const customerId = idOf(contact.customer)
   const departmentChoices = useMemo(() => departmentOptions(customerId, departments), [customerId, departments])
 
   // While editing, only these two rows are left, and the list's narrow first
@@ -60,7 +59,7 @@ export function ContactRelationshipFields({
           <option value="IGNORED">{label('IGNORED')}</option>
         </select>
       </DescriptionItem>
-      {showCustomer ? <DescriptionItem term="Customer">{relatedName(contact.retailer)}</DescriptionItem> : null}
+      {showCustomer ? <DescriptionItem term="Customer">{relatedName(contact.customer)}</DescriptionItem> : null}
       <div
         ref={focusDepartment ? scrollDepartmentIntoView : undefined}
         className={cn(

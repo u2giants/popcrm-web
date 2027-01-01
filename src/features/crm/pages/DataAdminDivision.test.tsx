@@ -16,8 +16,8 @@ vi.mock('sonner', () => ({ toast: toasts }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 const departments: CrmDepartment[] = [
-  { id: 'd1', name: 'Buying', category: null, division: 'Legacy', active: true, retailer: null, primary_buyer: null },
-  { id: 'd2', name: 'Ecommerce', category: null, division: 'Legacy', active: true, retailer: null, primary_buyer: null },
+  { id: 'd1', name: 'Buying', category: null, division: 'Legacy', active: true, customer: null, primary_contact: null },
+  { id: 'd2', name: 'Ecommerce', category: null, division: 'Legacy', active: true, customer: null, primary_contact: null },
 ]
 const opportunities: CrmOpportunity[] = [
   {
@@ -34,7 +34,7 @@ const opportunities: CrmOpportunity[] = [
     hard_delivery_date: null,
     ai_summary: null,
     ai_state: null,
-    retailer: null,
+    customer: null,
     contact: null,
     department: null,
     factory: null,

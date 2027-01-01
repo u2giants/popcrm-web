@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { CrmContact } from '@/features/crm/contact'
+import type { CrmContact } from '@/lib/types'
 import { idOf } from '@/features/crm/format'
 
 type ContactValues = Partial<CrmContact>

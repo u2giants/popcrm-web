@@ -9,7 +9,7 @@
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { logError } from '@/lib/errors'
 import { ARCHIVED_READ, fetchContactChanges } from './api'
-import type { CrmContact } from './contact'
+import type { CrmContact } from '@/lib/types'
 import { pausedLoads } from './optimisticUpdate'
 import { crmFamilies } from './queryKeys'
 

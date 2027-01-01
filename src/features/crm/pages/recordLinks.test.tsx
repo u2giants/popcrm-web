@@ -29,13 +29,13 @@ it('Email Routing opens a filed email from the Domains tab', async () => {
   const filed: CrmEmailMessage = {
     id,
     subject: 'Filed long ago',
-    sender: 'buyer@shop.example',
+    sender: 'contact@shop.example',
     recipients: null,
     received_at: null,
     routing_status: 'ROUTED',
     routing_method: null,
     body_preview: null,
-    retailer: null,
+    customer: null,
     department: null,
     opportunity: null,
   }

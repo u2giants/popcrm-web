@@ -17,7 +17,7 @@ import { CustomerDrawer } from '@/features/crm/components/CustomerDrawer'
 import { MergeCustomersDialog } from '@/features/crm/components/MergeCustomersDialog'
 import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelationLogo'
 import { ChainBadge } from '@/features/crm/components/CrmStatusBadge'
-import { CHAIN_TYPES, CUSTOMER_STATUSES, customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
+import { CHAIN_TYPES, CUSTOMER_STATUS_OPTIONS, customerStatusLabel, customerStatusTone } from '@/features/crm/constants'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { customerLabel, formatDateTime, label, textOf } from '@/features/crm/format'
 import {
@@ -31,9 +31,9 @@ import {
 } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import { cn } from '@/lib/utils'
-import type { CrmIngestedDomain, Retailer } from '@/lib/types'
+import type { CrmIngestedDomain, Customer } from '@/lib/types'
 
-const STATUS_OPTIONS: EditOption[] = CUSTOMER_STATUSES.map((v) => ({ value: v, label: customerStatusLabel(v) }))
+const STATUS_OPTIONS: EditOption[] = CUSTOMER_STATUS_OPTIONS.map((v) => ({ value: v, label: customerStatusLabel(v) }))
 const CHAIN_OPTIONS: EditOption[] = CHAIN_TYPES.map((v) => ({ value: v, label: label(v) }))
 const DOMAIN_CLASSIFICATION_OPTIONS: EditOption[] = [
   { value: 'ACTIVE_CUSTOMER', label: 'Active Customer' },
@@ -43,18 +43,18 @@ const DOMAIN_CLASSIFICATION_OPTIONS: EditOption[] = [
 
 type Segment = 'active' | 'unclassified' | 'triage' | 'dismissed' | 'all'
 
-const statusOf = (r: Retailer): string => effectiveCustomerStatus(r)
+const statusOf = (r: Customer): string => effectiveCustomerStatus(r)
 
 // Single segment rule, used for both the rows and the tab counts so they can
 // never disagree. Every company falls in exactly one of these buckets.
-const segmentOf = (r: Retailer): Exclude<Segment, 'triage' | 'all'> => {
+const segmentOf = (r: Customer): Exclude<Segment, 'triage' | 'all'> => {
   const s = statusOf(r)
   if (s === 'OTHER') return 'dismissed'
   if (s === 'UNASSIGNED') return 'unclassified'
   return 'active'
 }
 // Hub prospect flag. "In ERP" says the company has an ERP record — a ship-to,
-// a 2006-era buyer and a live customer all look the same there — never that it
+// a 2006-era contact and a live customer all look the same there — never that it
 // is a confirmed customer. Only customer_status carries that judgement.
 const potentialLabel = (value: boolean | null | undefined) =>
   value === true ? 'Potential' : value === false ? 'In ERP' : 'Unknown'
@@ -63,7 +63,7 @@ const potentialTone = (value: boolean | null | undefined) =>
 
 // On = offered in customer pickers. Only potential customers have the switch,
 // which lives in the customer drawer.
-const prospectLabel = (r: Retailer) =>
+const prospectLabel = (r: Customer) =>
   r.customer_status !== 'POTENTIAL_CUSTOMER' ? '—' : isSelectableCustomer(r.status) ? 'On' : 'Off'
 
 export function CustomersPage() {
@@ -79,26 +79,27 @@ export function CustomersPage() {
   const relationCountsQuery = useCustomerCountsQuery()
   const updateCustomerMutation = useUpdateCustomerMutation()
   const updateDomainMutation = useUpdateIngestedDomainMutation()
-  const [mergeSelection, setMergeSelection] = useState<Retailer[] | null>(null)
+  const [mergeSelection, setMergeSelection] = useState<Customer[] | null>(null)
   const triageDomains = listData(triageDomainsQuery.data)
   const allCustomers = listData(allCustomersQuery.data)
   const buckets = useMemo(() => {
-    const out = { active: [] as Retailer[], unclassified: [] as Retailer[], dismissed: [] as Retailer[] }
+    const out = { active: [] as Customer[], unclassified: [] as Customer[], dismissed: [] as Customer[] }
     for (const r of allCustomers) out[segmentOf(r)].push(r)
     return out
   }, [allCustomers])
   const customerRows = segment === 'all' ? allCustomers : buckets[segment as keyof typeof buckets] ?? allCustomers
   const visibleFetch = segment === 'triage' ? triageDomainsQuery : allCustomersQuery
-  const [selected, select, link] = useRecordSelection<Retailer>('retailer', allCustomers, {
+  const [selected, select, link] = useRecordSelection<Customer>('retailer', allCustomers, {
     list: allCustomersQuery,
-    family: crmFamilies.retailers,
+    family: crmFamilies.customers,
     fetchById: fetchCustomerById,
   })
 
   // Inline edit / drag-copy for the Status and Chain columns.
-  async function editCell(row: Retailer, key: string, value: string, edit?: CellEditContext) {
+  async function editCell(row: Customer, key: string, value: string, edit?: CellEditContext) {
+    if (key !== 'customer_status' && key !== 'chain_type') return
     try {
-      await updateCustomerMutation.mutateAsync({ id: row.id, values: { [key]: value } as Partial<Retailer> })
+      await updateCustomerMutation.mutateAsync({ id: row.id, values: { [key]: value } })
     } catch (error) {
       // A bulk edit reports failures once, as a summary, so let the table count them.
       if (edit?.bulk) throw error
@@ -182,7 +183,7 @@ export function CustomersPage() {
 
   // Memoised so DataTable's column-keyed memos (filter, sort, distinct values)
   // survive every keystroke in the search box (issue #46).
-  const customerColumns: Column<Retailer>[] = useMemo(
+  const customerColumns: Column<Customer>[] = useMemo(
     () => [
       {
         key: 'name',

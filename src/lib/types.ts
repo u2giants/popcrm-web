@@ -31,14 +31,14 @@ interface NamedRelation {
   name: string | null
 }
 
-export type CustomerRelation = NamedRelation & Partial<Omit<Retailer, 'id' | 'name'>>
-type ContactRelation = NamedRelation & Partial<Pick<Buyer, 'email'>>
+export type CustomerRelation = NamedRelation & Partial<Omit<Customer, 'id' | 'name'>>
+type ContactRelation = NamedRelation & Partial<Pick<CrmContact, 'email'>>
 type DepartmentRelation = NamedRelation & Partial<Omit<CrmDepartment, 'id' | 'name'>>
 type OpportunityRelation = NamedRelation & Partial<Omit<CrmOpportunity, 'id' | 'name'>>
 type FactoryRelation = NamedRelation & Partial<Pick<Factory, 'display_name' | 'status'>>
 type AssigneeRelation = NamedRelation & { email: string | null }
 
-export interface Retailer {
+export interface Customer {
   id: string
   name: string
   // Short human name for dropdowns from the shared customer hub; fall back to
@@ -70,7 +70,7 @@ export interface CrmIngestedDomain {
   customer_name: string | null
 }
 
-export interface Buyer {
+export interface CrmContact {
   id: string
   name: string
   first_name: string | null
@@ -79,14 +79,14 @@ export interface Buyer {
   phone: string | null
   job_title: string | null
   scope: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   department: string | DepartmentRelation | null
 }
 
 export interface Factory {
   id: string
   name: string
-  // Vendor hub fields mirror the customer hub (see Retailer): display_name is
+  // Vendor hub fields mirror the customer hub (see Customer): display_name is
   // the short dropdown name, status gates picker visibility.
   display_name?: string | null
   status?: string | null
@@ -107,8 +107,8 @@ export interface CrmDepartment {
   category: string | null
   division: string | null
   active: boolean | null
-  retailer: string | CustomerRelation | null
-  primary_buyer: string | ContactRelation | null
+  customer: string | CustomerRelation | null
+  primary_contact: string | ContactRelation | null
 }
 
 export interface CrmOpportunity {
@@ -125,7 +125,7 @@ export interface CrmOpportunity {
   hard_delivery_date: string | null
   ai_summary: string | null
   ai_state: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   contact: string | ContactRelation | null
   department: string | DepartmentRelation | null
   factory: string | FactoryRelation | null
@@ -141,7 +141,7 @@ export interface CrmEmailMessage {
   routing_status: string | null
   routing_method: string | null
   body_preview: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   department: string | DepartmentRelation | null
   opportunity: string | OpportunityRelation | null
 }
@@ -174,7 +174,7 @@ export interface CrmMeetingNote {
   action_items: string | null
   source: string | null
   fireflies_transcript_id: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   department: string | DepartmentRelation | null
   contact: string | ContactRelation | null
 }
@@ -204,7 +204,7 @@ export interface CrmNote {
   action_items: string | null
   source: string | null
   fireflies_transcript_id: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   contact: string | ContactRelation | null
   opportunity: string | OpportunityRelation | null
   department: string | DepartmentRelation | null
@@ -216,7 +216,7 @@ export interface CrmTask {
   body: string | null
   status: string | null
   due_at: string | null
-  retailer: string | CustomerRelation | null
+  customer: string | CustomerRelation | null
   contact: string | ContactRelation | null
   opportunity: string | OpportunityRelation | null
   department: string | DepartmentRelation | null

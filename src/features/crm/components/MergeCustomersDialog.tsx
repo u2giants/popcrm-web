@@ -15,9 +15,9 @@ import { previewCustomerMerge } from '@/features/crm/api'
 import { useCustomerMergePreviewsQuery, useMergeCustomersMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import { PrivateMessageError } from '@/lib/report'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
-const label = (r: Retailer) => r.display_name || r.name || 'Untitled customer'
+const label = (r: Customer) => r.display_name || r.name || 'Untitled customer'
 
 // The engine reports its two gates as result codes rather than errors, because
 // both are deliberate operational switches rather than bugs.
@@ -36,7 +36,7 @@ export function MergeCustomersDialog({
   onClose,
   onMerged,
 }: {
-  records: Retailer[] | null
+  records: Customer[] | null
   onClose: () => void
   onMerged: () => void
 }) {
@@ -53,7 +53,7 @@ export function MergeCustomersDialog({
   const runningRef = useRef(false)
   const [running, setRunning] = useState(false)
 
-  const weight = (r: Retailer) => (r.domain ? 2 : 0) + (r.customer_status === 'ACTIVE_CUSTOMER' ? 1 : 0)
+  const weight = (r: Customer) => (r.domain ? 2 : 0) + (r.customer_status === 'ACTIVE_CUSTOMER' ? 1 : 0)
   const defaultSurvivor = records?.reduce((best, row) => (weight(row) > weight(best) ? row : best)) ?? null
   const survivorId = records?.some((r) => r.id === pickedSurvivorId) ? pickedSurvivorId : defaultSurvivor?.id ?? null
   const setSurvivorId = setPickedSurvivorId

@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase'
 // nested {id, name} shapes the existing UI/types expect, so pages stay unchanged.
 // Curated customers come from api.crm_customer_list. Email-domain triage
 // comes from api.crm_ingested_domain_list and is promoted into customers only
-// after human review — see fetchRetailers/fetchIngestedDomains.
+// after human review — see fetchCustomers/fetchIngestedDomains.
 // ---------------------------------------------------------------------------
 
 type Views = Database['api']['Views']

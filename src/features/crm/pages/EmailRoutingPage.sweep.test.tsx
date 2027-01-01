@@ -22,7 +22,7 @@ beforeEach(() => vi.clearAllMocks())
 
 async function pickBedding() {
   const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods', domain: 'harbor.example' })
-  mockCrmData({ customers: [harbor], departments: [fakeDepartment({ id: 'd1', name: 'Bedding', retailer: harbor })] })
+  mockCrmData({ customers: [harbor], departments: [fakeDepartment({ id: 'd1', name: 'Bedding', customer: harbor })] })
   vi.mocked(api.fetchCustomerSegment).mockResolvedValue([harbor])
   vi.mocked(api.fetchIngestedDomains).mockResolvedValue([])
   vi.mocked(api.fetchEmailStageCounts).mockResolvedValue({
@@ -32,10 +32,10 @@ async function pickBedding() {
     {
       id: 'e0',
       subject: 'Message 0',
-      sender: 'buyer@harbor.example',
+      sender: 'contact@harbor.example',
       received_at: '2026-01-01T12:00:00Z',
       routing_status: 'COMPANY_ONLY',
-      retailer: harbor,
+      customer: harbor,
       department: null,
       opportunity: null,
     } as CrmEmailMessage,

@@ -1,6 +1,6 @@
 export { escapeLike } from './client'
 export {
-  fetchRetailers,
+  fetchCustomers,
   fetchCustomerPickerList,
   fetchIngestedDomains,
   fetchCustomerIngestedDomains,
@@ -13,10 +13,10 @@ export {
   mergeCustomers,
   archiveCustomer,
   setProspectEnabled,
-  updateRetailer,
+  updateCustomer,
   createCustomer,
-  setRetailerLogo,
-  uploadRetailerLogo,
+  setCustomerLogo,
+  uploadCustomerLogo,
   fetchCustomerBrands,
   type CustomerSegment,
   type CustomerSegmentCounts,

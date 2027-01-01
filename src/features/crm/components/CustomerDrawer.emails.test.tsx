@@ -8,7 +8,7 @@
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
 vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -60,7 +60,7 @@ const row = {
   logo_url: null,
   routing_aliases: '',
   customer_status: 'ACTIVE_CUSTOMER',
-} as unknown as Retailer
+} as unknown as Customer
 
 afterEach(() => {
   cleanup()
@@ -74,8 +74,8 @@ describe('CustomerDrawer recent email (#40)', () => {
     emailsForQuery.mockReturnValue(
       stub({
         rows: [
-          { id: 'e1', subject: 'Old spring order', sender: 'buyer@acme.example' },
-          { id: 'e2', subject: 'Re: Old spring order', sender: 'buyer@acme.example' },
+          { id: 'e1', subject: 'Old spring order', sender: 'contact@acme.example' },
+          { id: 'e2', subject: 'Re: Old spring order', sender: 'contact@acme.example' },
         ],
         total: 2,
       }),

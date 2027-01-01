@@ -22,11 +22,11 @@ vi.mock('@/features/crm/api')
 
 const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods' })
 const northwind = fakeCustomer({ id: 'c2', name: 'Northwind Shops' })
-const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', retailer: harbor })
-const lighting = fakeDepartment({ id: 'd2', name: 'Lighting', retailer: harbor })
-const dana = fakeContact({ id: 'k1', name: 'Dana Reed', retailer: harbor, department: bedding })
-const ana = fakeContact({ id: 'k2', name: 'Ana Cole', retailer: harbor, department: lighting })
-const lee = fakeContact({ id: 'k3', name: 'Lee Park', retailer: northwind })
+const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', customer: harbor })
+const lighting = fakeDepartment({ id: 'd2', name: 'Lighting', customer: harbor })
+const dana = fakeContact({ id: 'k1', name: 'Dana Reed', customer: harbor, department: bedding })
+const ana = fakeContact({ id: 'k2', name: 'Ana Cole', customer: harbor, department: lighting })
+const lee = fakeContact({ id: 'k3', name: 'Lee Park', customer: northwind })
 
 function mockPanel() {
   mockCrmData({
@@ -62,7 +62,7 @@ describe('DepartmentDrawer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select contact' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Ana Cole' }))
 
-    await waitFor(() => expect(api.updateDepartment).toHaveBeenCalledWith('d1', { primary_buyer: 'k2' }))
+    await waitFor(() => expect(api.updateDepartment).toHaveBeenCalledWith('d1', { primary_contact: 'k2' }))
     expect(screen.queryByText('Lee Park')).toBeNull()
   })
 

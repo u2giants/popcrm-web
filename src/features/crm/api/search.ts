@@ -1,14 +1,13 @@
 import { supabase } from '@/lib/supabase'
-import type { CrmContact } from '@/features/crm/contact'
 import { failedSearchGroups, rowsOrReport } from '../searchResults'
-import type { CrmEmailMessage, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmContact, CrmEmailMessage, CrmOpportunity, Customer } from '@/lib/types'
 import { ilikeAny, escapeLike, requireId } from './client'
 import { toContact } from './contacts'
 import { toOpportunity } from './opportunities'
 import { toEmail } from './email'
 
 export interface CrmSearchResults {
-  customers: Retailer[]
+  customers: Customer[]
   contacts: CrmContact[]
   opportunities: CrmOpportunity[]
   emails: CrmEmailMessage[]

@@ -16,11 +16,11 @@ vi.mock('@/features/crm/api')
 const harbor = fakeCustomer({ id: 'c1', name: 'Harbor Goods' })
 const northwind = fakeCustomer({ id: 'c2', name: 'Northwind Shops' })
 const departments = [
-  fakeDepartment({ id: 'd1', name: 'Bedding', retailer: harbor }),
-  fakeDepartment({ id: 'd2', name: 'Bedding', retailer: northwind }),
+  fakeDepartment({ id: 'd1', name: 'Bedding', customer: harbor }),
+  fakeDepartment({ id: 'd2', name: 'Bedding', customer: northwind }),
 ]
-const ana = fakeContact({ id: 'k1', name: 'Ana Cole', retailer: harbor })
-const dana = fakeContact({ id: 'k2', name: 'Dana Reed', retailer: harbor })
+const ana = fakeContact({ id: 'k1', name: 'Ana Cole', customer: harbor })
+const dana = fakeContact({ id: 'k2', name: 'Dana Reed', customer: harbor })
 
 const currentContact = (name: string) => screen.findByRole('heading', { name })
 
@@ -36,7 +36,7 @@ describe('TriagePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assign department' }))
 
     expect(await currentContact('Dana Reed')).toBeTruthy()
-    expect(api.updateContact).toHaveBeenCalledWith('k1', { retailer: 'c1', department: 'd1' })
+    expect(api.updateContact).toHaveBeenCalledWith('k1', { customer: 'c1', department: 'd1' })
     expect(screen.getByText('1 of 1')).toBeTruthy()
     expect(screen.getByText('Contact routed to department')).toBeTruthy()
   })
@@ -68,7 +68,7 @@ describe('TriagePage', () => {
 
     // This customer's Bedding, not the other customer's department of the same name.
     await waitFor(() =>
-      expect(api.updateContact).toHaveBeenCalledWith('k1', { retailer: 'c1', department: 'd1' }),
+      expect(api.updateContact).toHaveBeenCalledWith('k1', { customer: 'c1', department: 'd1' }),
     )
     expect(api.createDepartment).not.toHaveBeenCalled()
     expect(await currentContact('Dana Reed')).toBeTruthy()
@@ -80,7 +80,7 @@ describe('TriagePage', () => {
       id: 'k3',
       name: null as unknown as string,
       email: 'front.desk@harbor.example',
-      retailer: harbor,
+      customer: harbor,
     })
     mockCrmData({ customers: [harbor], departments, contacts: [dana, nameless, ana] })
     renderPage(<TriagePage />)

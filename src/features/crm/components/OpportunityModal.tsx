@@ -139,10 +139,10 @@ function ModalInner({
   // Meeting notes have no program link, so the honest count is customer-wide
   // and is labeled that way (#59) — and never counted when the program has no
   // customer, which would match every no-customer meeting.
-  const customerId = idOf(row.retailer)
+  const customerId = idOf(row.customer)
   const related = {
     emails: emailsQuery.isError ? null : emailsQuery.total,
-    meetings: customerId && meetings ? meetings.filter((m) => idOf(m.retailer) === customerId).length : null,
+    meetings: customerId && meetings ? meetings.filter((m) => idOf(m.customer) === customerId).length : null,
     notes: notesData ? programNotes.length : null,
     tasks: tasksData ? programTasks.length : null,
   }
@@ -198,7 +198,7 @@ function ModalInner({
         title: 'Comment',
         body,
         opportunity: row.id,
-        retailer: typeof row.retailer === 'string' ? row.retailer : row.retailer?.id ?? null,
+        customer: typeof row.customer === 'string' ? row.customer : row.customer?.id ?? null,
         source: 'MANUAL',
       })
     } catch (error) {
@@ -311,7 +311,7 @@ function ModalInner({
                 <h1>{row.name || 'Untitled program'}</h1>
               </DialogTitle>
               <p className="mt-[4px] text-[13px] text-muted-foreground">
-                {relatedName(row.retailer)}
+                {relatedName(row.customer)}
                 {relatedName(row.department) !== '—' ? ` · ${relatedName(row.department)}` : ''}
               </p>
             </div>
@@ -345,7 +345,7 @@ function ModalInner({
               <div className="grid gap-x-[24px] gap-y-[2px] sm:grid-cols-2">
                 {[
                   ['Stage', <span className={cn('rounded-full px-[7px] py-[2px] text-[11px] font-[600]', stageChipClass(stage))}>{label(stage)}</span>],
-                  ['Customer', relatedName(row.retailer)],
+                  ['Customer', relatedName(row.customer)],
                   ['Department', relatedName(row.department)],
                   ['Poppim project', relatedName(row.project)],
                   ['Program type', label(row.program_type)],

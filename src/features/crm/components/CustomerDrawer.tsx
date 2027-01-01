@@ -29,9 +29,9 @@ import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { effectiveCustomerStatus, isSelectableCustomer } from '@/features/crm/customerStatus'
 import { splitAliases } from '../../../../shared/crm-rules/domains.mjs'
 import { customerLabel, formatAmount, idOf } from '@/features/crm/format'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
-export function CustomerDrawer({ row, onClose }: { row: Retailer | null; onClose: () => void }) {
+export function CustomerDrawer({ row, onClose }: { row: Customer | null; onClose: () => void }) {
   // This customer's contacts server-side (#57), not every contact in memory.
   const contactsQuery = useContactsForCustomerQuery(row?.id)
   const contacts = listData(contactsQuery.data)
@@ -64,8 +64,8 @@ export function CustomerDrawer({ row, onClose }: { row: Retailer | null; onClose
     return {
       // The scoped feed is already only this customer's contacts (#57).
       suggestedDomain: suggestDomainFromEmails(contacts.map((c) => c.email)),
-      depts: departments.filter((d) => idOf(d.retailer) === row.id),
-      opps: opportunities.filter((o) => idOf(o.retailer) === row.id),
+      depts: departments.filter((d) => idOf(d.customer) === row.id),
+      opps: opportunities.filter((o) => idOf(o.customer) === row.id),
     }
   }, [row, contacts, departments, opportunities])
 
@@ -318,7 +318,7 @@ export function CustomerDrawer({ row, onClose }: { row: Retailer | null; onClose
  * A potential customer stays off until there is genuine interest; while off no
  * app offers it in a customer picker (owner, 2026-12-20).
  */
-function ProspectSwitch({ customer }: { customer: Retailer }) {
+function ProspectSwitch({ customer }: { customer: Customer }) {
   const canEdit = useCanEditCustomers()
   const setEnabled = useSetProspectEnabledMutation()
   const on = isSelectableCustomer(customer.status)

@@ -5,7 +5,7 @@
  * under every record it shows, even if it shows only that record's name.
  */
 import type { QueryClient } from '@tanstack/react-query'
-import type { CrmContact } from './contact'
+import type { CrmContact } from '@/lib/types'
 import { refreshContacts } from './contactLists'
 import { crmFamilies, crmKeys, type QueryFamily } from './queryKeys'
 
@@ -30,7 +30,7 @@ const CONTACT_LISTS: readonly QueryFamily[] = [...FULL_CONTACT_LISTS, 'ingestedC
 
 export const AFFECTED_BY: Record<RecordType, readonly QueryFamily[]> = {
   customer: [
-    'retailers', 'customerSegment', 'customerSegmentCounts', 'customerCounts', 'customerBrands', 'customerPicker',
+    'customers', 'customerSegment', 'customerSegmentCounts', 'customerCounts', 'customerBrands', 'customerPicker',
     'ingestedDomains', ...CONTACT_LISTS, 'contactSegmentCounts', 'departments', 'opportunities', 'emails', 'emailsFor',
     'meetings', 'notes', 'tasks', 'overviewCounts', 'overviewRecentMeetings', 'commandSearch',
   ],
@@ -177,7 +177,7 @@ export async function runBatch<R>(job: () => Promise<R>): Promise<R> {
 
 // What a contact row holds of its customer and its department.
 const SHOWN_ON_CONTACTS = {
-  customer: { link: 'retailer', fields: ['name', 'display_name', 'customer_status', 'domain'] },
+  customer: { link: 'customer', fields: ['name', 'display_name', 'customer_status', 'domain'] },
   department: { link: 'department', fields: ['name'] },
 } as const
 

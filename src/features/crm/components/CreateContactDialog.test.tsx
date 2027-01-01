@@ -14,7 +14,7 @@ vi.mock('@/features/crm/queries', () => ({
     ],
   })),
   useDepartmentsQuery: vi.fn(() => ({
-    data: [{ id: 'dept-1', name: 'Boys', retailer: { id: 'cust-1', name: 'Acme' } }],
+    data: [{ id: 'dept-1', name: 'Boys', customer: { id: 'cust-1', name: 'Acme' } }],
   })),
   useCreateContactMutation: vi.fn(() => ({ mutateAsync, isPending: false })),
 }))
@@ -66,7 +66,7 @@ describe('CreateContactDialog', () => {
       email: 'holly@acme.example',
       phone: null,
       job_title: 'Buyer',
-      retailer_id: 'cust-1',
+      customer_id: 'cust-1',
       department_id: 'dept-1',
     })
     await waitFor(() => expect(onClose).toHaveBeenCalled())

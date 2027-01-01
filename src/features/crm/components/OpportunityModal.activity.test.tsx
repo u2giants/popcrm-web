@@ -45,9 +45,9 @@ vi.mock('@/features/crm/queries', () => ({
   useEmailsForQuery: (...args: unknown[]) => emailsForQuery(...(args as Parameters<typeof emailsForQuery>)),
   useMeetingsQuery: vi.fn(() => ({
     data: [
-      { id: 'm1', name: 'Acme sync', retailer: 'r1' },
-      { id: 'm2', name: 'Unlinked sync', retailer: null },
-      { id: 'm3', name: 'Other retailer sync', retailer: 'r2' },
+      { id: 'm1', name: 'Acme sync', customer: 'r1' },
+      { id: 'm2', name: 'Unlinked sync', customer: null },
+      { id: 'm3', name: 'Other retailer sync', customer: 'r2' },
     ] as CrmMeetingNote[],
   })),
   useNotesQuery: () => notesQuery(),
@@ -73,7 +73,7 @@ const countTile = (label: string) => {
 }
 
 const program = (overrides: Partial<CrmOpportunity> = {}) =>
-  ({ id: 'o1', name: 'Program', retailer: 'r1', stage: 'BUYER_REVIEW', ...overrides }) as unknown as CrmOpportunity
+  ({ id: 'o1', name: 'Program', customer: 'r1', stage: 'BUYER_REVIEW', ...overrides }) as unknown as CrmOpportunity
 
 const stub = (overrides: Partial<EmailsForStub>): EmailsForStub => ({
   rows: [],
@@ -92,7 +92,7 @@ describe('OpportunityModal meetings count (#59)', () => {
   })
 
   it('shows an em dash instead of counting unlinked meetings when the program has no customer', () => {
-    render(<OpportunityModal row={program({ retailer: null })} onClose={vi.fn()} />)
+    render(<OpportunityModal row={program({ customer: null })} onClose={vi.fn()} />)
     expect(countTile('Customer meetings')).toBe('—')
   })
 })

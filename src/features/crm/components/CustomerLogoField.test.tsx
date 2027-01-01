@@ -24,14 +24,14 @@ function chooseFile(container: HTMLElement, file: File) {
 
 describe('CustomerLogoField', () => {
   it('an uploaded image becomes the logo', async () => {
-    vi.mocked(api.uploadRetailerLogo).mockResolvedValue('https://img.example/new.png')
+    vi.mocked(api.uploadCustomerLogo).mockResolvedValue('https://img.example/new.png')
     const { container } = renderPage(<CustomerLogoField customer={plain} />)
 
     chooseFile(container, new File(['x'], 'mark.png', { type: 'image/png' }))
 
     expect(await screen.findByText('Logo uploaded')).toBeTruthy()
-    expect(api.setRetailerLogo).toHaveBeenCalledWith('c1', 'https://img.example/new.png')
-    const [customerId, file] = itemAt(vi.mocked(api.uploadRetailerLogo).mock.calls, 0)
+    expect(api.setCustomerLogo).toHaveBeenCalledWith('c1', 'https://img.example/new.png')
+    const [customerId, file] = itemAt(vi.mocked(api.uploadCustomerLogo).mock.calls, 0)
     expect(customerId).toBe('c1')
     expect(file.name).toBe('harbor-goods-inc-mark.png')
   })
@@ -42,7 +42,7 @@ describe('CustomerLogoField', () => {
     chooseFile(container, new File(['x'], 'prices.csv', { type: 'text/csv' }))
 
     expect(await screen.findByText('Choose a PNG, JPEG or WebP image')).toBeTruthy()
-    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+    expect(api.uploadCustomerLogo).not.toHaveBeenCalled()
   })
 
   it('svg upload refused', async () => {
@@ -51,7 +51,7 @@ describe('CustomerLogoField', () => {
     chooseFile(container, new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }))
 
     expect(await screen.findByText('Choose a PNG, JPEG or WebP image')).toBeTruthy()
-    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+    expect(api.uploadCustomerLogo).not.toHaveBeenCalled()
   })
 
   it('oversize upload refused', async () => {
@@ -60,7 +60,7 @@ describe('CustomerLogoField', () => {
     chooseFile(container, new File([new Uint8Array(20 * 1024 * 1024)], 'logo.png', { type: 'image/png' }))
 
     expect(await screen.findByText('Logo files must be 5 MB or smaller')).toBeTruthy()
-    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+    expect(api.uploadCustomerLogo).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -75,7 +75,7 @@ describe('CustomerLogoField', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('Enter a full image address that starts with https://')).toBeTruthy()
-    expect(api.setRetailerLogo).not.toHaveBeenCalled()
+    expect(api.setCustomerLogo).not.toHaveBeenCalled()
     expect(box.value).toBe(typed)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(false)
   })
@@ -98,7 +98,7 @@ describe('CustomerLogoField', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
       expect(await screen.findByText(saved ? 'Logo updated' : 'That address did not open as an image')).toBeTruthy()
-      expect(api.setRetailerLogo).toHaveBeenCalledTimes(saved ? 1 : 0)
+      expect(api.setCustomerLogo).toHaveBeenCalledTimes(saved ? 1 : 0)
     } finally {
       vi.unstubAllGlobals()
     }
@@ -106,32 +106,32 @@ describe('CustomerLogoField', () => {
 
   it('an image over 5 MB is refused, and one of exactly 5 MB is not', async () => {
     const limit = 5 * 1024 * 1024
-    vi.mocked(api.uploadRetailerLogo).mockResolvedValue('https://img.example/new.png')
+    vi.mocked(api.uploadCustomerLogo).mockResolvedValue('https://img.example/new.png')
     const { container } = renderPage(<CustomerLogoField customer={plain} />)
 
     chooseFile(container, new File([new Uint8Array(limit + 1)], 'big.png', { type: 'image/png' }))
     expect(await screen.findByText('Logo files must be 5 MB or smaller')).toBeTruthy()
-    expect(api.uploadRetailerLogo).not.toHaveBeenCalled()
+    expect(api.uploadCustomerLogo).not.toHaveBeenCalled()
 
     chooseFile(container, new File([new Uint8Array(limit)], 'fits.png', { type: 'image/png' }))
-    await waitFor(() => expect(api.uploadRetailerLogo).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(api.uploadCustomerLogo).toHaveBeenCalledTimes(1))
   })
 
   it('a failed upload shows an error and changes nothing', async () => {
-    vi.mocked(api.uploadRetailerLogo).mockRejectedValue(new Error('connection lost'))
+    vi.mocked(api.uploadCustomerLogo).mockRejectedValue(new Error('connection lost'))
     const { container } = renderPage(<CustomerLogoField customer={plain} />)
 
     chooseFile(container, new File(['x'], 'mark.png', { type: 'image/png' }))
 
     expect(await screen.findByText('Could not upload the logo')).toBeTruthy()
-    expect(api.setRetailerLogo).not.toHaveBeenCalled()
+    expect(api.setCustomerLogo).not.toHaveBeenCalled()
     await waitFor(() =>
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Upload logo' }).disabled).toBe(false),
     )
   })
 
   it('an image address can be saved, and a failed save keeps what was typed', async () => {
-    vi.mocked(api.setRetailerLogo).mockRejectedValueOnce(new Error('connection lost'))
+    vi.mocked(api.setCustomerLogo).mockRejectedValueOnce(new Error('connection lost'))
     renderPage(<CustomerLogoField customer={plain} />)
     fireEvent.click(screen.getByRole('button', { name: 'Use an image URL' }))
     const box = screen.getByRole('textbox', { name: 'Logo image URL' })
@@ -143,7 +143,7 @@ describe('CustomerLogoField', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Logo updated')).toBeTruthy()
-    expect(api.setRetailerLogo).toHaveBeenLastCalledWith('c1', 'https://img.example/typed.png')
+    expect(api.setCustomerLogo).toHaveBeenLastCalledWith('c1', 'https://img.example/typed.png')
     expect(screen.queryByRole('textbox', { name: 'Logo image URL' })).toBeNull()
   })
 
@@ -155,6 +155,6 @@ describe('CustomerLogoField', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
 
     expect(await screen.findByText('Logo removed')).toBeTruthy()
-    expect(api.setRetailerLogo).toHaveBeenCalledWith('c1', null)
+    expect(api.setCustomerLogo).toHaveBeenCalledWith('c1', null)
   })
 })

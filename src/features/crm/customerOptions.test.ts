@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildRetailerById, customerPickerOptions, withCurrentCustomer } from './customerOptions'
-import type { Retailer } from '@/lib/types'
+import { buildCustomerById, customerPickerOptions, withCurrentCustomer } from './customerOptions'
+import type { Customer } from '@/lib/types'
 
-const active: Retailer = {
+const active: Customer = {
   id: 'a1',
   name: 'Active Co',
   display_name: 'Active',
@@ -13,7 +13,7 @@ const active: Retailer = {
   routing_aliases: null,
 }
 
-const inactive: Retailer = {
+const inactive: Customer = {
   id: 'i1',
   name: 'Inactive Co',
   display_name: 'Inactive',
@@ -35,7 +35,7 @@ describe('CRM customer picker helpers', () => {
   })
 
   it('withCurrentCustomer preserves historical inactive labels', () => {
-    const map = buildRetailerById([active], [inactive])
+    const map = buildCustomerById([active], [inactive])
     const opts = withCurrentCustomer(
       [{ value: '', label: 'Unassigned' }, { value: 'a1', label: 'Active' }],
       'i1',

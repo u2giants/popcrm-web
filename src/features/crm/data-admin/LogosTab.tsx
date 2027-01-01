@@ -10,33 +10,33 @@ import { CustomerRelationLogo } from '@/features/crm/components/CustomerRelation
 import { customerLabel } from '@/features/crm/format'
 import { isSelectableCustomer } from '@/features/crm/customerStatus'
 import { listData, useCustomerBrandsQuery, useCustomerPickerQuery } from '@/features/crm/queries'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 import { LogoEditor } from './LogoEditor'
 
 export function LogosTab() {
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const brandsQuery = useCustomerBrandsQuery()
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const brands = listData(brandsQuery.data)
   const [selectedLogoCustomerId, setSelectedLogoCustomerId] = useState('')
-  const editLogoCustomer = useCallback((row: Retailer) => setSelectedLogoCustomerId(row.id), [])
+  const editLogoCustomer = useCallback((row: Customer) => setSelectedLogoCustomerId(row.id), [])
   const brandById = useMemo(() => new Map(brands.map((b) => [b.id, b])), [brands])
   // The Logos tab manages customers that appear in pickers — same active/potential set.
   // The picker feed omits domain/logo_url by design, so brand marks come from
   // the unfiltered customer list merged in by id.
   const logoCustomers = useMemo(
     () =>
-      retailers
+      customers
         .filter((r) => isSelectableCustomer(r.status))
         .map((r) => {
           const brand = brandById.get(r.id)
           return brand ? { ...r, domain: brand.domain, logo_url: brand.logo_url } : r
         }),
-    [retailers, brandById],
+    [customers, brandById],
   )
   const selectedLogoCustomer = logoCustomers.find((r) => r.id === selectedLogoCustomerId)
 
-  const logoColumns = useMemo<Column<Retailer>[]>(() => [
+  const logoColumns = useMemo<Column<Customer>[]>(() => [
     {
       key: 'name',
       header: 'Customer',
@@ -103,9 +103,9 @@ export function LogosTab() {
     },
   ], [editLogoCustomer])
 
-  if (retailersQuery.isError || brandsQuery.isError) {
+  if (customersQuery.isError || brandsQuery.isError) {
     return <ErrorState onRetry={() => {
-      if (retailersQuery.isError) void retailersQuery.refetch()
+      if (customersQuery.isError) void customersQuery.refetch()
       if (brandsQuery.isError) void brandsQuery.refetch()
     }} />
   }
@@ -124,7 +124,7 @@ export function LogosTab() {
           columns={logoColumns}
           getRowId={(r) => r.id}
           onRowClick={editLogoCustomer}
-          loading={retailersQuery.isPending || brandsQuery.isPending}
+          loading={customersQuery.isPending || brandsQuery.isPending}
           pageSize={50}
           emptyIcon={<Database className="size-5" />}
           emptyTitle="No customers found"

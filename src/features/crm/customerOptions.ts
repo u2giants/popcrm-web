@@ -1,6 +1,6 @@
 import type { ComboOption } from '@/components/app/Combobox'
 import type { EditOption } from '@/components/app/DataTable'
-import type { CustomerRelation, Retailer } from '@/lib/types'
+import type { CustomerRelation, Customer } from '@/lib/types'
 import { isSelectableCustomer } from './customerStatus'
 import { customerLabel } from './format'
 
@@ -8,16 +8,16 @@ import { customerLabel } from './format'
 // active/potential. The currently-referenced row is always kept so an existing
 // value on an inactive customer still renders its name.
 export function customerPickerOptions(
-  retailers: Retailer[],
+  customers: Customer[],
   currentId?: string,
   hint?: (r: CustomerRelation) => string | undefined,
-  currentRetailer?: CustomerRelation | null,
+  currentCustomer?: CustomerRelation | null,
 ): ComboOption[] {
-  const options = retailers
+  const options = customers
     .filter((r) => isSelectableCustomer(r.status) || (!!currentId && r.id === currentId))
     .map((r) => ({ value: r.id, label: customerLabel(r), hint: hint?.(r) }))
   if (currentId && !options.some((o) => o.value === currentId)) {
-    const current = currentRetailer ?? retailers.find((r) => r.id === currentId)
+    const current = currentCustomer ?? customers.find((r) => r.id === currentId)
     options.push({
       value: currentId,
       label: current ? customerLabel(current) : currentId,
@@ -29,8 +29,8 @@ export function customerPickerOptions(
 
 // Same defaults as a DataTable inline-edit list: picker customers plus an
 // explicit clear row first.
-export function customerEditOptions(retailers: Retailer[], clearLabel = 'Unassigned'): EditOption[] {
-  return [{ value: '', label: clearLabel }, ...customerPickerOptions(retailers)]
+export function customerEditOptions(customers: Customer[], clearLabel = 'Unassigned'): EditOption[] {
+  return [{ value: '', label: clearLabel }, ...customerPickerOptions(customers)]
 }
 
 // Append the row's current customer when the active/potential filter hid it,
@@ -38,24 +38,24 @@ export function customerEditOptions(retailers: Retailer[], clearLabel = 'Unassig
 export function withCurrentCustomer(
   options: EditOption[],
   currentId: string,
-  retailerById: Map<string, Retailer>,
+  customerById: Map<string, Customer>,
 ): EditOption[] {
   if (!currentId || options.some((o) => o.value === currentId)) return options
-  const current = retailerById.get(currentId)
+  const current = customerById.get(currentId)
   return [...options, { value: currentId, label: current ? customerLabel(current) : currentId }]
 }
 
 /**
- * Build a retailer id map from the picker-safe list, then fold in any
+ * Build a customer id map from the picker-safe list, then fold in any
  * already-assigned relations from page rows so historical/inactive labels
  * still resolve after the picker feed no longer includes them.
  */
-export function buildRetailerById(
-  pickerRetailers: Retailer[],
+export function buildCustomerById(
+  pickerCustomers: Customer[],
   assigned: Array<{ id?: string | null; name?: string | null; display_name?: string | null; status?: string | null } | null | undefined> = [],
-): Map<string, Retailer> {
-  const map = new Map<string, Retailer>()
-  for (const r of pickerRetailers) map.set(r.id, r)
+): Map<string, Customer> {
+  const map = new Map<string, Customer>()
+  for (const r of pickerCustomers) map.set(r.id, r)
   for (const rel of assigned) {
     if (!rel?.id || map.has(rel.id)) continue
     map.set(rel.id, {

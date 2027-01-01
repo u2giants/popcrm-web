@@ -58,7 +58,7 @@ vi.mock('./api', () => ({
   fetchOverviewPipelineStages: vi.fn(),
   fetchOverviewRecentMeetings: vi.fn(),
   fetchOverviewRecentUnrouted: vi.fn(),
-  fetchRetailers: vi.fn(),
+  fetchCustomers: vi.fn(),
   fetchTasks: vi.fn(),
   mergeContacts: vi.fn(),
   mergeCustomers: vi.fn(),
@@ -75,7 +75,7 @@ vi.mock('./api', () => ({
   updateMeetingNote: vi.fn(),
   updateNote: vi.fn(),
   updateOpportunity: vi.fn(),
-  updateRetailer: vi.fn(),
+  updateCustomer: vi.fn(),
   updateTask: vi.fn(),
 }))
 
@@ -95,7 +95,7 @@ function Harness() {
 
 describe('useUpdateCustomerMutation cache invalidation (#41)', () => {
   it('invalidates customerBrands and customerPicker once the mutation settles', async () => {
-    vi.mocked(api.updateRetailer).mockResolvedValue(undefined)
+    vi.mocked(api.updateCustomer).mockResolvedValue(undefined)
     const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
 
@@ -106,7 +106,7 @@ describe('useUpdateCustomerMutation cache invalidation (#41)', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'save' }))
 
-    await waitFor(() => expect(api.updateRetailer).toHaveBeenCalledWith('c-target', { name: 'Renamed Corp' }))
+    await waitFor(() => expect(api.updateCustomer).toHaveBeenCalledWith('c-target', { name: 'Renamed Corp' }))
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['crm', 'customerBrands'] })))
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['crm', 'customerPicker'] })))
 

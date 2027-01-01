@@ -1,4 +1,4 @@
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 import { splitAliases } from '../../../shared/crm-rules/domains.mjs'
 
 // Hub entity statuses a customer/vendor picker may offer by default. Most
@@ -28,7 +28,7 @@ export function isSelectableCustomer(status: string | null | undefined): boolean
  * belongs in the Unclassified tab until somebody classifies it.
  */
 export function effectiveCustomerStatus(
-  r: Pick<Retailer, 'customer_status' | 'status' | 'is_potential'>,
+  r: Pick<Customer, 'customer_status' | 'status' | 'is_potential'>,
 ): string {
   if (r.customer_status) return r.customer_status
   if ((r.status ?? '').toLowerCase() === 'potential' || r.is_potential === true) return 'POTENTIAL_CUSTOMER'
@@ -43,7 +43,7 @@ export function effectiveCustomerStatus(
  * lookups only. To decide whether a sender belongs to a customer use
  * `customerOwnsDomain` (shared/crm-rules), which also accepts subdomains.
  */
-export function customerDomainSet(customers: Retailer[]): Set<string> {
+export function customerDomainSet(customers: Customer[]): Set<string> {
   const set = new Set<string>()
   for (const c of customers) {
     for (const a of splitAliases(c.routing_aliases)) set.add(a.toLowerCase())

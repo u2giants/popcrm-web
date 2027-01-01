@@ -21,9 +21,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { Toaster, toast } from 'sonner'
 import { afterEach, beforeEach, vi } from 'vitest'
 import * as api from '@/features/crm/api'
-import type { CrmContact } from '@/features/crm/contact'
 import { idOf } from '@/features/crm/format'
-import type { CrmDepartment, CrmNote, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, CrmNote, CrmOpportunity, Customer } from '@/lib/types'
 
 beforeEach(() => {
   // No test may reach a live address, such as the Fireflies health check.
@@ -39,7 +38,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-export function fakeCustomer(values: Partial<Retailer> & { id: string; name: string }): Retailer {
+export function fakeCustomer(values: Partial<Customer> & { id: string; name: string }): Customer {
   return {
     display_name: null,
     status: 'active',
@@ -60,14 +59,14 @@ export function fakeContact(values: Partial<CrmContact> & { id: string; name: st
     phone: null,
     job_title: null,
     scope: null,
-    retailer: null,
+    customer: null,
     department: null,
     ...values,
   }
 }
 
 export function fakeDepartment(values: Partial<CrmDepartment> & { id: string; name: string }): CrmDepartment {
-  return { category: null, division: null, active: true, retailer: null, primary_buyer: null, ...values }
+  return { category: null, division: null, active: true, customer: null, primary_contact: null, ...values }
 }
 
 export function fakeProgram(values: Partial<CrmOpportunity> & { id: string; name: string }): CrmOpportunity {
@@ -83,7 +82,7 @@ export function fakeProgram(values: Partial<CrmOpportunity> & { id: string; name
     hard_delivery_date: null,
     ai_summary: null,
     ai_state: null,
-    retailer: null,
+    customer: null,
     contact: null,
     department: null,
     factory: null,
@@ -99,7 +98,7 @@ export function fakeNote(values: Partial<CrmNote> & { id: string }): CrmNote {
     action_items: null,
     source: 'MANUAL',
     fireflies_transcript_id: null,
-    retailer: null,
+    customer: null,
     contact: null,
     opportunity: null,
     department: null,
@@ -108,7 +107,7 @@ export function fakeNote(values: Partial<CrmNote> & { id: string }): CrmNote {
 }
 
 export interface FakeCrmData {
-  customers?: Retailer[]
+  customers?: Customer[]
   contacts?: CrmContact[]
   departments?: CrmDepartment[]
   programs?: CrmOpportunity[]
@@ -124,7 +123,7 @@ export function mockCrmData({
   notes = [],
 }: FakeCrmData) {
   vi.mocked(api.fetchCustomerPickerList).mockResolvedValue(customers)
-  vi.mocked(api.fetchRetailers).mockResolvedValue(customers)
+  vi.mocked(api.fetchCustomers).mockResolvedValue(customers)
   vi.mocked(api.fetchCustomerBrands).mockResolvedValue(
     customers.map((c) => ({
       id: c.id,
@@ -135,9 +134,9 @@ export function mockCrmData({
     })),
   )
   const segments = {
-    customer: contacts.filter((c) => idOf(c.retailer)),
+    customer: contacts.filter((c) => idOf(c.customer)),
     department: contacts.filter((c) => idOf(c.department)),
-    triage: contacts.filter((c) => !idOf(c.retailer) && !idOf(c.department)),
+    triage: contacts.filter((c) => !idOf(c.customer) && !idOf(c.department)),
   }
   vi.mocked(api.fetchContactSegment).mockImplementation(async (segment) => segments[segment])
   vi.mocked(api.fetchContactSegmentCounts).mockResolvedValue({
@@ -149,7 +148,7 @@ export function mockCrmData({
   vi.mocked(api.fetchAllContacts).mockResolvedValue(contacts)
   vi.mocked(api.fetchIngestedContacts).mockResolvedValue(contacts)
   vi.mocked(api.fetchContactsForCustomer).mockImplementation(async (id) =>
-    contacts.filter((c) => idOf(c.retailer) === id),
+    contacts.filter((c) => idOf(c.customer) === id),
   )
   vi.mocked(api.fetchContactsForDepartment).mockImplementation(async (id) =>
     contacts.filter((c) => idOf(c.department) === id),

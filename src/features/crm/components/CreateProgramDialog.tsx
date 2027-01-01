@@ -19,26 +19,26 @@ export function CreateProgramDialog({ open, onClose }: { open: boolean; onClose:
 }
 
 function ProgramForm({ onClose }: { onClose: () => void }) {
-  const retailers = listData(useCustomerPickerQuery(-1).data)
+  const customers = listData(useCustomerPickerQuery(-1).data)
   const createProgram = useCreateOpportunityMutation()
   const [name, setName] = useState('')
-  const [retailerId, setRetailerId] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [stage, setStage] = useState<string>(OPPORTUNITY_STAGES[0])
   const [amount, setAmount] = useState('')
   const [closeDate, setCloseDate] = useState('')
 
-  const customerOptions = useMemo(() => customerPickerOptions(retailers), [retailers])
+  const customerOptions = useMemo(() => customerPickerOptions(customers), [customers])
 
   const amountNumber = amount.trim() === '' ? null : Number(amount)
   const amountLooksWrong = amountNumber !== null && (Number.isNaN(amountNumber) || amountNumber < 0)
-  const canSave = !!name.trim() && !!retailerId && !amountLooksWrong && !createProgram.isPending
+  const canSave = !!name.trim() && !!customerId && !amountLooksWrong && !createProgram.isPending
 
   async function save() {
     if (!canSave) return
     try {
       const created = await createProgram.mutateAsync({
         name: name.trim(),
-        company_id: retailerId,
+        company_id: customerId,
         stage,
         amount: amountNumber,
         close_date: closeDate || null,
@@ -65,7 +65,7 @@ function ProgramForm({ onClose }: { onClose: () => void }) {
           />
         </FormField>
         <FormField label="Customer">
-          <Combobox options={customerOptions} value={retailerId} onChange={setRetailerId} placeholder="Select customer" />
+          <Combobox options={customerOptions} value={customerId} onChange={setCustomerId} placeholder="Select customer" />
         </FormField>
         <div className="grid gap-3 sm:grid-cols-3">
           <FormField label="Stage" htmlFor="np-stage">

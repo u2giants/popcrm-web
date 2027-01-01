@@ -24,7 +24,7 @@ import { RecordLinkNotice } from '@/features/crm/components/RecordLinkNotice'
 import { crmFamilies } from '@/features/crm/queryKeys'
 import { NoteDrawer } from '@/features/crm/components/NoteDrawer'
 import { label, relatedName, textOf } from '@/features/crm/format'
-import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
+import { customerPickerOptions, buildCustomerById } from '@/features/crm/customerOptions'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import { listData, useCreateNoteMutation, useNotesQuery, useOpportunitiesQuery, useCustomerPickerQuery,
   useCustomerDisplayName,
@@ -35,10 +35,10 @@ import type { CrmNote } from '@/lib/types'
 export function NotesPage() {
   const customerName = useCustomerDisplayName()
   const notesQuery = useNotesQuery(-1)
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const notes = listData(notesQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const opportunities = listData(opportunitiesQuery.data)
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
@@ -46,12 +46,12 @@ export function NotesPage() {
     list: notesQuery,
     family: crmFamilies.notes,
   })
-  const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
+  const customerById = useMemo(() => buildCustomerById(customers), [customers])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return notes.filter(
-      (n) => !q || textOf(n.title, n.body, n.action_items, customerName(n.retailer), relatedName(n.opportunity)).includes(q),
+      (n) => !q || textOf(n.title, n.body, n.action_items, customerName(n.customer), relatedName(n.opportunity)).includes(q),
     )
   }, [notes, query, customerName])
 
@@ -70,12 +70,12 @@ export function NotesPage() {
       ),
     },
     {
-      key: 'retailer',
+      key: 'customer',
       header: 'Customer',
       hideBelow: 'md',
-      sortValue: (n) => customerName(n.retailer),
-      filterValue: (n) => customerName(n.retailer),
-      cell: (n) => <CustomerRelationLogo value={n.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      sortValue: (n) => customerName(n.customer),
+      filterValue: (n) => customerName(n.customer),
+      cell: (n) => <CustomerRelationLogo value={n.customer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'opportunity',
@@ -134,8 +134,8 @@ export function NotesPage() {
       <NewNoteDialog
         open={creating}
         onClose={() => setCreating(false)}
-        retailerOptions={customerPickerOptions(retailers)}
-        opportunityOptions={opportunities.map((o) => ({ value: o.id, label: o.name || 'Untitled program', hint: customerName(o.retailer) }))}
+        customerOptions={customerPickerOptions(customers)}
+        opportunityOptions={opportunities.map((o) => ({ value: o.id, label: o.name || 'Untitled program', hint: customerName(o.customer) }))}
       />
     </AppPage>
   )
@@ -144,25 +144,25 @@ export function NotesPage() {
 function NewNoteDialog({
   open,
   onClose,
-  retailerOptions,
+  customerOptions,
   opportunityOptions,
 }: {
   open: boolean
   onClose: () => void
-  retailerOptions: ComboOption[]
+  customerOptions: ComboOption[]
   opportunityOptions: ComboOption[]
 }) {
   const createNoteMutation = useCreateNoteMutation()
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [retailer, setRetailer] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [opportunity, setOpportunity] = useState('')
   const [busy, setBusy] = useState(false)
 
   function reset() {
     setTitle('')
     setBody('')
-    setRetailer('')
+    setCustomerId('')
     setOpportunity('')
   }
 
@@ -177,7 +177,7 @@ function NewNoteDialog({
         title: title.trim() || 'CRM note',
         body,
         source: 'MANUAL',
-        retailer: retailer || null,
+        customer: customerId || null,
         opportunity: opportunity || null,
       })
       toast.success('Note created')
@@ -209,7 +209,7 @@ function NewNoteDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label>Customer</Label>
-              <Combobox options={retailerOptions} value={retailer} onChange={setRetailer} placeholder="Optional customer" />
+              <Combobox options={customerOptions} value={customerId} onChange={setCustomerId} placeholder="Optional customer" />
             </div>
             <div className="grid gap-1.5">
               <Label>Opportunity</Label>

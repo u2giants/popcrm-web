@@ -18,7 +18,7 @@ describe.each([
     read: api.fetchEmailById,
     view: 'crm_email_routing_queue',
     row: { id: 'r1', subject: 'Spring order', company_id: 'c1', company_name: 'Acme' },
-    shown: { id: 'r1', subject: 'Spring order', retailer: { id: 'c1', name: 'Acme' } },
+    shown: { id: 'r1', subject: 'Spring order', customer: { id: 'c1', name: 'Acme' } },
   },
   {
     read: api.fetchCustomerById,

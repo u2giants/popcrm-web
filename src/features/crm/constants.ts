@@ -31,9 +31,9 @@ export const ROUTING_STATUSES = [
 
 export const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELED'] as const
 
-// Imported legacy choices for retailer.customer_status / retailer.chain_type.
+// Imported legacy choices for customer.customer_status / customer.chain_type.
 // Order = display order.
-export const CUSTOMER_STATUSES = [
+export const CUSTOMER_STATUS_OPTIONS = [
   'ACTIVE_CUSTOMER',
   'POTENTIAL_CUSTOMER',
   'OTHER',

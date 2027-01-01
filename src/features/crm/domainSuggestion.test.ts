@@ -4,25 +4,25 @@ import { domainOfEmail, normalizeDomainInput, rootDomain, suggestDomainFromEmail
 
 describe('domainOfEmail', () => {
   it('reads the domain and lowercases it', () => {
-    expect(domainOfEmail('Mary.Habib@LIDL.us')).toBe('lidl.us')
+    expect(domainOfEmail('Sender.One@SHOP.Example')).toBe('shop.example')
   })
 
   it('rejects anything that is not an address', () => {
-    expect(domainOfEmail('mary.habib')).toBeNull()
-    expect(domainOfEmail('mary@localhost')).toBeNull()
+    expect(domainOfEmail('sender.one')).toBeNull()
+    expect(domainOfEmail('sender.one@localhost')).toBeNull()
     expect(domainOfEmail(null)).toBeNull()
   })
 })
 
 describe('rootDomain', () => {
   it('collapses relay and campaign subdomains', () => {
-    expect(rootDomain('mpsend.walmart.com')).toBe('walmart.com')
-    expect(rootDomain('deals.zulily.com')).toBe('zulily.com')
+    expect(rootDomain('mpsend.shop.example')).toBe('shop.example')
+    expect(rootDomain('deals.store.example')).toBe('store.example')
   })
 
   it('keeps the registrable name on multi-part suffixes', () => {
-    expect(rootDomain('mail.tesco.co.uk')).toBe('tesco.co.uk')
-    expect(rootDomain('lidl.us')).toBe('lidl.us')
+    expect(rootDomain('mail.example.co.uk')).toBe('example.co.uk')
+    expect(rootDomain('shop.example')).toBe('shop.example')
   })
 })
 
@@ -30,25 +30,25 @@ describe('suggestDomainFromEmails', () => {
   it('picks the most common company domain', () => {
     expect(
       suggestDomainFromEmails([
-        'mary.habib@lidl.us',
-        'rachel.nelson@lidl.us',
+        'sender.one@shop.example',
+        'sender.two@shop.example',
         'consultant@example.org',
       ]),
-    ).toBe('lidl.us')
+    ).toBe('shop.example')
   })
 
   it('counts relay subdomains toward the company', () => {
-    expect(suggestDomainFromEmails(['buyer@walmart.com', 'noreply@mpsend.walmart.com'])).toBe('walmart.com')
+    expect(suggestDomainFromEmails(['contact@shop.example', 'noreply@mpsend.shop.example'])).toBe('shop.example')
   })
 
   it('refuses to suggest on a single contact', () => {
-    expect(suggestDomainFromEmails(['mary@lidl.us'])).toBeNull()
+    expect(suggestDomainFromEmails(['sender.one@shop.example'])).toBeNull()
   })
 
   it('ignores our own domain, consumer mailboxes, and ISP mailboxes', () => {
-    expect(suggestDomainFromEmails(['adweck@popcre.com', 'buyer@gmail.com', 'buyer@gmail.com'])).toBeNull()
-    expect(suggestDomainFromEmails(['buyer@comcast.net', 'other@comcast.net'])).toBeNull()
-    expect(suggestDomainFromEmails(['adweck@popcre.com', 'mary@lidl.us', 'rachel@lidl.us'])).toBe('lidl.us')
+    expect(suggestDomainFromEmails(['staff@example.popcre.com', 'contact@gmail.com', 'contact@gmail.com'])).toBeNull()
+    expect(suggestDomainFromEmails(['contact@comcast.net', 'other@comcast.net'])).toBeNull()
+    expect(suggestDomainFromEmails(['staff@example.popcre.com', 'sender.one@shop.example', 'sender.two@shop.example'])).toBe('shop.example')
   })
 
   it('returns null when there is nothing usable', () => {
@@ -59,8 +59,8 @@ describe('suggestDomainFromEmails', () => {
 
 describe('normalizeDomainInput', () => {
   it('strips scheme, www, path, and any pasted address', () => {
-    expect(normalizeDomainInput(' https://www.Lidl.us/careers ')).toBe('lidl.us')
-    expect(normalizeDomainInput('mary.habib@lidl.us')).toBe('lidl.us')
+    expect(normalizeDomainInput(' https://www.Shop.Example/careers ')).toBe('shop.example')
+    expect(normalizeDomainInput('sender.one@shop.example')).toBe('shop.example')
   })
 
   it('treats blank as a clear', () => {

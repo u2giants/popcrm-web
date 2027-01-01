@@ -121,10 +121,10 @@ describe('fetchOverviewEmailVolume', () => {
 
 describe('bounded recent panels', () => {
   it('requests exactly the rendered row count for unrouted email', async () => {
-    resolveWith([{ id: 'e1', subject: 'Re: PO', sender: 'buyer@x.com', routing_status: 'UNROUTED' }])
+    resolveWith([{ id: 'e1', subject: 'Re: PO', sender: 'contact@shop.example', routing_status: 'UNROUTED' }])
 
     expect(await api.fetchOverviewRecentUnrouted(6)).toEqual([
-      { id: 'e1', subject: 'Re: PO', sender: 'buyer@x.com', routing_status: 'UNROUTED' },
+      { id: 'e1', subject: 'Re: PO', sender: 'contact@shop.example', routing_status: 'UNROUTED' },
     ])
     expect(rpc).toHaveBeenCalledWith('crm_overview_recent_unrouted', { p_limit: 6 })
   })

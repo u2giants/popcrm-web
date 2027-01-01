@@ -44,9 +44,9 @@ const prospect = fakeCustomer({
   domain: 'harbor.example',
   routing_aliases: 'harbor-two.example',
 })
-const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', retailer: prospect })
-const dana = fakeContact({ id: 'k1', name: 'Dana Reed', job_title: 'BUYER', retailer: prospect, department: bedding })
-const ana = fakeContact({ id: 'k2', name: 'Ana Cole', retailer: prospect })
+const bedding = fakeDepartment({ id: 'd1', name: 'Bedding', customer: prospect })
+const dana = fakeContact({ id: 'k1', name: 'Dana Reed', job_title: 'BUYER', customer: prospect, department: bedding })
+const ana = fakeContact({ id: 'k2', name: 'Ana Cole', customer: prospect })
 const newDomain: CrmIngestedDomain = {
   id: 'dom1',
   domain: 'newshop.example',
@@ -187,7 +187,7 @@ describe.each([
   ...[...EDITORS, ['licensing']].map((roles) => ({ roles, edits: true })),
   ...[['viewer'], []].map((roles) => ({ roles, edits: false })),
 ])('departments and programs for $roles (edits: $edits)', ({ roles, edits }) => {
-  const program = fakeProgram({ id: 'o1', name: 'Spring Frames', retailer: prospect })
+  const program = fakeProgram({ id: 'o1', name: 'Spring Frames', customer: prospect })
   const shown = edits ? 1 : 0
   beforeEach(() => {
     auth.roles = roles
