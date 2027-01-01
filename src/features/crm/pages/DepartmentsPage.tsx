@@ -20,7 +20,7 @@ import { StatusBadge } from '@/components/app/StatusBadge'
 import { listData, useCustomerPickerQuery, useDepartmentsQuery, useAllContactsQuery, useUpdateDepartmentMutation, useCreateDepartmentMutation,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
-import { buildRetailerById, customerEditOptions } from '@/features/crm/customerOptions'
+import { buildCustomerById, customerEditOptions } from '@/features/crm/customerOptions'
 import { logError } from '@/lib/errors'
 import type { CrmDepartment } from '@/lib/types'
 
@@ -30,9 +30,9 @@ const IMPORT_CONCURRENCY = 6
 export function DepartmentsPage() {
   const customerName = useCustomerDisplayName()
   const departmentsQuery = useDepartmentsQuery(-1)
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const departments = listData(departmentsQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const contacts = listData(useAllContactsQuery(-1).data)
   const updateDepartment = useUpdateDepartmentMutation()
   const createDepartment = useCreateDepartmentMutation()
@@ -44,8 +44,8 @@ export function DepartmentsPage() {
     list: departmentsQuery,
     family: crmFamilies.departments,
   })
-  const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
-  const customerOptions = useMemo<EditOption[]>(() => customerEditOptions(retailers), [retailers])
+  const customerById = useMemo(() => buildCustomerById(customers), [customers])
+  const customerOptions = useMemo<EditOption[]>(() => customerEditOptions(customers), [customers])
   const categoryOptions = useMemo<EditOption[]>(() => distinctEditOptions(departments.map((d) => d.category)), [departments])
   const divisionOptions = useMemo<EditOption[]>(() => distinctEditOptions(departments.map((d) => d.division)), [departments])
 
@@ -81,7 +81,7 @@ export function DepartmentsPage() {
     try {
       const plan = planDepartmentImport(
         await file.text(),
-        retailers.map((r) => ({ id: r.id, name: r.name, display_name: r.display_name })),
+        customers.map((r) => ({ id: r.id, name: r.name, display_name: r.display_name })),
         departments.map((d) => ({ customerId: idOf(d.retailer) || null, name: d.name })),
       )
       // One bad row must not discard the rest: create every department
@@ -146,7 +146,7 @@ export function DepartmentsPage() {
       filterValue: (d) => customerName(d.retailer),
       editOptions: customerOptions,
       editValue: (d) => idOf(d.retailer),
-      cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      cell: (d) => <CustomerRelationLogo value={d.retailer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       // Not editable here: an editable cell opens its editor instead of the
@@ -208,7 +208,7 @@ export function DepartmentsPage() {
           actions={canEdit ? (
             <>
               <input ref={fileInput} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCsv(f) }} />
-              <Button variant="outline" size="sm" disabled={importing || departmentsQuery.isPending || retailersQuery.isPending} onClick={() => fileInput.current?.click()}>
+              <Button variant="outline" size="sm" disabled={importing || departmentsQuery.isPending || customersQuery.isPending} onClick={() => fileInput.current?.click()}>
                 <Upload className="size-4" /> {importing ? 'Importing…' : 'Import CSV'}
               </Button>
             </>

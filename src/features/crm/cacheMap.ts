@@ -30,7 +30,7 @@ const CONTACT_LISTS: readonly QueryFamily[] = [...FULL_CONTACT_LISTS, 'ingestedC
 
 export const AFFECTED_BY: Record<RecordType, readonly QueryFamily[]> = {
   customer: [
-    'retailers', 'customerSegment', 'customerSegmentCounts', 'customerCounts', 'customerBrands', 'customerPicker',
+    'customers', 'customerSegment', 'customerSegmentCounts', 'customerCounts', 'customerBrands', 'customerPicker',
     'ingestedDomains', ...CONTACT_LISTS, 'contactSegmentCounts', 'departments', 'opportunities', 'emails', 'emailsFor',
     'meetings', 'notes', 'tasks', 'overviewCounts', 'overviewRecentMeetings', 'commandSearch',
   ],

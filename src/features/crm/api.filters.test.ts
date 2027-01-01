@@ -16,7 +16,7 @@ vi.mock('@/lib/supabase', async () => {
   }
 })
 
-const { countEmailsMatchingSubject, escapeLike, fetchContactsByDomain, searchCrm, uploadRetailerLogo } = await import('./api')
+const { countEmailsMatchingSubject, escapeLike, fetchContactsByDomain, searchCrm, uploadCustomerLogo } = await import('./api')
 
 function sentFilter(table: string, param = 'or') {
   const call = network.mock.calls.find(([input]) => String(input).includes(`/${table}?`))
@@ -81,10 +81,10 @@ describe('typed text in a filter', () => {
 describe('logo files', () => {
   it('only PNG, JPEG and WebP are sent, named by their type', async () => {
     const svg = new File(['<svg/>'], 'logo.png', { type: 'image/svg+xml' })
-    await expect(uploadRetailerLogo('c1', svg)).rejects.toThrow('Choose a PNG, JPEG or WebP image')
+    await expect(uploadCustomerLogo('c1', svg)).rejects.toThrow('Choose a PNG, JPEG or WebP image')
     expect(network).not.toHaveBeenCalled()
 
-    const url = await uploadRetailerLogo('c1', new File(['x'], 'logo.svg', { type: 'image/jpeg' }))
+    const url = await uploadCustomerLogo('c1', new File(['x'], 'logo.svg', { type: 'image/jpeg' }))
     expect(url).toMatch(/\/crm-customer-logos\/c1\/full-logo-\d+\.jpg$/)
   })
 })

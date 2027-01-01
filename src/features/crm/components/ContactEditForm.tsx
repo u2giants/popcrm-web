@@ -7,7 +7,7 @@ import { changeCustomer, type CustomerDepartmentChange } from '@/features/crm/cu
 import { idOf } from '@/features/crm/format'
 import { customerPickerOptions } from '@/features/crm/customerOptions'
 import { isEmailAddress } from '@/lib/emailAddress'
-import type { CrmContact, CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, Customer } from '@/lib/types'
 
 export interface ContactDraft {
   id: string
@@ -77,25 +77,25 @@ export function draftToValues(
 
 export function ContactEditForm({
   draft,
-  retailers,
-  currentRetailer,
+  customers,
+  currentCustomer,
   onChange,
   onSave,
 }: {
   draft: ContactDraft
-  retailers: Retailer[]
-  currentRetailer: CrmContact['retailer']
+  customers: Customer[]
+  currentCustomer: CrmContact['retailer']
   onChange: (draft: ContactDraft) => void
   onSave: () => Promise<void>
 }) {
   const customerOptions = useMemo(
     () => customerPickerOptions(
-      retailers,
-      idOf(currentRetailer),
+      customers,
+      idOf(currentCustomer),
       undefined,
-      typeof currentRetailer === 'object' ? currentRetailer : null,
+      typeof currentCustomer === 'object' ? currentCustomer : null,
     ),
-    [retailers, currentRetailer],
+    [customers, currentCustomer],
   )
   return (
     <DrawerSection>

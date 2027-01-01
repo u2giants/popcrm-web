@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import type { CrmContact, CrmDepartment, CrmMeetingNote, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, CrmMeetingNote, Customer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
 import { itemAt } from '@/test/itemAt'
 
@@ -20,7 +20,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 // The drawer is not under test here; nulling it keeps the mock surface small.
 vi.mock('@/features/crm/components/MeetingDrawer', () => ({ MeetingDrawer: () => null }))
 
-const acme: Retailer = {
+const acme: Customer = {
   id: 'c1',
   name: 'Acme',
   display_name: null,
@@ -31,7 +31,7 @@ const acme: Retailer = {
   chain_type: null,
   routing_aliases: null,
 }
-const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
+const globex: Customer = { ...acme, id: 'c2', name: 'Globex' }
 
 const departments: CrmDepartment[] = [
   { id: 'd1', name: 'Buying', category: null, division: null, active: true, retailer: acme, primary_contact: null },
@@ -125,7 +125,7 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
     )
     const row = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
     expect(row?.department).toBeNull()
-    expect((row?.retailer as Retailer).id).toBe('c2')
+    expect((row?.retailer as Customer).id).toBe('c2')
   })
 
   it('restores the department when the customer change fails to save', async () => {
@@ -135,7 +135,7 @@ describe('Meetings department options are customer-scoped (issue #56)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Globex' }))
     await waitFor(() => expect(toasts.error).toHaveBeenCalledWith('Could not save change', expect.anything()))
     const row = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
-    expect((row?.retailer as Retailer).id).toBe('c1')
+    expect((row?.retailer as Customer).id).toBe('c1')
     expect((row?.department as CrmDepartment).id).toBe('d1')
   })
 })
@@ -158,7 +158,7 @@ describe('Meetings fill in a missing customer (issue #116)', () => {
       expect(mutateAsync).toHaveBeenCalledWith({ id: 'm1', values: { department: 'd2', retailer: 'c2' } }),
     )
     const shown = queryClient.getQueryData<CrmMeetingNote[]>(crmKeys.meetings(-1))?.find((m) => m.id === 'm1')
-    expect((shown?.retailer as Retailer).name).toBe('Globex')
+    expect((shown?.retailer as Customer).name).toBe('Globex')
     expect((shown?.department as CrmDepartment).name).toBe('Media')
   })
 })

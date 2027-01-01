@@ -20,18 +20,18 @@ export function CreateContactDialog({ open, onClose }: { open: boolean; onClose:
 }
 
 function ContactForm({ onClose }: { onClose: () => void }) {
-  const retailers = listData(useCustomerPickerQuery(-1).data)
+  const customers = listData(useCustomerPickerQuery(-1).data)
   const departments = listData(useDepartmentsQuery(-1).data)
   const createContact = useCreateContactMutation()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [jobTitle, setJobTitle] = useState('')
-  const [retailerId, setRetailerId] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
 
-  const customerOptions = useMemo(() => customerPickerOptions(retailers), [retailers])
-  const departmentChoices = useMemo(() => departmentOptions(retailerId, departments), [departments, retailerId])
+  const customerOptions = useMemo(() => customerPickerOptions(customers), [customers])
+  const departmentChoices = useMemo(() => departmentOptions(customerId, departments), [departments, customerId])
 
   const trimmedEmail = email.trim()
   const emailLooksWrong = !!trimmedEmail && !isEmailAddress(trimmedEmail)
@@ -45,7 +45,7 @@ function ContactForm({ onClose }: { onClose: () => void }) {
         email: trimmedEmail || null,
         phone: phone.trim() || null,
         job_title: jobTitle.trim() || null,
-        retailer_id: retailerId || null,
+        retailer_id: customerId || null,
         department_id: departmentId || null,
       })
       toast.success(`${created.name || name.trim()} added`)
@@ -91,21 +91,21 @@ function ContactForm({ onClose }: { onClose: () => void }) {
         <FormField label="Customer">
           <Combobox
             options={customerOptions}
-            value={retailerId}
+            value={customerId}
             onChange={(v) => {
-              setRetailerId(v)
+              setCustomerId(v)
               if (changeCustomer({ department: departmentId }, v, departments).department === null) setDepartmentId('')
             }}
             placeholder="Select customer"
           />
         </FormField>
-        <FormField label="Department" hint={!retailerId && 'Pick a customer first.'}>
+        <FormField label="Department" hint={!customerId && 'Pick a customer first.'}>
           <Combobox
             options={departmentChoices}
             value={departmentId}
             onChange={setDepartmentId}
             placeholder="Select department"
-            disabled={!retailerId}
+            disabled={!customerId}
           />
         </FormField>
       </div>

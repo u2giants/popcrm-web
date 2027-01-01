@@ -12,7 +12,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CrmDepartment, CrmEmailMessage, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmDepartment, CrmEmailMessage, CrmOpportunity, Customer } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
 vi.mock('sonner', () => ({
@@ -25,7 +25,7 @@ vi.mock('@/features/crm/components/ContactDrawer', () => ({ ContactDrawer: () =>
 
 // Per-test feeds and mutation, read by the mocked query hooks below.
 const state = vi.hoisted(() => ({
-  retailers: [] as Retailer[],
+  customers: [] as Customer[],
   departments: [] as CrmDepartment[],
   opportunities: [] as CrmOpportunity[], // excludes archived programs, like the feed
   updateEmail: vi.fn(),
@@ -34,7 +34,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/features/crm/queries', () => ({
   listData: (data: unknown) => data ?? [],
   useDepartmentsQuery: () => ({ data: state.departments }),
-  useCustomerPickerQuery: () => ({ data: state.retailers }),
+  useCustomerPickerQuery: () => ({ data: state.customers }),
   useContactsByEmailQuery: () => ({ data: [] }),
   useOpportunitiesQuery: () => ({ data: state.opportunities }),
   useUpdateEmailMutation: () => ({ mutateAsync: state.updateEmail }),
@@ -43,7 +43,7 @@ vi.mock('@/features/crm/queries', () => ({
 
 const { EmailDrawer } = await import('./EmailDrawer')
 
-const acme: Retailer = {
+const acme: Customer = {
   id: 'c1',
   name: 'Acme',
   display_name: 'Acme',
@@ -98,7 +98,7 @@ const liveProgram: CrmOpportunity = {
   department: emailWithArchivedProgram.department,
 }
 
-const bolt: Retailer = { ...acme, id: 'c2', name: 'Bolt', display_name: 'Bolt', domain: 'bolt.example' }
+const bolt: Customer = { ...acme, id: 'c2', name: 'Bolt', display_name: 'Bolt', domain: 'bolt.example' }
 const buying = emailWithArchivedProgram.department as CrmDepartment
 const boltHome: CrmDepartment = { ...buying, id: 'd2', name: 'Bolt Home', retailer: { ...bolt } }
 const boltProgram: CrmOpportunity = { ...liveProgram, id: 'opp-bolt', name: 'Bolt Program', retailer: { ...bolt }, department: boltHome }
@@ -129,7 +129,7 @@ function pick(shown: string, option: string) {
 }
 
 function feedTwoCustomers() {
-  state.retailers = [acme, bolt]
+  state.customers = [acme, bolt]
   state.departments = [buying, boltHome]
   state.opportunities = [liveProgram, boltProgram, looseProgram]
 }
@@ -147,13 +147,13 @@ describe('Email drawer routing save (issue #50)', () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
-    state.retailers = []
+    state.customers = []
     state.departments = []
     state.opportunities = []
   })
 
   it('keeps the archived program linked when only the status changes', async () => {
-    state.retailers = [acme]
+    state.customers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
     const onClose = renderDrawer()
@@ -173,7 +173,7 @@ describe('Email drawer routing save (issue #50)', () => {
   })
 
   it('changes the program and keeps the untouched levels linked', async () => {
-    state.retailers = [acme]
+    state.customers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
     renderDrawer()
@@ -191,7 +191,7 @@ describe('Email drawer routing save (issue #50)', () => {
   })
 
   it('sends nothing when nothing changed', async () => {
-    state.retailers = [acme]
+    state.customers = [acme]
     state.departments = [emailWithArchivedProgram.department as CrmDepartment]
     state.opportunities = [liveProgram]
     const onClose = renderDrawer()

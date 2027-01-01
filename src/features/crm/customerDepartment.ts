@@ -8,7 +8,7 @@
  */
 import type { ComboOption } from '@/components/app/Combobox'
 import { idOf, relatedName } from '@/features/crm/format'
-import type { CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmDepartment, Customer } from '@/lib/types'
 
 export interface CustomerDepartmentLinks {
   retailer?: CrmDepartment['retailer']
@@ -57,7 +57,7 @@ export function departmentOptions(customerId: string, departments: readonly CrmD
 /** The same change with full records in place of ids, to show it before the list is refreshed. */
 export function changeForDisplay(
   change: CustomerDepartmentChange,
-  customerById: ReadonlyMap<string, Retailer>,
+  customerById: ReadonlyMap<string, Customer>,
   departments: readonly CrmDepartment[],
 ): CustomerDepartmentLinks {
   const department = departments.find((d) => d.id === change.department) ?? null

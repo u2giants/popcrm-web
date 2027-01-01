@@ -1,5 +1,5 @@
 import { idOf, label } from '@/features/crm/format'
-import type { CrmEmailMessage, CrmEmailSuggestion, Retailer } from '@/lib/types'
+import type { CrmEmailMessage, CrmEmailSuggestion, Customer } from '@/lib/types'
 
 // The one browser-side rule for a person's routing change, used by the Email
 // Routing table (single cell, bulk and sender sweep) and the email side panel.
@@ -104,7 +104,7 @@ export function suggestionRoute(row: CrmEmailSuggestion) {
 export function routeFields(
   change: ManualRouteResult,
   maps: {
-    retailerById: Map<string, Retailer>
+    customerById: Map<string, Customer>
     departmentById: ReadonlyMap<string, Exclude<CrmEmailMessage['department'], string | null>>
     opportunityById: ReadonlyMap<string, Exclude<CrmEmailMessage['opportunity'], string | null>>
   },
@@ -112,7 +112,7 @@ export function routeFields(
   if (!('company' in change)) return change
   const { company, department, program, routing_status, routing_method } = change
   return {
-    retailer: company ? maps.retailerById.get(company) ?? company : null,
+    retailer: company ? maps.customerById.get(company) ?? company : null,
     department: department ? maps.departmentById.get(department) ?? department : null,
     opportunity: program ? maps.opportunityById.get(program) ?? program : null,
     routing_status,

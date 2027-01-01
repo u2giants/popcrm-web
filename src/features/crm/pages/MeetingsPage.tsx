@@ -15,7 +15,7 @@ import { MeetingDrawer } from '@/features/crm/components/MeetingDrawer'
 import { UnsureMeetings } from '@/features/crm/components/UnsureMeetings'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from '@/features/crm/customerDepartment'
 import { formatDate, idOf, label, relatedName, textOf } from '@/features/crm/format'
-import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/customerOptions'
+import { customerEditOptions, withCurrentCustomer, buildCustomerById } from '@/features/crm/customerOptions'
 import { StatusBadge } from '@/components/app/StatusBadge'
 import {
   listData,
@@ -28,7 +28,7 @@ import {
   useCustomerDisplayName,
 } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
-import type { CrmMeetingNote, Retailer } from '@/lib/types'
+import type { CrmMeetingNote, Customer } from '@/lib/types'
 
 type Segment = 'customers' | 'triage' | 'dismissed' | 'all' | 'unsure'
 
@@ -37,19 +37,19 @@ type Segment = 'customers' | 'triage' | 'dismissed' | 'all' | 'unsure'
 function acctStatusOf(m: CrmMeetingNote): string {
   const r = m.retailer
   if (!r || typeof r === 'string') return 'UNASSIGNED'
-  return (r as Retailer).customer_status || 'UNASSIGNED'
+  return (r as Customer).customer_status || 'UNASSIGNED'
 }
 
 export function MeetingsPage() {
   const customerName = useCustomerDisplayName()
   const meetingsQuery = useMeetingsQuery(-1)
   const unsureQuery = useUnsureMeetingsQuery()
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const contactsQuery = useAllContactsQuery(-1)
   const updateMeetingMutation = useUpdateMeetingMutation()
   const meetings = listData(meetingsQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const departments = listData(departmentsQuery.data)
   const contacts = listData(contactsQuery.data)
   const [query, setQuery] = useState('')
@@ -58,14 +58,14 @@ export function MeetingsPage() {
     list: meetingsQuery,
     family: crmFamilies.meetings,
   })
-  const retailerById = useMemo(
-    () => buildRetailerById(retailers, meetings.map((m) => (typeof m.retailer === 'object' ? m.retailer : null))),
-    [retailers, meetings],
+  const customerById = useMemo(
+    () => buildCustomerById(customers, meetings.map((m) => (typeof m.retailer === 'object' ? m.retailer : null))),
+    [customers, meetings],
   )
   const contactById = useMemo(() => new Map(contacts.map((b) => [b.id, b])), [contacts])
   const customerOptions = useMemo<EditOption[]>(
-    () => customerEditOptions(retailers),
-    [retailers],
+    () => customerEditOptions(customers),
+    [customers],
   )
   // A meeting's department must belong to its customer: scope the edit list
   // per row (ContactsPage pattern). Rows without a customer see every
@@ -106,7 +106,7 @@ export function MeetingsPage() {
     if (key === 'retailer' || key === 'department') {
       const change = key === 'retailer' ? changeCustomer(row, value, departments) : changeDepartment(row, value, departments)
       values = change
-      display = changeForDisplay(change, retailerById, departments)
+      display = changeForDisplay(change, customerById, departments)
     } else if (key === 'contact') {
       display = { contact: contactById.get(value) ?? null }
     }
@@ -174,9 +174,9 @@ export function MeetingsPage() {
       hideBelow: 'md',
       sortValue: (m) => customerName(m.retailer),
       filterValue: (m) => customerName(m.retailer),
-      editOptions: (m) => withCurrentCustomer(customerOptions, idOf(m.retailer), retailerById),
+      editOptions: (m) => withCurrentCustomer(customerOptions, idOf(m.retailer), customerById),
       editValue: (m) => idOf(m.retailer),
-      cell: (m) => <CustomerRelationLogo value={m.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      cell: (m) => <CustomerRelationLogo value={m.retailer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'contact',
@@ -260,7 +260,7 @@ export function MeetingsPage() {
           onCellEdit={editCell}
           runBulk={runBatch}
           selectable
-          loading={meetingsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending}
+          loading={meetingsQuery.isPending || customersQuery.isPending || departmentsQuery.isPending}
           emptyIcon={<CalendarDays className="size-5" />}
           emptyTitle={segment === 'triage' ? 'Triage queue is clear' : 'No meetings match'}
           emptyDescription={

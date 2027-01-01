@@ -22,7 +22,7 @@ import { Toaster, toast } from 'sonner'
 import { afterEach, beforeEach, vi } from 'vitest'
 import * as api from '@/features/crm/api'
 import { idOf } from '@/features/crm/format'
-import type { CrmContact, CrmDepartment, CrmNote, CrmOpportunity, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, CrmNote, CrmOpportunity, Customer } from '@/lib/types'
 
 beforeEach(() => {
   // No test may reach a live address, such as the Fireflies health check.
@@ -38,7 +38,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-export function fakeCustomer(values: Partial<Retailer> & { id: string; name: string }): Retailer {
+export function fakeCustomer(values: Partial<Customer> & { id: string; name: string }): Customer {
   return {
     display_name: null,
     status: 'active',
@@ -107,7 +107,7 @@ export function fakeNote(values: Partial<CrmNote> & { id: string }): CrmNote {
 }
 
 export interface FakeCrmData {
-  customers?: Retailer[]
+  customers?: Customer[]
   contacts?: CrmContact[]
   departments?: CrmDepartment[]
   programs?: CrmOpportunity[]
@@ -123,7 +123,7 @@ export function mockCrmData({
   notes = [],
 }: FakeCrmData) {
   vi.mocked(api.fetchCustomerPickerList).mockResolvedValue(customers)
-  vi.mocked(api.fetchRetailers).mockResolvedValue(customers)
+  vi.mocked(api.fetchCustomers).mockResolvedValue(customers)
   vi.mocked(api.fetchCustomerBrands).mockResolvedValue(
     customers.map((c) => ({
       id: c.id,

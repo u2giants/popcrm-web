@@ -7,11 +7,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { uploadRetailerLogo } from '@/features/crm/api'
+import { uploadCustomerLogo } from '@/features/crm/api'
 import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE, logoFileExtension, logoUrlProblem } from '@/features/crm/logoRules'
 import { useSetCustomerLogoMutation, useUpdateCustomerMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
 type LogoCandidate = {
   key: string
@@ -29,7 +29,7 @@ export function LogoEditor({
   customer: selectedLogoCustomer,
   onClose,
 }: {
-  customer: Retailer | undefined
+  customer: Customer | undefined
   onClose: () => void
 }) {
   const [logoBusy, setLogoBusy] = useState(false)
@@ -129,7 +129,7 @@ export function LogoEditor({
     setLogoBusy(true)
     try {
       const renamed = new File([file], `${sanitizeFileToken(selectedLogoCustomer.name)}-${file.name}`, { type: file.type })
-      const url = await uploadRetailerLogo(selectedLogoCustomer.id, renamed)
+      const url = await uploadCustomerLogo(selectedLogoCustomer.id, renamed)
       await setLogo.mutateAsync({ id: selectedLogoCustomer.id, logoUrl: url })
       setLogoUrlDraft(url)
       toast.success('Logo uploaded')

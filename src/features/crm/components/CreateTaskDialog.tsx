@@ -20,31 +20,31 @@ export function CreateTaskDialog({ open, onClose }: { open: boolean; onClose: ()
 }
 
 function TaskForm({ onClose }: { onClose: () => void }) {
-  const retailers = listData(useCustomerPickerQuery(-1).data)
+  const customers = listData(useCustomerPickerQuery(-1).data)
   const createTask = useCreateTaskMutation()
   const [title, setTitle] = useState('')
   const [dueAt, setDueAt] = useState('')
-  const [retailerId, setRetailerId] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [contactId, setContactId] = useState('')
   const [body, setBody] = useState('')
   // The form only exists while the dialog is open, so the contact picker is
   // naturally gated to open dialogs. Once a customer is chosen only that
   // customer's contacts are asked for (#120); a full list that is already
   // loaded fills the picker until they arrive.
-  const allContactsQuery = useAllContactsQuery(-1, !retailerId)
-  const customerContactsQuery = useContactsForCustomerQuery(retailerId)
-  const contactsQuery = retailerId ? customerContactsQuery : allContactsQuery
+  const allContactsQuery = useAllContactsQuery(-1, !customerId)
+  const customerContactsQuery = useContactsForCustomerQuery(customerId)
+  const contactsQuery = customerId ? customerContactsQuery : allContactsQuery
   const contacts = listData(contactsQuery.data ?? allContactsQuery.data)
   const contactsLoading = contactsQuery.isLoading && !contacts.length
 
-  const customerOptions = useMemo(() => customerPickerOptions(retailers), [retailers])
+  const customerOptions = useMemo(() => customerPickerOptions(customers), [customers])
   const contactOptions = useMemo<ComboOption[]>(
     () =>
       contacts
-        .filter((c) => !retailerId || idOf(c.retailer) === retailerId)
+        .filter((c) => !customerId || idOf(c.retailer) === customerId)
         // Every match is offered; Combobox caps what it draws and searches the rest.
         .map((c) => ({ value: c.id, label: c.name || '—', hint: c.email ?? undefined })),
-    [contacts, retailerId],
+    [contacts, customerId],
   )
 
   const canSave = !!title.trim() && !createTask.isPending
@@ -57,7 +57,7 @@ function TaskForm({ onClose }: { onClose: () => void }) {
         body: body.trim() || null,
         status: 'TODO',
         due_at: dueAt ? new Date(`${dueAt}T12:00:00`).toISOString() : null,
-        retailer: retailerId || null,
+        retailer: customerId || null,
         contact: contactId || null,
       })
       toast.success('Task added')
@@ -86,9 +86,9 @@ function TaskForm({ onClose }: { onClose: () => void }) {
           <FormField label="Customer">
             <Combobox
               options={customerOptions}
-              value={retailerId}
+              value={customerId}
               onChange={(v) => {
-                setRetailerId(v)
+                setCustomerId(v)
                 const contact = contacts.find((c) => c.id === contactId)
                 if (contact && idOf(contact.retailer) !== v) setContactId('')
               }}

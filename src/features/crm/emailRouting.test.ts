@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { manualRouteChange, methodLabel, routeFields, statusForRoute } from './emailRouting'
 
 const filed = { company: 'c1', department: 'd1', program: 'p1', status: 'ROUTED' }
-const maps = { retailerById: new Map(), departmentById: new Map(), opportunityById: new Map() }
+const maps = { customerById: new Map(), departmentById: new Map(), opportunityById: new Map() }
 
 describe('a person’s routing change (issue #100)', () => {
   it('derives the status from the deepest level', () => {

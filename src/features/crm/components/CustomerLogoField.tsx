@@ -4,12 +4,12 @@ import { toast } from 'sonner'
 import { CustomerLogo } from '@/components/app/CustomerLogo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { uploadRetailerLogo } from '@/features/crm/api'
+import { uploadCustomerLogo } from '@/features/crm/api'
 import { useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { LOGO_FILE_ACCEPT, LOGO_FILE_TYPE_MESSAGE, logoFileExtension, logoUrlProblem } from '@/features/crm/logoRules'
 import { useSetCustomerLogoMutation } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
 const MAX_LOGO_BYTES = 5 * 1024 * 1024
 
@@ -27,7 +27,7 @@ function fileToken(name: string | null | undefined): string {
  * The same stored logo_url the Customer column reads everywhere, so a change
  * here shows up in every table immediately.
  */
-export function CustomerLogoField({ customer }: { customer: Retailer }) {
+export function CustomerLogoField({ customer }: { customer: Customer }) {
   const canEdit = useCanEditCustomers()
   const setLogo = useSetCustomerLogoMutation()
   const fileInput = useRef<HTMLInputElement | null>(null)
@@ -75,7 +75,7 @@ export function CustomerLogoField({ customer }: { customer: Retailer }) {
     setBusy(true)
     try {
       const renamed = new File([file], `${fileToken(customer.name)}-${file.name}`, { type: file.type })
-      const url = await uploadRetailerLogo(customer.id, renamed)
+      const url = await uploadCustomerLogo(customer.id, renamed)
       await setLogo.mutateAsync({ id: customer.id, logoUrl: url })
       setUrlDraft(url)
       toast.success('Logo uploaded')

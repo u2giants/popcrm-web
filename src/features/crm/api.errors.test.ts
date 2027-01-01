@@ -42,7 +42,7 @@ describe('CRM API errors', () => {
   })
 
   it.each([
-    ['crm_customer_segment_list', () => api.fetchRetailers()],
+    ['crm_customer_segment_list', () => api.fetchCustomers()],
     ['crm_customer_segment_counts', () => api.fetchCustomerSegmentCounts()],
     ['crm_email_routing_recent', () => api.fetchEmailMessages()],
   ] as const)('surfaces a missing %s without a table fallback', async (fn, read) => {

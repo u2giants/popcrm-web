@@ -10,7 +10,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CrmContact, CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, Customer } from '@/lib/types'
 import { crmKeys } from '@/features/crm/queries'
 
 const toasts = { error: vi.fn(), success: vi.fn() }
@@ -23,7 +23,7 @@ const departments: CrmDepartment[] = [
 ]
 
 // Per-test feeds for the customer-scoped contact picker (issue #56 step 2).
-const feeds = vi.hoisted(() => ({ contacts: [] as CrmContact[], retailers: [] as Retailer[] }))
+const feeds = vi.hoisted(() => ({ contacts: [] as CrmContact[], customers: [] as Customer[] }))
 
 vi.mock('@/features/crm/queries', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/crm/queries')>()
@@ -32,7 +32,7 @@ vi.mock('@/features/crm/queries', async (importOriginal) => {
     useAllContactsQuery: vi.fn(() => ({ data: feeds.contacts, isPending: false })),
     useDepartmentsQuery: vi.fn(() => ({ data: departments, isPending: false })),
     useOpportunitiesQuery: vi.fn(() => ({ data: [], isPending: false })),
-    useCustomerPickerQuery: vi.fn(() => ({ data: feeds.retailers, isPending: false })),
+    useCustomerPickerQuery: vi.fn(() => ({ data: feeds.customers, isPending: false })),
     useCustomerBrandsQuery: vi.fn(() => ({ data: [], isPending: false, isError: false })),
     useCustomerDisplayName: vi.fn(() => (value: unknown) =>
       value && typeof value === 'object' ? ((value as { name?: string }).name ?? '') : ''),
@@ -93,7 +93,7 @@ function openDeleteConfirm() {
 beforeEach(() => {
   vi.clearAllMocks()
   feeds.contacts = []
-  feeds.retailers = []
+  feeds.customers = []
 })
 
 afterEach(cleanup)
@@ -143,7 +143,7 @@ describe('DataAdmin departments delete (issue #35)', () => {
 })
 
 describe('DataAdmin department contact picker is customer-scoped (issue #56)', () => {
-  const acme: Retailer = {
+  const acme: Customer = {
     id: 'c1',
     name: 'Acme',
     display_name: null,
@@ -154,8 +154,8 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
     chain_type: null,
     routing_aliases: null,
   }
-  const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
-  const contact = (id: string, name: string, retailer: Retailer): CrmContact => ({
+  const globex: Customer = { ...acme, id: 'c2', name: 'Globex' }
+  const contact = (id: string, name: string, customer: Customer): CrmContact => ({
     id,
     name,
     first_name: null,
@@ -164,12 +164,12 @@ describe('DataAdmin department contact picker is customer-scoped (issue #56)', (
     phone: null,
     job_title: null,
     scope: null,
-    retailer,
+    retailer: customer,
     department: null,
   })
 
   function openDepartmentForm() {
-    feeds.retailers = [acme, globex]
+    feeds.customers = [acme, globex]
     feeds.contacts = [contact('b1', 'Ann Acme', acme), contact('b2', 'Bob Globex', globex)]
     renderPage()
     fireEvent.click(screen.getByText('Buying'))

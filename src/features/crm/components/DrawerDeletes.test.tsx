@@ -6,7 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CrmContact, CrmMeetingNote, CrmNote, CrmOpportunity, CrmTask, Retailer } from '@/lib/types'
+import type { CrmContact, CrmMeetingNote, CrmNote, CrmOpportunity, CrmTask, Customer } from '@/lib/types'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/components/CustomerLogoField', () => ({
@@ -66,7 +66,7 @@ const note = { id: 'n1', title: 'Kickoff note', body: 'text' } as unknown as Crm
 const task = { id: 't1', title: 'Send samples' } as unknown as CrmTask
 const meeting = { id: 'm1', name: 'Weekly sync' } as unknown as CrmMeetingNote
 const opportunity = { id: 'o1', name: 'Spring 2027 program', stage: 'BUYER_REVIEW' } as unknown as CrmOpportunity
-const customer = { id: 'cust-1', name: 'Acme', display_name: 'Acme' } as unknown as Retailer
+const customer = { id: 'cust-1', name: 'Acme', display_name: 'Acme' } as unknown as Customer
 
 async function confirmRemoval(label: string, confirmLabel: string) {
   fireEvent.click(screen.getByRole('button', { name: label }))

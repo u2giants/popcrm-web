@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { customerDomainSet, effectiveCustomerStatus, isSelectableCustomer } from './customerStatus'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 import { domainOf as domainOfAddress, splitAliases } from '../../../shared/crm-rules/domains.mjs'
 
-const active: Retailer = {
+const active: Customer = {
   id: 'a1',
   name: 'Active Co',
   display_name: 'Active',
@@ -69,7 +69,7 @@ describe('splitAliases matches the email worker (#55)', () => {
 })
 
 describe('customer domain helpers', () => {
-  const exampleCustomer: Retailer = {
+  const exampleCustomer: Customer = {
     ...active,
     id: 'b1',
     name: 'Example Company',

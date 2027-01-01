@@ -1,10 +1,10 @@
 /** Issue #116: the customer and department rule, written once. */
 import { describe, expect, it } from 'vitest'
-import type { CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmDepartment, Customer } from '@/lib/types'
 import { changeCustomer, changeDepartment, changeForDisplay, departmentOptions } from './customerDepartment'
 
-const harbor = { id: 'c1', name: 'Harbor Goods' } as Retailer
-const northwind = { id: 'c2', name: 'Northwind Shops' } as Retailer
+const harbor = { id: 'c1', name: 'Harbor Goods' } as Customer
+const northwind = { id: 'c2', name: 'Northwind Shops' } as Customer
 const bedding = { id: 'd1', name: 'Bedding', retailer: harbor } as CrmDepartment
 const lighting = { id: 'd2', name: 'Lighting', retailer: northwind } as CrmDepartment
 const unowned = { id: 'd3', name: 'Samples', retailer: null } as CrmDepartment

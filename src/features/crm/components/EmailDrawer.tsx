@@ -36,7 +36,7 @@ import {
 import { manualRouteChange, methodLabel, routeFields, routeOf, statusForRoute } from '@/features/crm/emailRouting'
 import { subjectPatternProblem } from '@/features/crm/ignoreRules'
 import { countEmailsMatchingSubject } from '@/features/crm/api'
-import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
+import { customerPickerOptions, buildCustomerById } from '@/features/crm/customerOptions'
 import { formatDateTime, idOf, label, relatedName } from '@/features/crm/format'
 import { logError } from '@/lib/errors'
 import type { CrmContact, CrmEmailMessage } from '@/lib/types'
@@ -67,7 +67,7 @@ export function EmailDrawer({
   )
 }
 
-// First email address in a sender header ("Jane Doe <jane@retailer.com>").
+// First email address in a sender header ("Example Sender <sender@shop.example>").
 function senderAddress(sender: string | null | undefined): string {
   const match = String(sender || '').match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)
   return (match?.[0] ?? '').toLowerCase()
@@ -103,13 +103,13 @@ function withCurrentOption<T extends { id: string }>(
 }
 
 function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage; onClose: () => void; onOpenContact: (contact: CrmContact) => void }) {
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const updateEmailMutation = useUpdateEmailMutation()
   const createIgnoreRuleMutation = useCreateIgnoreRuleMutation()
   const isEffectiveAdmin = useIsEffectiveAdmin()
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   // Only the sender's own contact is needed, never the whole list (#120).
   const senderQuery = useContactsByEmailQuery(senderAddress(row.sender))
   const senderContacts = listData(senderQuery.data)
@@ -121,7 +121,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   // the person's own edit.
   const [opened] = useState(() => ({ ...routeOf(row), method: row.routing_method }))
   const [status, setStatus] = useState(opened.status)
-  const [retailer, setRetailer] = useState(opened.company ?? '')
+  const [customerId, setCustomerId] = useState(opened.company ?? '')
   const [department, setDepartment] = useState(opened.department ?? '')
   const [opportunity, setOpportunity] = useState(opened.program ?? '')
   const [saving, setSaving] = useState(false)
@@ -133,19 +133,19 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
   const [ignoreMatchCount, setIgnoreMatchCount] = useState<number | null>(null)
   const [countingMatches, setCountingMatches] = useState(false)
 
-  const retailerOptions = useMemo<ComboOption[]>(
+  const customerOptions = useMemo<ComboOption[]>(
     () =>
       customerPickerOptions(
-        retailers,
-        retailer,
+        customers,
+        customerId,
         (r) => r.domain ?? undefined,
         typeof row.retailer === 'object' && row.retailer ? row.retailer : null,
       ),
-    [retailers, retailer, row.retailer],
+    [customers, customerId, row.retailer],
   )
-  const retailerById = useMemo(
-    () => buildRetailerById(retailers, [typeof row.retailer === 'object' ? row.retailer : null]),
-    [retailers, row.retailer],
+  const customerById = useMemo(
+    () => buildCustomerById(customers, [typeof row.retailer === 'object' ? row.retailer : null]),
+    [customers, row.retailer],
   )
   // The row's own department and program stay resolvable even when the feeds
   // no longer list them, so an unchanged link survives the next save.
@@ -155,14 +155,14 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
     () =>
       withCurrentOption(
         departments
-          .filter((d) => !retailer || idOf(d.retailer) === retailer)
+          .filter((d) => !customerId || idOf(d.retailer) === customerId)
           .map((d) => ({ value: d.id, label: d.name, hint: relatedName(d.retailer) })),
         department,
         departmentById,
         (d) => d.name ?? d.id,
         (d) => !d || d.active === false,
       ),
-    [departments, retailer, department, departmentById],
+    [departments, customerId, department, departmentById],
   )
   const opportunityOptions = useMemo<ComboOption[]>(
     () =>
@@ -174,7 +174,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
             const programDepartment = idOf(o.department)
             return programDepartment
               ? programDepartment === department
-              : Boolean(retailer) && idOf(o.retailer) === retailer
+              : Boolean(customerId) && idOf(o.retailer) === customerId
           })
           .map((o) => ({
             value: o.id,
@@ -189,10 +189,10 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
         // under this department is simply kept visible.
         (o) => !opportunities.some((listed) => listed.id === o?.id),
       ),
-    [opportunities, retailer, department, opportunity, opportunityById],
+    [opportunities, customerId, department, opportunity, opportunityById],
   )
 
-  const change = manualRouteChange(opened, { company: retailer, department, program: opportunity, status })
+  const change = manualRouteChange(opened, { company: customerId, department, program: opportunity, status })
   // Once a level changes, the status follows the levels and the method is
   // Manual, so the panel always shows exactly what Apply will save.
   const levelsChanged = change !== null && 'company' in change
@@ -203,8 +203,8 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
     : [...new Set([opened.status, statusForRoute(opened.company, opened.department, opened.program), 'SKIPPED'])]
 
   function pickCustomer(next: string) {
-    if (next === retailer) return
-    setRetailer(next)
+    if (next === customerId) return
+    setCustomerId(next)
     setDepartment('')
     setOpportunity('')
   }
@@ -214,7 +214,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
     setDepartment(next)
     setOpportunity('')
     // The database files a department under its own customer; show that here too.
-    if (next && !retailer) setRetailer(idOf(departmentById.get(next)?.retailer))
+    if (next && !customerId) setCustomerId(idOf(departmentById.get(next)?.retailer))
   }
 
   function copySenderAddress() {
@@ -232,7 +232,7 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
       // Nothing changed, nothing sent. An unchanged link, say a program archived
       // since it was set, keeps its id through the save (issue #50).
       if (change) {
-        const values = routeFields(change, { retailerById, departmentById, opportunityById })
+        const values = routeFields(change, { customerById, departmentById, opportunityById })
         await updateEmailMutation.mutateAsync({ id: row.id, values })
         toast.success('Routing saved')
       }
@@ -378,8 +378,8 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
           <div className="grid gap-1.5">
             <Label>Customer</Label>
             <Combobox
-              options={retailerOptions}
-              value={retailer}
+              options={customerOptions}
+              value={customerId}
               onChange={pickCustomer}
               placeholder="Select customer"
             />
@@ -399,8 +399,8 @@ function EmailDrawerForm({ row, onClose, onOpenContact }: { row: CrmEmailMessage
               options={opportunityOptions}
               value={opportunity}
               onChange={setOpportunity}
-              placeholder={retailer ? 'Select opportunity' : 'Pick a customer first'}
-              emptyText={retailer ? 'No programs for this customer and department' : 'Pick a customer first'}
+              placeholder={customerId ? 'Select opportunity' : 'Pick a customer first'}
+              emptyText={customerId ? 'No programs for this customer and department' : 'Pick a customer first'}
             />
           </div>
         </div>

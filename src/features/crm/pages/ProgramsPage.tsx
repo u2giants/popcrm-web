@@ -17,7 +17,7 @@ import { formatDate, label, relatedName, textOf } from '@/features/crm/format'
 import { listData, useCustomerPickerQuery, useOpportunitiesQuery,
   useCustomerDisplayName,
 } from '@/features/crm/queries'
-import { buildRetailerById } from '@/features/crm/customerOptions'
+import { buildCustomerById } from '@/features/crm/customerOptions'
 import type { CrmOpportunity } from '@/lib/types'
 
 function fmtAmount(val: string | number | null | undefined): string | null {
@@ -32,17 +32,17 @@ function fmtAmount(val: string | number | null | undefined): string | null {
 export function ProgramsPage() {
   const customerName = useCustomerDisplayName()
   const opportunitiesQuery = useOpportunitiesQuery(-1)
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const canEdit = useCanEditDepartmentsAndPrograms()
   const [creating, setCreating] = useState(false)
   const opportunities = listData(opportunitiesQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const [query, setQuery] = useState('')
   const [selected, select, link] = useRecordSelection<CrmOpportunity>('opportunity', opportunities, {
     list: opportunitiesQuery,
     family: crmFamilies.opportunities,
   })
-  const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
+  const customerById = useMemo(() => buildCustomerById(customers), [customers])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -83,7 +83,7 @@ export function ProgramsPage() {
       header: 'Customer',
       sortValue: (o) => customerName(o.retailer),
       filterValue: (o) => customerName(o.retailer),
-      cell: (o) => <CustomerRelationLogo value={o.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      cell: (o) => <CustomerRelationLogo value={o.retailer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'department',

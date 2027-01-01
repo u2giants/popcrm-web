@@ -17,7 +17,7 @@ import { OPPORTUNITY_STAGES, stageChipClass } from '@/features/crm/constants'
 import { useCanEditDepartmentsAndPrograms } from '@/features/crm/customerEditRights'
 import { idOf, label, relatedName, textOf, formatDate, formatAmount } from '@/features/crm/format'
 import { uniqueValues } from '@/lib/uniqueValues'
-import { customerPickerOptions, buildRetailerById } from '@/features/crm/customerOptions'
+import { customerPickerOptions, buildCustomerById } from '@/features/crm/customerOptions'
 import { cn } from '@/lib/utils'
 import { listData, useOpportunitiesQuery, useCustomerPickerQuery,
   useCustomerDisplayName,
@@ -27,11 +27,11 @@ import type { CrmOpportunity } from '@/lib/types'
 export function PipelinePage() {
   const customerName = useCustomerDisplayName()
   const opportunitiesQuery = useOpportunitiesQuery(-1)
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const opportunities = listData(opportunitiesQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const [query, setQuery] = useState('')
-  const [retailer, setRetailer] = useState('')
+  const [customerId, setCustomerId] = useState('')
   const [program, setProgram] = useState('')
   const [division, setDivision] = useState('')
   const [view, setView] = useState<'board' | 'list'>('board')
@@ -41,18 +41,18 @@ export function PipelinePage() {
     list: opportunitiesQuery,
     family: crmFamilies.opportunities,
   })
-  const retailerById = useMemo(() => buildRetailerById(retailers), [retailers])
+  const customerById = useMemo(() => buildCustomerById(customers), [customers])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return opportunities.filter(
       (o) =>
         (!q || textOf(o.name, customerName(o.retailer), relatedName(o.department), o.production_po_number, o.sales_order_number).includes(q)) &&
-        (!retailer || idOf(o.retailer) === retailer) &&
+        (!customerId || idOf(o.retailer) === customerId) &&
         (!program || o.program_type === program) &&
         (!division || o.division === division),
     )
-  }, [opportunities, query, retailer, program, division, customerName])
+  }, [opportunities, query, customerId, program, division, customerName])
 
   const grouped = useMemo(
     () =>
@@ -88,7 +88,7 @@ export function PipelinePage() {
       hideBelow: 'md',
       sortValue: (o) => customerName(o.retailer),
       filterValue: (o) => customerName(o.retailer),
-      cell: (o) => <CustomerRelationLogo value={o.retailer} customerById={retailerById} size={24} variant="token-name" />,
+      cell: (o) => <CustomerRelationLogo value={o.retailer} customerById={customerById} size={24} variant="token-name" />,
     },
     {
       key: 'stage',
@@ -156,16 +156,16 @@ export function PipelinePage() {
           search={query}
           onSearch={setQuery}
           searchPlaceholder="Search name, retailer, PO, SO…"
-          showClear={!!(retailer || program || division)}
-          onClear={() => { setRetailer(''); setProgram(''); setDivision('') }}
+          showClear={!!(customerId || program || division)}
+          onClear={() => { setCustomerId(''); setProgram(''); setDivision('') }}
           filters={
             <>
               <FilterSelect
-                value={retailer}
-                onChange={setRetailer}
+                value={customerId}
+                onChange={setCustomerId}
                 allLabel="All customers"
                 placeholder="Customer"
-                options={customerPickerOptions(retailers, retailer)}
+                options={customerPickerOptions(customers, customerId)}
               />
               <FilterSelect
                 value={program}
@@ -201,13 +201,13 @@ export function PipelinePage() {
         <div className="p-6">
           <ErrorState onRetry={() => void opportunitiesQuery.refetch()} />
         </div>
-      ) : opportunitiesQuery.isPending || retailersQuery.isPending ? (
+      ) : opportunitiesQuery.isPending || customersQuery.isPending ? (
         <div className="p-6">
           <CardGridSkeleton count={8} />
         </div>
       ) : view === 'list' ? (
         <DataTable
-          resetKey={JSON.stringify([query, retailer, program, division])}
+          resetKey={JSON.stringify([query, customerId, program, division])}
           rows={filtered}
           columns={listColumns}
           getRowId={(o) => o.id}

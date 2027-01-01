@@ -14,7 +14,7 @@ import type { CrmContact } from '@/lib/types'
 import { changeDepartment, changeForDisplay } from '@/features/crm/customerDepartment'
 import { useCanArchiveContacts, useCanEditCustomers } from '@/features/crm/customerEditRights'
 import { idOf } from '@/features/crm/format'
-import { buildRetailerById } from '@/features/crm/customerOptions'
+import { buildCustomerById } from '@/features/crm/customerOptions'
 import {
   listData,
   useArchiveContactMutation,
@@ -41,7 +41,7 @@ export function ContactDrawer({
   // list that is still on its way.
   const meetings = listData(useMeetingsQuery(-1).data)
   const departments = listData(useDepartmentsQuery(-1).data)
-  const retailers = listData(useCustomerPickerQuery(-1).data)
+  const customers = listData(useCustomerPickerQuery(-1).data)
   const defunctMap = useDefunctContactsQuery().data ?? {}
   const updateContactMutation = useUpdateContactMutation()
   const canEdit = useCanEditCustomers()
@@ -57,7 +57,7 @@ export function ContactDrawer({
     try {
       await updateContactMutation.mutateAsync({ id: contact.id, values })
       // The save sends ids; the panel shows names, so it keeps the full records.
-      applySaved({ ...values, ...changeForDisplay(values, buildRetailerById(retailers), departments) })
+      applySaved({ ...values, ...changeForDisplay(values, buildCustomerById(customers), departments) })
       return true
     } catch (error) {
       toast.error(failure, { description: logError(source, error) })
@@ -109,8 +109,8 @@ export function ContactDrawer({
           {draft ? (
             <ContactEditForm
               draft={draft}
-              retailers={retailers}
-              currentRetailer={contact.retailer}
+              customers={customers}
+              currentCustomer={contact.retailer}
               onChange={setDraft}
               onSave={saveEdit}
             />

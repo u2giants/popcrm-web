@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import type { Retailer } from '@/lib/types'
+import type { Customer } from '@/lib/types'
 
 vi.mock('@/auth/auth', () => ({ useAuth: () => ({ user: { roles: ['administrator'] } }) }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -17,7 +17,7 @@ vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 vi.mock('@/features/crm/components/CustomerDrawer', () => ({ CustomerDrawer: () => null }))
 vi.mock('@/features/crm/components/MergeCustomersDialog', () => ({ MergeCustomersDialog: () => null }))
 
-const acme: Retailer = {
+const acme: Customer = {
   id: 'c1',
   name: 'Acme',
   display_name: null,
@@ -28,7 +28,7 @@ const acme: Retailer = {
   chain_type: null,
   routing_aliases: null,
 }
-const globex: Retailer = { ...acme, id: 'c2', name: 'Globex' }
+const globex: Customer = { ...acme, id: 'c2', name: 'Globex' }
 
 // { failed: true } -> the counts query reports isError with no data.
 const countsState: { failed?: boolean } = {}

@@ -31,14 +31,14 @@ interface NamedRelation {
   name: string | null
 }
 
-export type CustomerRelation = NamedRelation & Partial<Omit<Retailer, 'id' | 'name'>>
+export type CustomerRelation = NamedRelation & Partial<Omit<Customer, 'id' | 'name'>>
 type ContactRelation = NamedRelation & Partial<Pick<CrmContact, 'email'>>
 type DepartmentRelation = NamedRelation & Partial<Omit<CrmDepartment, 'id' | 'name'>>
 type OpportunityRelation = NamedRelation & Partial<Omit<CrmOpportunity, 'id' | 'name'>>
 type FactoryRelation = NamedRelation & Partial<Pick<Factory, 'display_name' | 'status'>>
 type AssigneeRelation = NamedRelation & { email: string | null }
 
-export interface Retailer {
+export interface Customer {
   id: string
   name: string
   // Short human name for dropdowns from the shared customer hub; fall back to
@@ -86,7 +86,7 @@ export interface CrmContact {
 export interface Factory {
   id: string
   name: string
-  // Vendor hub fields mirror the customer hub (see Retailer): display_name is
+  // Vendor hub fields mirror the customer hub (see Customer): display_name is
   // the short dropdown name, status gates picker visibility.
   display_name?: string | null
   status?: string | null

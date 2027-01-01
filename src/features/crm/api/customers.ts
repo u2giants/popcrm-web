@@ -2,22 +2,22 @@ import type { Json } from '@/lib/database.types'
 import { jsonObject, jsonString } from '@/lib/json'
 import { supabase } from '@/lib/supabase'
 import { LOGO_FILE_TYPE_MESSAGE, logoFileExtension } from '../logoRules'
-import type { CrmIngestedDomain, Retailer } from '@/lib/types'
+import type { CrmIngestedDomain, Customer } from '@/lib/types'
 import { requireId, type ViewRow, type RpcRow, count, firstRow, readRows, fetchPages, fetchViewColumns, arg } from './client'
 
 export type CustomerSegment = 'active' | 'dismissed' | 'all'
 export type CustomerSegmentCounts = Record<CustomerSegment, number> & { triage: number }
 
-async function fetchCustomerSegmentRows(segment: CustomerSegment, limit = -1): Promise<Retailer[]> {
+async function fetchCustomerSegmentRows(segment: CustomerSegment, limit = -1): Promise<Customer[]> {
   const { data, error } = await supabase.schema('api')
     .rpc('crm_customer_segment_list', { p_segment: segment, p_limit: limit })
   if (error) throw error
-  return (data ?? []).map((row) => toRetailer(row, row.status))
+  return (data ?? []).map((row) => toCustomer(row, row.status))
 }
 
 type CustomerViewRow = ViewRow<'crm_customer_list'> | RpcRow<'crm_customer_segment_list'>
 
-const toRetailer = (r: CustomerViewRow, status: string | null = null): Retailer => ({
+const toCustomer = (r: CustomerViewRow, status: string | null = null): Customer => ({
   id: requireId(r.id),
   name: r.name ?? '',
   display_name: r.display_name ?? null,
@@ -45,7 +45,7 @@ const toIngestedDomain = (r: ViewRow<'crm_ingested_domain_list'>): CrmIngestedDo
   customer_name: r.customer_name ?? null,
 })
 
-export async function fetchRetailers(limit = -1): Promise<Retailer[]> {
+export async function fetchCustomers(limit = -1): Promise<Customer[]> {
   return fetchCustomerSegmentRows('active', limit)
 }
 
@@ -55,7 +55,7 @@ export async function fetchRetailers(limit = -1): Promise<Retailer[]> {
  * assign UI. Do not use crm_customer_segment_list('all') for pickers — that
  * includes inactive hub rows and ignores CRM-local inactivation.
  */
-export async function fetchCustomerPickerList(limit = -1): Promise<Retailer[]> {
+export async function fetchCustomerPickerList(limit = -1): Promise<Customer[]> {
   const data = await fetchViewColumns(
     'crm_customer_picker_list', 'id,name,display_name,core_status,crm_status,updated_at',
     [{ col: 'display_name' }, { col: 'name' }], limit,
@@ -111,15 +111,15 @@ export async function updateIngestedDomain(id: string, values: Partial<CrmIngest
   if (error) throw error
 }
 
-export async function fetchCustomerSegment(segment: CustomerSegment, limit = -1): Promise<Retailer[]> {
+export async function fetchCustomerSegment(segment: CustomerSegment, limit = -1): Promise<Customer[]> {
   return fetchCustomerSegmentRows(segment, limit)
 }
 
 /** One customer, or null once it is removed from CRM: this view leaves archived customers out. */
-export async function fetchCustomerById(id: string): Promise<Retailer | null> {
+export async function fetchCustomerById(id: string): Promise<Customer | null> {
   const { data, error } = await supabase.schema('api').from('crm_customer_list').select('*').eq('id', id).maybeSingle()
   if (error) throw error
-  return data ? toRetailer(data) : null
+  return data ? toCustomer(data) : null
 }
 
 export async function fetchCustomerSegmentCounts(): Promise<CustomerSegmentCounts> {
@@ -262,16 +262,16 @@ export async function archiveCustomer(id: string) {
  * off. Any CRM user may do it (owner, 2026-12-20); the RPC refuses everything
  * that is not a potential customer.
  */
-export async function setProspectEnabled(id: string, enabled: boolean): Promise<Retailer> {
+export async function setProspectEnabled(id: string, enabled: boolean): Promise<Customer> {
   const { data, error } = await supabase
     .schema('api')
     .rpc('crm_set_prospect_enabled', { p_customer_id: id, p_enabled: enabled })
   if (error) throw error
   if (!data) throw new Error('The database did not return the updated customer.')
-  return toRetailer({ ...data, logo_url: null }, data.status)
+  return toCustomer({ ...data, logo_url: null }, data.status)
 }
 
-export async function updateRetailer(id: string, values: Partial<Retailer>) {
+export async function updateCustomer(id: string, values: Partial<Customer>) {
   const v = values
   const { error } = await supabase.schema('api').rpc('crm_update_customer', {
     p_customer_id: id,
@@ -308,7 +308,7 @@ export async function createCustomer(values: {
   return requireId(data?.id)
 }
 
-export async function setRetailerLogo(id: string, logoUrl: string | null): Promise<void> {
+export async function setCustomerLogo(id: string, logoUrl: string | null): Promise<void> {
   const { error } = await supabase.schema('api').rpc('crm_set_customer_logo', {
     p_customer_id: id,
     p_logo_url: arg(logoUrl),
@@ -316,7 +316,7 @@ export async function setRetailerLogo(id: string, logoUrl: string | null): Promi
   if (error) throw error
 }
 
-export async function uploadRetailerLogo(id: string, file: File): Promise<string> {
+export async function uploadCustomerLogo(id: string, file: File): Promise<string> {
   const ext = logoFileExtension(file)
   if (!ext) throw new Error(LOGO_FILE_TYPE_MESSAGE)
   const path = `${id}/full-logo-${Date.now()}.${ext}`

@@ -11,7 +11,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import type { CrmIngestedDomain, Retailer } from '@/lib/types'
+import type { CrmIngestedDomain, Customer } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
@@ -23,16 +23,16 @@ vi.mock('sonner', () => ({
 // Per-test feeds and mutation, read by the mocked query hooks below.
 const state = vi.hoisted(() => ({
   domains: [] as CrmIngestedDomain[],
-  active: [] as Retailer[],
-  all: [] as Retailer[],
-  picker: [] as Retailer[],
+  active: [] as Customer[],
+  all: [] as Customer[],
+  picker: [] as Customer[],
   updateCustomer: vi.fn<ReturnType<typeof import('@/features/crm/queries').useUpdateCustomerMutation>['mutateAsync']>(),
 }))
 
 vi.mock('@/features/crm/queries', () => ({
   listData: (data: unknown) => data ?? [],
   useIngestedDomainsQuery: () => ({ data: state.domains, isPending: false }),
-  useRetailersQuery: () => ({ data: state.active, isPending: false }),
+  useCustomersQuery: () => ({ data: state.active, isPending: false }),
   useCustomerSegmentQuery: () => ({ data: state.all, isPending: false }),
   useCustomerPickerQuery: () => ({ data: state.picker, isPending: false }),
   useUpdateCustomerMutation: () => ({ mutateAsync: state.updateCustomer }),
@@ -59,7 +59,7 @@ const domain = (name: string): CrmIngestedDomain => ({
   customer_name: null,
 })
 
-const retailer = (id: string, name: string, aliases: string | null, classification = 'ACTIVE_CUSTOMER'): Retailer => ({
+const customer = (id: string, name: string, aliases: string | null, classification = 'ACTIVE_CUSTOMER'): Customer => ({
   id,
   name,
   display_name: name,
@@ -101,7 +101,7 @@ describe('DomainRoutingPanel bulk routing', () => {
   it('routes six domains applied concurrently to one customer without dropping any', async () => {
     state.domains = ['shop1.example', 'shop2.example', 'shop3.example', 'shop4.example', 'shop5.example', 'shop6.example']
       .map(domain)
-    const target = retailer('customer-y', 'Yuma Toys', null)
+    const target = customer('customer-y', 'Yuma Toys', null)
     state.active = [target]
     state.all = [target]
     state.picker = [target]
@@ -124,12 +124,12 @@ describe('DomainRoutingPanel bulk routing', () => {
 
   it('restores the previous customer when the target add fails, and reports the bulk row failed', async () => {
     state.domains = [domain('legacy.example')]
-    state.active = [retailer('customer-y', 'Yuma Toys', null)]
+    state.active = [customer('customer-y', 'Yuma Toys', null)]
     state.all = [
-      retailer('customer-o', 'Old Market', 'legacy.example', 'OTHER'),
-      retailer('customer-y', 'Yuma Toys', null),
+      customer('customer-o', 'Old Market', 'legacy.example', 'OTHER'),
+      customer('customer-y', 'Yuma Toys', null),
     ]
-    state.picker = [retailer('customer-y', 'Yuma Toys', null)]
+    state.picker = [customer('customer-y', 'Yuma Toys', null)]
     state.updateCustomer.mockImplementation(async ({ id }: { id: string }) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
       if (id === 'customer-y') throw new Error('save failed')
@@ -149,7 +149,7 @@ describe('DomainRoutingPanel bulk routing', () => {
 
   it('does not report success for a bulk edit that picks "+ Create new customer…"', async () => {
     state.domains = [domain('a.example'), domain('b.example')]
-    const target = retailer('customer-y', 'Yuma Toys', null)
+    const target = customer('customer-y', 'Yuma Toys', null)
     state.active = [target]
     state.all = [target]
     state.picker = [target]
@@ -166,12 +166,12 @@ describe('DomainRoutingPanel bulk routing', () => {
 
   it('shows a domain held by an unclassified customer as routed and moves it when re-routed', async () => {
     state.domains = [domain('legacy.example')]
-    state.active = [retailer('customer-y', 'Yuma Toys', null)]
+    state.active = [customer('customer-y', 'Yuma Toys', null)]
     state.all = [
-      retailer('customer-o', 'Old Market', 'legacy.example', 'OTHER'),
-      retailer('customer-y', 'Yuma Toys', null),
+      customer('customer-o', 'Old Market', 'legacy.example', 'OTHER'),
+      customer('customer-y', 'Yuma Toys', null),
     ]
-    state.picker = [retailer('customer-y', 'Yuma Toys', null)]
+    state.picker = [customer('customer-y', 'Yuma Toys', null)]
     state.updateCustomer.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5))
     })

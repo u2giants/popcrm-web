@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Workbook } from 'exceljs'
 import { changes, exchange, template } from './buyerExcel'
-import type { CrmContact, CrmDepartment, Retailer } from '@/lib/types'
+import type { CrmContact, CrmDepartment, Customer } from '@/lib/types'
 import { itemAt } from '@/test/itemAt'
 
 const api = vi.hoisted(() => ({
@@ -42,7 +42,7 @@ it('round trips scoped dropdowns, validating pasted choices and stale or repeate
   expect(() => changes(book,contacts,deps)).toThrow('duplicate')
 })
 
-function customer(id: string, name: string, status: string): Retailer {
+function customer(id: string, name: string, status: string): Customer {
   return { id, name, customer_status: status, domain: null, chain_type: null, routing_aliases: null }
 }
 

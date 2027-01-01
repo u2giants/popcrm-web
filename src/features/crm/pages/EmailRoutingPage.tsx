@@ -21,7 +21,7 @@ import { ROUTING_STATUSES, WORKER_CADENCE } from '@/features/crm/constants'
 import { formatDateTime, idOf, label, relatedName, textOf } from '@/features/crm/format'
 import { manualRouteChange, methodLabel, routeFields, routeOf } from '@/features/crm/emailRouting'
 import { healthLabel, healthTone } from '@/features/crm/health'
-import { customerEditOptions, withCurrentCustomer, buildRetailerById } from '@/features/crm/customerOptions'
+import { customerEditOptions, withCurrentCustomer, buildCustomerById } from '@/features/crm/customerOptions'
 import { domainOf as domainOfAddress } from '../../../../shared/crm-rules/domains.mjs'
 import { useAuth } from '@/auth/auth'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,7 @@ import {
   useRouteSenderBacklogMutation,
   useUpdateEmailMutation,
   useCustomerDisplayName,
-  useRetailersQuery,
+  useCustomersQuery,
 } from '@/features/crm/queries'
 import { logError } from '@/lib/errors'
 import type { CrmEmailMessage } from '@/lib/types'
@@ -78,7 +78,7 @@ export function EmailRoutingPage() {
   const countsQuery = useEmailStageCountsQuery()
   const suggestionsQuery = useEmailSuggestionsQuery()
   const suggestionCount = listData(suggestionsQuery.data).length
-  const retailersQuery = useCustomerPickerQuery(-1)
+  const customersQuery = useCustomerPickerQuery(-1)
   const departmentsQuery = useDepartmentsQuery(-1)
   const opportunitiesQuery = useOpportunitiesQuery(-1)
   const fireflies = useFirefliesHealth()
@@ -86,11 +86,11 @@ export function EmailRoutingPage() {
   const updateEmailMutation = useUpdateEmailMutation()
   const routeSenderBacklogMutation = useRouteSenderBacklogMutation()
   const emails = listData(emailsQuery.data)
-  const retailers = listData(retailersQuery.data)
+  const customers = listData(customersQuery.data)
   const departments = listData(departmentsQuery.data)
   const opportunities = listData(opportunitiesQuery.data)
   const firefliesStatus = healthLabel(fireflies)
-  const loading = emailsQuery.isPending || retailersQuery.isPending || departmentsQuery.isPending || opportunitiesQuery.isPending
+  const loading = emailsQuery.isPending || customersQuery.isPending || departmentsQuery.isPending || opportunitiesQuery.isPending
   const error = emailsQuery.isError
   const { user } = useAuth()
   const roleText = `${user?.role?.name ?? ''} ${user?.role?.id ?? ''}`.toLowerCase()
@@ -100,7 +100,7 @@ export function EmailRoutingPage() {
   // personal accounts) stay hidden until the reader asks for them. The counts
   // above always include them either way.
   const [showOtherSenders, setShowOtherSenders] = useState(false)
-  const routingCustomers = listData(useRetailersQuery(-1).data)
+  const routingCustomers = listData(useCustomersQuery(-1).data)
   // The loaded senders' domains that belong to a customer, by the same rule the
   // email worker files mail with (subdomains included). Worked out once per
   // distinct domain, not on every keystroke in the search box.
@@ -116,15 +116,15 @@ export function EmailRoutingPage() {
     family: crmFamilies.emails,
     fetchById: fetchEmailById,
   })
-  const retailerById = useMemo(
-    () => buildRetailerById(retailers, emails.map((e) => (typeof e.retailer === 'object' ? e.retailer : null))),
-    [retailers, emails],
+  const customerById = useMemo(
+    () => buildCustomerById(customers, emails.map((e) => (typeof e.retailer === 'object' ? e.retailer : null))),
+    [customers, emails],
   )
   const departmentById = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments])
   const opportunityById = useMemo(() => new Map(opportunities.map((o) => [o.id, o])), [opportunities])
   const customerOptions = useMemo<EditOption[]>(
-    () => customerEditOptions(retailers),
-    [retailers],
+    () => customerEditOptions(customers),
+    [customers],
   )
   // Each level only offers choices that belong to the level above it.
   // useCallback so the memoised `columns` below keeps a stable dependency.
@@ -159,7 +159,7 @@ export function EmailRoutingPage() {
       const level = key === 'retailer' ? 'company' : key === 'department' ? 'department' : 'program'
       const change = manualRouteChange(routeOf(row), { [level]: v })
       if (!change) return
-      values = routeFields(change, { retailerById, departmentById, opportunityById })
+      values = routeFields(change, { customerById, departmentById, opportunityById })
     } else if (key === 'routing_status') {
       values = { routing_status: v }
     } else {
@@ -261,9 +261,9 @@ export function EmailRoutingPage() {
         hideBelow: 'lg',
         sortValue: (e) => customerName(e.retailer),
         filterValue: (e) => customerName(e.retailer),
-        editOptions: (e) => withCurrentCustomer(customerOptions, idOf(e.retailer), retailerById),
+        editOptions: (e) => withCurrentCustomer(customerOptions, idOf(e.retailer), customerById),
         editValue: (e) => idOf(e.retailer),
-        cell: (e) => <CustomerRelationLogo value={e.retailer} customerById={retailerById} size={24} variant="token-name" />,
+        cell: (e) => <CustomerRelationLogo value={e.retailer} customerById={customerById} size={24} variant="token-name" />,
       },
       {
         key: 'department',
@@ -306,7 +306,7 @@ export function EmailRoutingPage() {
         cell: (e) => <CrmStatusBadge kind="routing" status={e.routing_status} />,
       },
     ],
-    [customerName, customerOptions, retailerById, departmentOptionsFor, programOptionsFor, statusOptions],
+    [customerName, customerOptions, customerById, departmentOptionsFor, programOptionsFor, statusOptions],
   )
 
   const segments: { id: Segment; label: string; count: number }[] = [
