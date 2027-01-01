@@ -28,6 +28,7 @@
 //   SCALEDOWN_API_KEY, SCALEDOWN_ROUTING_MIN_CONFIDENCE (email routing fallback)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { parseEnv } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 import WebSocket from 'ws'
 import {
@@ -102,16 +103,11 @@ export function workerCommit(env = process.env) {
   return env.CRM_WORKER_COMMIT?.trim() || 'unknown'
 }
 
-function loadEnvironmentFile(env = process.env) {
-  if (!env.POPPIM_ENV_FILE) return
-  for (const line of readFileSync(env.POPPIM_ENV_FILE, 'utf8').split('\n')) {
-    const s = line.trim()
-    if (!s || s.startsWith('#') || !s.includes('=')) continue
-    const i = s.indexOf('=')
-    const k = s.slice(0, i).trim()
-    let v = s.slice(i + 1).trim()
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1)
-    if (env[k] === undefined) env[k] = v
+export function loadEnvironmentFile(env = process.env) {
+  const file = env.CRM_WORKER_ENV_FILE || env.POPPIM_ENV_FILE
+  if (!file) return
+  for (const [key, value] of Object.entries(parseEnv(readFileSync(file, 'utf8')))) {
+    env[key] ??= value
   }
 }
 

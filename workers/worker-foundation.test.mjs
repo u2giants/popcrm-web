@@ -1,4 +1,7 @@
 import { createHmac } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createWorkerBoundaries,
@@ -10,7 +13,7 @@ import {
   resolveSupabaseKeys,
   validateCommandEnvironment,
 } from './lib/worker-foundation.mjs'
-import { buildRerouteWrite, main, runReroute } from './crm-worker-supabase.mjs'
+import { buildRerouteWrite, loadEnvironmentFile, main, runReroute } from './crm-worker-supabase.mjs'
 import { createFakeSupabase } from './lib/fake-supabase.mjs'
 
 afterEach(() => {
@@ -29,6 +32,57 @@ describe('worker module startup', () => {
       else process.env.POPPIM_ENV_FILE = previousEnvFile
     }
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('worker settings file', () => {
+  function withSettingsFile(contents, useFile) {
+    const dir = mkdtempSync(join(tmpdir(), 'crm-worker-settings-'))
+    const file = join(dir, 'settings.env')
+    try {
+      if (contents !== undefined) writeFileSync(file, contents)
+      useFile(file)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it('keeps a hash inside quotes', () => {
+    withSettingsFile('SETTING="one#two" # comment\n', (file) => {
+      const env = { CRM_WORKER_ENV_FILE: file, POPPIM_ENV_FILE: `${file}.missing` }
+      loadEnvironmentFile(env)
+      expect(env.SETTING).toBe('one#two')
+    })
+  })
+
+  it('keeps an equals sign in a value', () => {
+    withSettingsFile('SETTING=one=two\n', (file) => {
+      const env = { POPPIM_ENV_FILE: file }
+      loadEnvironmentFile(env)
+      expect(env.SETTING).toBe('one=two')
+    })
+  })
+
+  it('reads Windows line endings', () => {
+    withSettingsFile('FIRST=one\r\nSECOND=two\r\n', (file) => {
+      const env = { CRM_WORKER_ENV_FILE: file }
+      loadEnvironmentFile(env)
+      expect(env).toMatchObject({ FIRST: 'one', SECOND: 'two' })
+    })
+  })
+
+  it('does not replace an existing value', () => {
+    withSettingsFile('SETTING=from-file\nEMPTY=from-file\n', (file) => {
+      const env = { CRM_WORKER_ENV_FILE: file, SETTING: 'existing', EMPTY: '' }
+      loadEnvironmentFile(env)
+      expect(env).toMatchObject({ SETTING: 'existing', EMPTY: '' })
+    })
+  })
+
+  it('names the missing file', () => {
+    withSettingsFile(undefined, (file) => {
+      expect(() => loadEnvironmentFile({ CRM_WORKER_ENV_FILE: file })).toThrow(file)
+    })
   })
 })
 
